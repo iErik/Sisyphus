@@ -48,9 +48,9 @@ Planned, not created yet:
 
 ## UI direction
 
-Visually closer to Huly than to Linear: a dark theme, a slim icon rail, a sidebar with a project tree, and a kanban board of issue cards. The only reference is a single screenshot, so ask about anything it doesn't show. It also shows an inbox panel, which we are not building.
+Follow Linear for most things: layout, density, keyboard-first use and a restrained look. This replaces the earlier Huly-inspired direction. There's room to experiment, so prototypes should include a version close to Linear and some that depart from it. Don't copy Linear's logo, name or assets, and use the terms in `CONTEXT.md` rather than Linear's.
 
-Tailwind with Radix primitives and our own components on top. Dark theme only in v1, with colors defined so that a light theme can follow. Take inspiration from Huly's look, but don't copy its logo or assets. Throwaway prototypes come before the real UI.
+Tailwind with Radix primitives and our own components on top. Dark theme only in v1, with colors defined so that a light theme can follow. Throwaway prototypes come before the real UI.
 
 ## Agent skills
 
