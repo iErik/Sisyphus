@@ -1,0 +1,67 @@
+# Sisyphus
+
+A self-hostable issue tracker, similar in scope to Linear, made up of a backend, a web front-end and a desktop app.
+
+## Status
+
+Planning is done and nothing is built yet. The decisions below are settled; ask before deciding anything significant that they don't cover. Update this file as decisions land.
+
+- **Audience:** the maintainer first, then anyone who wants to self-host. A hosted version is possible later. No billing.
+- **Tenancy:** one workspace per installation. See ADR-0003.
+- **Language:** TypeScript throughout, except for the small Rust layer that Tauri needs.
+- **API:** GraphQL is the complete public API, and the frontend uses it with no private endpoints. REST covers only everyday issue actions for scripts. See ADR-0001.
+- **GraphQL stack:** GraphQL Yoga, with Pothos defining the schema and its data loader plugin batching lookups. Don't use Pothos's Drizzle plugin while it requires a pre-release `drizzle-orm`.
+- **Backend:** Node with Hono, Zod for validation and Drizzle for PostgreSQL. Organized by feature, with logic kept separate from the HTTP layer.
+- **Live updates:** GraphQL subscriptions over server-sent events. They say what changed, and the client refetches it.
+- **Development environment:** a Nix flake provides Node, pnpm, Rust and any other tool. Never install them on the machine or assume they're there. Run project commands inside the dev shell, through direnv or `nix develop -c <command>`. Self-hosters need only Docker, not Nix.
+- **Tooling:** pnpm workspaces, Vitest and ESLint. No Prettier.
+- **Frontend:** React with Vite, as a single-page app.
+- **Desktop app:** Tauri, shipping its own copy of the web UI. App and server versions can differ, so the app checks compatibility on connect and says which one to update.
+- **MCP:** the backend includes an MCP server in v1, offering the same everyday actions as REST.
+- **Text:** descriptions and comments are stored as Markdown and edited in a rich editor.
+- **Visibility:** every member sees every project.
+- **License:** AGPL-3.0.
+- **Offline:** the client keeps a local cache and shows edits instantly, but saving needs a connection to the server. No offline editing. TanStack Query holds the cache. See ADR-0002.
+- **Accounts:** email and password. The first account becomes the admin and invites others by link, with no email server required. Roles are admin and member. Agents and scripts use personal API tokens.
+- **GitHub integration:** the last v1 step. Link PRs to issues by the ID in the branch name or title, show PR status on the issue, and move the issue when a PR opens or merges. No sync with GitHub Issues. Must also work by polling, for servers GitHub can't reach.
+- **Self-hosting:** one Docker Compose file with the app and PostgreSQL. Attachments go on local disk by default. No other required services.
+- **Not in v1:** inbox, timeline, chat, calendar, video, time tracking, cycles, components, private projects, single sign-on, light theme, Linear importer.
+
+## Build order
+
+1. Nix flake, monorepo, checks, Docker Compose and sign-in
+2. Projects and issues, with list and kanban views
+3. Comments, attachments, labels, milestones, sub-issues and blocking relations
+4. Filters, search, templates and live updates
+5. Desktop app
+6. Personal API tokens, REST API and MCP server (Sisyphus can replace Linear from here)
+7. GitHub integration
+
+## Repo layout
+
+Planned, not created yet:
+
+- `packages/frontend/`: web UI
+- `packages/backend/`: server and API
+- `packages/app/`: Tauri desktop app
+- `packages/shared/`: types and validation used by the others
+
+## UI direction
+
+Visually closer to Huly than to Linear: a dark theme, a slim icon rail, a sidebar with a project tree, and a kanban board of issue cards. The only reference is a single screenshot, so ask about anything it doesn't show. It also shows an inbox panel, which we are not building.
+
+Tailwind with Radix primitives and our own components on top. Dark theme only in v1, with colors defined so that a light theme can follow. Take inspiration from Huly's look, but don't copy its logo or assets. Throwaway prototypes come before the real UI.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in Linear, team Sisyphus (`SIS`), via the Linear MCP. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default triage roles, plus the `bug` and `enhancement` categories. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

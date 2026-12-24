@@ -1,0 +1,32 @@
+# Sisyphus
+
+A self-hosted issue tracker. This glossary fixes the words we use for how work is organized.
+
+## Language
+
+**Workspace**:
+Everything held by one Sisyphus installation. There is exactly one per installation.
+_Avoid_: Organization, tenant
+
+**Project**:
+The long-lived container that issues belong to. Every issue belongs to exactly one project.
+_Avoid_: Team
+
+**Issue**:
+A single piece of work tracked in a project.
+_Avoid_: Ticket, task, card
+
+**Milestone**:
+A body of work within one project that groups issues toward a shared goal. An issue belongs to at most one milestone. It is what Linear calls a "project".
+_Avoid_: Project, epic, cycle
+
+**Status**:
+A named step in a project's workflow. Each project defines its own, and every issue has exactly one.
+_Avoid_: State, column
+
+**Status category**:
+The fixed kind that every status belongs to: not started, active, done or canceled. It makes statuses comparable across projects.
+_Avoid_: Status type
+
+**Issue template**:
+A reusable starting point for new issues, defined in a project.
