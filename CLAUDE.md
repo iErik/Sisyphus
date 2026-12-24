@@ -48,7 +48,12 @@ Planned, not created yet:
 
 ## UI direction
 
-Follow Linear for most things: layout, density, keyboard-first use and a restrained look. This replaces the earlier Huly-inspired direction. There's room to experiment, so prototypes should include a version close to Linear and some that depart from it. Don't copy Linear's logo, name or assets, and use the terms in `CONTEXT.md` rather than Linear's.
+The interface should help people focus on one project at a time. Prototypes: https://claude.ai/artifact/SEz8hgp6Zj2QXRTFxqR6u4 (round 2 is the chosen direction), also in Figma: https://www.figma.com/design/e3t7OAup2FuoePbQTQHmiQ/Sisyphus.
+
+- **Navigation:** along the top, with no sidebar. A menu on the project name switches projects and holds the views that span all of them.
+- **Issues:** every project has a list view and a board view, with a switch between them. In both, an issue opens in a panel on the right. On the board, the columns keep their width and slide left only when the panel would cover the opened card. Columns must not fold. The panel can expand into a large window over the dimmed view, not a full-screen page.
+- **Look:** near-black and quiet. Glowing, dark-centered gradients mark status and the open issue, and nothing else competes with them. Counts use a dot-matrix typeface. Milestone progress is a boulder on a hill.
+- **Behavior:** Linear is the reference for density and keyboard-first use. Don't copy its logo, name or assets, and use the terms in `CONTEXT.md` rather than Linear's.
 
 Tailwind with Radix primitives and our own components on top. Dark theme only in v1, with colors defined so that a light theme can follow. Throwaway prototypes come before the real UI.
 
