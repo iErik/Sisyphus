@@ -46,3 +46,46 @@ nix develop -c node --version
 ```
 
 The first time takes a while, because Nix downloads the tools.
+
+### Run Sisyphus
+
+With Docker running, enter these commands in the development shell:
+
+```bash
+pnpm install
+cp .env.example .env
+pnpm db:start
+pnpm dev
+```
+
+The server listens on http://localhost:3000. Check it at http://localhost:3000/health.
+
+`pnpm db:start` runs PostgreSQL 18 on port 5433 and keeps its data between runs. To stop it, use `docker compose --file compose.dev.yml down`. Add `--volumes` to delete its data too.
+
+All worktrees share this PostgreSQL server and, by default, one database. If a branch changes the tables, give its worktree a database of its own:
+
+```bash
+docker compose --file compose.dev.yml exec database createdb --username sisyphus my_branch
+```
+
+Then change the database name at the end of `DATABASE_URL` in that worktree's `.env`.
+
+### Run the checks
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+```
+
+The tests need PostgreSQL, so run `pnpm db:start` first. They create temporary databases of their own and never touch your development data.
+
+### Change the database tables
+
+Edit the tables in `packages/backend`, then create the migration and commit it:
+
+```bash
+pnpm db:generate
+```
+
+The server applies new migrations when it starts. It skips any that are dated earlier than the last one it applied. If another branch's migration is merged before yours, delete yours and generate it again.

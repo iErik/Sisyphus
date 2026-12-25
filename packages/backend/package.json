@@ -4,10 +4,20 @@
   "type": "module",
   "license": "AGPL-3.0-only",
   "scripts": {
-    "dev": "node --watch src/index.ts",
+    "dev": "node --watch --env-file-if-exists=../../.env src/index.ts",
+    "db:generate": "drizzle-kit generate",
     "typecheck": "tsc"
   },
   "dependencies": {
-    "@sisyphus/shared": "workspace:*"
+    "@hono/node-server": "^2.2.0",
+    "@sisyphus/shared": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.5",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11"
   }
 }

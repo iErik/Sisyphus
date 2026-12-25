@@ -46,6 +46,9 @@ jobs:
         id: install
         run: nix develop -c pnpm install --frozen-lockfile
 
+      - name: Start PostgreSQL
+        run: nix develop -c pnpm db:start
+
       # Each check runs even if another one failed, so that one run shows every problem.
       - name: Lint
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

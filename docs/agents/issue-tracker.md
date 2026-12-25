@@ -58,7 +58,8 @@ A PR has **at most 700 changed lines**, counted as additions plus deletions, lea
   - `pnpm-lock.yaml`;
   - SVG markup files;
   - image files
-  - test snapshots (`__snapshots__/`).
+  - test snapshots (`__snapshots__/`);
+  - Drizzle's records of past migrations (`packages/backend/migrations/meta/`). The SQL files next to them do count, because they need review.
 
   Binary files add no lines anyway. If a PR adds a new kind of generated file, add it here and to the command below.
 - **`LICENSE`** is a standard text that nobody needs to review line by line.
@@ -70,7 +71,8 @@ A PR has **at most 700 changed lines**, counted as additions plus deletions, lea
     ':(exclude)pnpm-lock.yaml' \
     ':(exclude)LICENSE' \
     ':(exclude)packages/**/*.svg' \
-    ':(exclude)**/__snapshots__/**'
+    ':(exclude)**/__snapshots__/**' \
+    ':(exclude)packages/backend/migrations/meta/**'
   ```
 
   The insertions plus deletions it reports must be 700 or fewer. The repo is a bare clone without remote-tracking branches, so there's no `origin/master` to compare against: `FETCH_HEAD` is the `master` just fetched.
@@ -103,6 +105,7 @@ Comment on the ticket with each PR's link (with "part N of M" if there's more th
 Run these inside the Nix dev shell, through direnv or `nix develop -c <command>`.
 
 - Install: `pnpm install`
+- Start PostgreSQL, which the dev server and the tests need: `pnpm db:start`
 - Dev server: `pnpm dev`
 - Lint: `pnpm lint`
 - Typecheck: `pnpm typecheck`

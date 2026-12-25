@@ -1,0 +1,24 @@
+# The PostgreSQL server for development and tests. Not for running Sisyphus: its password is public.
+
+# A fixed name, so that every worktree shares this server instead of competing for its port.
+name: sisyphus-dev
+
+services:
+  database:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: sisyphus
+      POSTGRES_PASSWORD: sisyphus
+      POSTGRES_DB: sisyphus
+    ports:
+      - 127.0.0.1:5433:5432
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because the image first starts a temporary server that only answers on its socket.
+      test: pg_isready --host 127.0.0.1 --username sisyphus
+      interval: 1s
+      retries: 60
+
+volumes:
+  database:
