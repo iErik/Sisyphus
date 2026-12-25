@@ -48,7 +48,9 @@ function endWhen(signal: AbortSignal): TransformStream {
       const end = () => {
         controller.terminate();
       };
-      signal.addEventListener('abort', end, { once: true, signal: finished.signal });
+      // The shutdown may have started while the subscription was being set up.
+      if (signal.aborted) end();
+      else signal.addEventListener('abort', end, { once: true, signal: finished.signal });
     },
     // The signal lives as long as the server, so a finished stream must stop listening to it.
     flush: finish,
@@ -60,15 +62,16 @@ function endWhen(signal: AbortSignal): TransformStream {
 /** Decides what a client may know about an error. */
 function toClientError(error: unknown): GraphQLError {
   const cause = error instanceof GraphQLError ? error.cause : error;
-  // GraphQL's own errors, such as an unknown field or a query over the limit.
-  if (error instanceof GraphQLError && (!cause || cause instanceof GraphQLError)) return error;
+  // A mistake in the query itself, such as an unknown field. An error with a path happened while
+  // running the query, and could hold anything.
+  if (error instanceof GraphQLError && !cause && !error.path) return error;
 
   const location =
     error instanceof GraphQLError ? { nodes: error.nodes ?? null, path: error.path } : {};
   if (cause instanceof ExpectedError) {
     return new GraphQLError(cause.message, { ...location, extensions: { code: cause.code } });
   }
-  console.error('Unexpected error in a GraphQL request:', cause);
+  console.error('Unexpected error in a GraphQL request:', cause ?? error);
   return new GraphQLError('Something went wrong on the server', {
     ...location,
     extensions: { code: 'INTERNAL_SERVER_ERROR' },

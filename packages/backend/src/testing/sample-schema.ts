@@ -1,3 +1,4 @@
+import { GraphQLError } from 'graphql';
 import { inArray } from 'drizzle-orm';
 import { integer, pgTable } from 'drizzle-orm/pg-core';
 import { createBuilder } from '../graphql/builder.ts';
@@ -50,6 +51,13 @@ export function createSampleSchema() {
       broken: t.int({
         resolve: () => {
           throw new Error('The password is hunter2');
+        },
+      }),
+      // Libraries throw these, with or without a path.
+      brokenLibrary: t.int({
+        args: { path: t.arg.boolean({ required: true }) },
+        resolve: (_, { path }) => {
+          throw new GraphQLError('The password is hunter2', path ? { path: ['elsewhere'] } : {});
         },
       }),
     }),

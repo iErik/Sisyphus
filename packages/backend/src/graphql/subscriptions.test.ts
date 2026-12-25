@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { openDatabase } from '../database/database.ts';
 import { startServer, type Server } from '../server.ts';
 import { findFreePort } from '../testing/find-free-port.ts';
 import { createSampleSchema } from '../testing/sample-schema.ts';
 import { useTestDatabase } from '../testing/test-database.ts';
+import { graphqlRoutes } from './graphql-routes.ts';
 
 const { url } = useTestDatabase();
 let server: Server;
@@ -42,7 +44,9 @@ test('sends each event as it happens, and cleans up when the client disconnects'
   const arrivals: number[] = [];
   let received = '';
   while (!received.includes('"pushes":3')) {
-    received += (await events.read()).value ?? '';
+    const { value, done } = await events.read();
+    if (done) throw new Error(`The stream ended early, after: ${received}`);
+    received += value;
     arrivals.push(performance.now());
   }
   expect(received).toMatch(/"pushes":1.*"pushes":2.*"pushes":3/s);
@@ -68,4 +72,19 @@ test("doesn't hold up a shutdown", async () => {
     expect(activity.closed).toBe(1);
   });
   expect(log).not.toHaveBeenCalled();
+});
+
+test('ends a subscription that was still being set up when the shutdown started', async () => {
+  const database = openDatabase(url);
+  const { schema } = createSampleSchema();
+  const stopping = AbortSignal.abort();
+  const routes = graphqlRoutes({ database, schema, queryEditor: false, stopping });
+  const response = await routes.request('/graphql', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+    body: JSON.stringify({ query: 'subscription { pushes }' }),
+  });
+  // This never finishes if the subscription stays open.
+  await response.text();
+  await database.$client.end();
 });

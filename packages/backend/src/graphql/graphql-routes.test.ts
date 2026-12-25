@@ -71,11 +71,14 @@ test('loads related records with as many database queries for a long list as for
 
 test.each([
   ['depth', `{ boulders(count: 1) ${'{ self '.repeat(10)} { id } ${'}'.repeat(10)} }`],
-  ['complexity', '{ boulders(count: 1) { neighbors { neighbors { neighbors { id } } } } }'],
+  ['cost', '{ boulders(count: 1) { neighbors { neighbors { neighbors { id } } } } }'],
 ])('refuses a query over the %s limit before loading anything', async (limit, query) => {
   const queries = vi.spyOn(database.$client, 'query');
   const { answer } = await send(sample, query);
-  expect(answer.errors?.[0]?.message).toContain(`Query exceeds maximum ${limit}`);
+  expect(answer.errors?.[0]).toMatchObject({
+    message: expect.stringContaining(limit) as string,
+    extensions: { code: 'QUERY_TOO_LARGE' },
+  });
   expect(queries).not.toHaveBeenCalled();
 });
 
@@ -91,9 +94,13 @@ test('gives clients the code and message of an expected error', async () => {
   expect(log).not.toHaveBeenCalled();
 });
 
-test('hides an unexpected error from clients and logs it once', async () => {
+test.each([
+  '{ broken }',
+  '{ brokenLibrary(path: false) }',
+  '{ brokenLibrary(path: true) }',
+])('hides the unexpected error in %s from clients and logs it once', async (query) => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  const { answer } = await send(sample, '{ broken }');
+  const { answer } = await send(sample, query);
   expect(answer.errors?.[0]).toMatchObject({
     message: 'Something went wrong on the server',
     extensions: { code: 'INTERNAL_SERVER_ERROR' },
