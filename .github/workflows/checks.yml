@@ -19,8 +19,6 @@ jobs:
     name: Checks
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    outputs:
-      nix-cache-key: ${{ steps.nix-cache.outputs.primary-key }}
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,12 +29,7 @@ jobs:
         id: nix
         uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
 
-      - name: Restore the Nix store
-        id: nix-cache
-        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
-
+      # The Nix store isn't cached: restoring it took longer than downloading the tools.
       - name: Load the development shell
         id: shell
         run: |
@@ -69,25 +62,3 @@ jobs:
       - name: Evaluate the flake for every platform
         if: ${{ !cancelled() && steps.nix.outcome == 'success' }}
         run: nix flake check --all-systems --no-build
-
-  # Deleting caches needs write access, so it's kept away from the job that runs the project's code.
-  remove-old-nix-caches:
-    name: Remove old Nix caches
-    if: ${{ github.event_name == 'push' }}
-    needs: checks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Delete master's Nix caches for earlier versions of the flake
-        shell: bash # Stops when listing the caches fails, unlike the default shell.
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          CURRENT_KEY: ${{ needs.checks.outputs.nix-cache-key }}
-        run: |
-          : "${CURRENT_KEY:?The checks job did not report its cache key}"
-          gh cache list --ref "$GITHUB_REF" --key nix- --limit 100 --json id,key \
-            --jq '.[] | select(.key != env.CURRENT_KEY) | .id' |
-            while read -r id; do gh cache delete "$id"; done
