@@ -20,6 +20,7 @@ Planning is done and nothing is built yet. The decisions below are settled; ask 
 - **MCP:** the backend includes an MCP server in v1, offering the same everyday actions as REST.
 - **Text:** descriptions and comments are stored as Markdown and edited in a rich editor.
 - **Visibility:** every member sees every project.
+- **Project settings:** one scrolling page, without tabs. Only admins change them. The issue prefix locks once the project has issues. Projects can be archived but not deleted. Labels belong to a project, and can also be created from the label picker.
 - **License:** AGPL-3.0.
 - **Offline:** the client keeps a local cache and shows edits instantly, but saving needs a connection to the server. No offline editing. TanStack Query holds the cache. See ADR-0002.
 - **Accounts:** email and password. The first account becomes the admin and invites others by link, with no email server required. Roles are admin and member. Agents and scripts use personal API tokens.
@@ -53,6 +54,7 @@ The interface should help people focus on one project at a time. Prototypes: htt
 - **Navigation:** along the top, with no sidebar. A menu on the project name switches projects and holds the views that span all of them.
 - **Issues:** every project has a list view and a board view, with a switch between them. In both, an issue opens in a panel on the right. On the board, the columns keep their width and slide left only when the panel would cover the opened card. Columns must not fold. The panel can expand into a large window over the dimmed view, not a full-screen page.
 - **Look:** near-black and quiet. Glowing, dark-centered gradients mark status and the open issue, and nothing else competes with them. Counts use a dot-matrix typeface. Milestone progress is a boulder on a hill.
+- **Status colors:** each status takes a color from a small set palette, with a default for each status category. No custom colors.
 - **Behavior:** Linear is the reference for density and keyboard-first use. Don't copy its logo, name or assets, and use the terms in `CONTEXT.md` rather than Linear's.
 
 Tailwind with Radix primitives and our own components on top. Dark theme only in v1, with colors defined so that a light theme can follow. Throwaway prototypes come before the real UI.

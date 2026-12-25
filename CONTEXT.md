@@ -28,5 +28,9 @@ _Avoid_: State, column
 The fixed kind that every status belongs to: not started, active, done or canceled. It makes statuses comparable across projects.
 _Avoid_: Status type
 
+**Label**:
+A name for grouping related issues within one project. Each project defines its own, and an issue can have several.
+_Avoid_: Tag, category
+
 **Issue template**:
 A reusable starting point for new issues, defined in a project.
