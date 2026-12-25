@@ -20,10 +20,10 @@ Planning is done. The development environment and an empty monorepo exist, with 
 - **MCP:** the backend includes an MCP server in v1, offering the same everyday actions as REST.
 - **Text:** descriptions and comments are stored as Markdown and edited in a rich editor.
 - **Visibility:** every member sees every project.
-- **Project settings:** one scrolling page, without tabs. Only admins change them. The issue prefix locks once the project has issues. Projects can be archived but not deleted. Labels belong to a project, and can also be created from the label picker.
+- **Project settings:** one scrolling page, without tabs. Only admins create projects and change their settings. The issue prefix locks once the project has issues. Projects can be archived but not deleted. Labels belong to a project, and can also be created from the label picker.
 - **License:** AGPL-3.0-only.
 - **Offline:** the client keeps a local cache and shows edits instantly, but saving needs a connection to the server. No offline editing. TanStack Query holds the cache. See ADR-0002.
-- **Accounts:** email and password. The first account becomes the admin and invites others by link, with no email server required. Roles are admin and member. Agents and scripts use personal API tokens.
+- **Accounts:** email and password. The first account becomes the admin and invites others by link, with no email server required. Forgotten passwords work the same way: an admin shares a reset link, and a command on the server covers a locked-out admin. Roles are admin and member. Agents and scripts use personal API tokens.
 - **GitHub integration:** the last v1 step. Link PRs to issues by the ID in the branch name or title, show PR status on the issue, and move the issue when a PR opens or merges. No sync with GitHub Issues. Must also work by polling, for servers GitHub can't reach.
 - **Self-hosting:** one Docker Compose file with the app and PostgreSQL. Attachments go on local disk by default. No other required services.
 - **Not in v1:** inbox, timeline, chat, calendar, video, time tracking, cycles, components, private projects, single sign-on, light theme, Linear importer.
