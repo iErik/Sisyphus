@@ -13,3 +13,6 @@ result-*
 # Dependencies and build output
 node_modules/
 dist/
+
+# Local settings
+.env

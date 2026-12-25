@@ -4,16 +4,16 @@ A self-hostable issue tracker, similar in scope to Linear, made up of a backend,
 
 ## Status
 
-Planning is done. The development environment and an empty monorepo exist, with no features yet. The decisions below are settled; ask before deciding anything significant that they don't cover. Update this file as decisions land.
+Planning is done. The development environment, the monorepo and a backend connected to PostgreSQL exist, with no features yet. The decisions below are settled; ask before deciding anything significant that they don't cover. Update this file as decisions land.
 
 - **Audience:** the maintainer first, then anyone who wants to self-host. A hosted version is possible later. No billing.
 - **Tenancy:** one workspace per installation. See ADR-0003.
 - **Language:** TypeScript throughout, except for the small Rust layer that Tauri needs.
 - **API:** GraphQL is the complete public API, and the frontend uses it with no private endpoints. REST covers only everyday issue actions for scripts. See ADR-0001.
 - **GraphQL stack:** GraphQL Yoga, with Pothos defining the schema and its data loader plugin batching lookups. Don't use Pothos's Drizzle plugin while it requires a pre-release `drizzle-orm`.
-- **Backend:** Node with Hono, Zod for validation and Drizzle for PostgreSQL. Organized by feature, with logic kept separate from the HTTP layer.
+- **Backend:** Node with Hono, Zod for validation and Drizzle for PostgreSQL. Organized by feature, with logic kept separate from the HTTP layer: `packages/backend/src/health` is the example to follow. Migrations run when the server starts.
 - **Live updates:** GraphQL subscriptions over server-sent events. They say what changed, and the client refetches it.
-- **Development environment:** a Nix flake provides Node, pnpm, Rust and any other tool. Never install them on the machine or assume they're there. Run project commands inside the dev shell, through direnv or `nix develop -c <command>`. Self-hosters need only Docker, not Nix.
+- **Development environment:** a Nix flake provides Node, pnpm, Rust and any other tool. Never install them on the machine or assume they're there. Run project commands inside the dev shell, through direnv or `nix develop -c <command>`. Docker is the exception: it runs PostgreSQL for development and tests, started with `pnpm db:start`. Self-hosters need only Docker, not Nix.
 - **Tooling:** pnpm workspaces, Vitest and ESLint. No Prettier.
 - **Frontend:** React with Vite, as a single-page app.
 - **Desktop app:** Tauri, shipping its own copy of the web UI. App and server versions can differ, so the app checks compatibility on connect and says which one to update.

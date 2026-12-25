@@ -1,0 +1,53 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { getRequestListener } from '@hono/node-server';
+import { createApp } from './app.ts';
+import type { Config } from './config/config.ts';
+import { applyMigrations, openDatabase, pingDatabase } from './database/database.ts';
+
+const MIGRATIONS_FOLDER = fileURLToPath(new URL('../migrations', import.meta.url));
+
+// How long requests get to finish once the server is told to stop.
+const SHUTDOWN_GRACE_MS = 3000;
+
+export interface Server {
+  /** Stops accepting requests, then disconnects. Calling it again waits for the same shutdown. */
+  close: () => Promise<void>;
+}
+
+/** Prepares the database, then starts accepting requests. */
+export async function startServer(
+  config: Config,
+  migrationsFolder = MIGRATIONS_FOLDER,
+): Promise<Server> {
+  const database = openDatabase(config.databaseUrl);
+  try {
+    await pingDatabase(database).catch((error: unknown) => {
+      throw new Error("Can't connect to the database in DATABASE_URL", { cause: error });
+    });
+    await applyMigrations(database, migrationsFolder).catch((error: unknown) => {
+      throw new Error("Can't apply the database migrations", { cause: error });
+    });
+
+    const listener = getRequestListener(createApp(database).fetch);
+    const server = createServer((request, response) => void listener(request, response));
+    server.listen(config.port);
+    await once(server, 'listening');
+
+    const shutDown = async () => {
+      const cutOff = setTimeout(() => {
+        server.closeAllConnections();
+      }, SHUTDOWN_GRACE_MS);
+      server.close();
+      await once(server, 'close');
+      clearTimeout(cutOff);
+      await database.$client.end();
+    };
+    let closing: Promise<void> | undefined;
+    return { close: () => (closing ??= shutDown()) };
+  } catch (error) {
+    await database.$client.end();
+    throw error;
+  }
+}
