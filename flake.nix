@@ -16,7 +16,7 @@
     {
       devShells = forEachSystem (pkgs: {
         default = pkgs.mkShell {
-          packages = [
+          packages = pkgs.lib.throwIf (pkgs.stdenv.hostPlatform.system == "aarch64-linux") "Broken on purpose" [
             pkgs.nodejs_24
             pkgs.pnpm
 
