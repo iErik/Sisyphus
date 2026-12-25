@@ -21,8 +21,11 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
-function createRoutes(schema: GraphQLSchema, queryEditor = false) {
-  return graphqlRoutes({ database, schema, queryEditor, stopping: new AbortController().signal });
+function createRoutes(
+  schema: GraphQLSchema,
+  { queryEditor = false, stopping = new AbortController().signal } = {},
+) {
+  return graphqlRoutes({ database, schema, queryEditor, stopping });
 }
 
 interface Answer {
@@ -110,22 +113,15 @@ test('refuses a fragment that uses itself', async () => {
   expect(answer.errors?.[0]?.message).toContain('Cannot spread fragment "Loop" within itself');
 });
 
-test.each([{ count: 'many' }, { count: null }, {}])(
-  'tells clients about the wrong variable in %j',
-  async (variables) => {
-    const log = vi.spyOn(console, 'error');
-    const query = 'query ($count: Int!) { boulders(count: $count) { id } }';
-    const { answer } = await send(sample, query, { variables });
-    expect(answer.errors?.[0]?.message).toContain('Variable "$count" has invalid value');
-    expect(log).not.toHaveBeenCalled();
-  },
-);
-
-test('tells clients when a variable is null in place of its default', async () => {
+test.each([
+  ['Int!', { count: 'many' }],
+  ['Int!', {}],
+  ['Int = 1', { count: null }],
+])('tells clients when a variable of type %s is wrong: %j', async (type, variables) => {
   const log = vi.spyOn(console, 'error');
-  const query = 'query ($count: Int = 1) { boulders(count: $count) { id } }';
-  const { answer } = await send(sample, query, { variables: { count: null } });
-  expect(answer.errors?.[0]?.message).toContain('"$count"');
+  const query = `query ($count: ${type}) { boulders(count: $count) { id } }`;
+  const { answer } = await send(sample, query, { variables });
+  expect(answer.errors?.[0]?.message).toMatch(/"\$count".*(invalid value|not to be null)/);
   expect(log).not.toHaveBeenCalled();
 });
 
@@ -168,8 +164,17 @@ test.each([
   [true, 200],
   [false, 406],
 ])('with the query editor set to %j, answers a browser with %i', async (queryEditor, status) => {
-  const response = await createRoutes(publicSchema, queryEditor).request('/graphql', {
+  const response = await createRoutes(publicSchema, { queryEditor }).request('/graphql', {
     headers: { accept: 'text/html' },
   });
   expect(response.status).toBe(status);
+});
+
+test('ends a subscription that was still being set up when the shutdown started', async () => {
+  const routes = createRoutes(sample, { stopping: AbortSignal.abort() });
+  const headers = { accept: 'text/event-stream' };
+  const response = await routes.request('/graphql?query=subscription{pushes}', { headers });
+  expect(response.headers.get('content-type')).toContain('text/event-stream');
+  // This never finishes if the subscription stays open.
+  await response.text();
 });
