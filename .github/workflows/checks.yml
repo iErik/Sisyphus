@@ -81,6 +81,7 @@ jobs:
       actions: write
     steps:
       - name: Delete master's Nix caches for earlier versions of the flake
+        shell: bash # Stops when listing the caches fails, unlike the default shell.
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
