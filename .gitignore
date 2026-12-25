@@ -4,3 +4,8 @@
 # Local session data
 .memory/
 .remember/
+
+# Nix and direnv
+.direnv/
+result
+result-*
