@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { createServer, type AddressInfo } from 'node:net';
+import { connect, createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -14,6 +14,7 @@ import { useTestDatabase } from './testing/test-database.ts';
 // One each, because a database remembers which migrations it has.
 const growing = useTestDatabase();
 const failing = useTestDatabase();
+const stopping = useTestDatabase();
 let migrations: string;
 
 beforeEach(async () => {
@@ -63,10 +64,13 @@ async function findFreePort(): Promise<number> {
 }
 
 /** Runs the real entry point, for what only shows from outside the process. */
+function spawnEntryPoint(environment: NodeJS.ProcessEnv) {
+  const file = fileURLToPath(new URL('index.ts', import.meta.url));
+  return spawn(process.execPath, [file], { env: environment });
+}
+
 async function runEntryPoint(environment: NodeJS.ProcessEnv) {
-  const server = spawn(process.execPath, [fileURLToPath(new URL('index.ts', import.meta.url))], {
-    env: environment,
-  });
+  const server = spawnEntryPoint(environment);
   const [errors] = await Promise.all([text(server.stderr), once(server, 'exit')]);
   return { errors, exitCode: server.exitCode };
 }
@@ -120,3 +124,28 @@ test("exits with an error that hides the password when it can't reach the databa
   expect(errors).toContain("Can't connect to the database in DATABASE_URL");
   expect(errors).not.toContain('secret');
 });
+
+test('stops cleanly on two signals, even with a request that never finishes', async () => {
+  const port = await findFreePort();
+  const server = spawnEntryPoint({ DATABASE_URL: stopping.url, PORT: port.toString() });
+  const errors = text(server.stderr);
+  await once(server.stdout, 'data');
+
+  const client = connect(port, '127.0.0.1');
+  client.on('error', () => undefined);
+  client.write('GET /health HTTP/1.1\r\n');
+  // An answer on a second connection shows that the server has seen the first one.
+  await fetch(`http://127.0.0.1:${port.toString()}/health`);
+
+  try {
+    const exited = once(server, 'exit', { signal: AbortSignal.timeout(8000) });
+    server.kill('SIGINT');
+    server.kill('SIGTERM');
+    await exited;
+    expect(await errors).toBe('');
+    expect(server.exitCode).toBe(0);
+  } finally {
+    client.destroy();
+    server.kill('SIGKILL');
+  }
+}, 15_000);
