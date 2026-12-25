@@ -1,0 +1,5 @@
+packages:
+  - packages/*
+
+# Stop when the running pnpm isn't the version in package.json, instead of downloading that version.
+pmOnFail: error

@@ -1,0 +1,13 @@
+{
+  "name": "@sisyphus/frontend",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@sisyphus/shared": "workspace:*"
+  }
+}

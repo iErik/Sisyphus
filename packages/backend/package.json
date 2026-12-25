@@ -1,0 +1,13 @@
+{
+  "name": "@sisyphus/backend",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "node --watch src/index.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@sisyphus/shared": "workspace:*"
+  }
+}

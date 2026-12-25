@@ -52,7 +52,7 @@ The test, lint and typecheck items apply only if the project has them. If it doe
 
 ### PR size
 
-A PR has **at most 700 changed lines**, counted as additions plus deletions, leaving out generated files.
+A PR has **at most 700 changed lines**, counted as additions plus deletions, leaving out generated files and `LICENSE`.
 
 - **Generated files** are ones a tool produces rather than someone writing them by hand. For example:
   - `pnpm-lock.yaml`;
@@ -61,12 +61,14 @@ A PR has **at most 700 changed lines**, counted as additions plus deletions, lea
   - test snapshots (`__snapshots__/`).
 
   Binary files add no lines anyway. If a PR adds a new kind of generated file, add it here and to the command below.
+- **`LICENSE`** is a standard text that nobody needs to review line by line.
 - **Measure it** before opening the PR, and again before asking for review:
 
   ```bash
   git fetch origin master
   git diff --shortstat FETCH_HEAD...HEAD -- . \
     ':(exclude)pnpm-lock.yaml' \
+    ':(exclude)LICENSE' \
     ':(exclude)packages/**/*.svg' \
     ':(exclude)**/__snapshots__/**'
   ```
