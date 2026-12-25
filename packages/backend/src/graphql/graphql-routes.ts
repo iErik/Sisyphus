@@ -1,0 +1,76 @@
+import { GraphQLError, type GraphQLSchema } from 'graphql';
+import { createYoga } from 'graphql-yoga';
+import { Hono } from 'hono';
+import type { Database } from '../database/database.ts';
+import { ExpectedError } from '../errors.ts';
+
+export interface GraphqlOptions {
+  database: Database;
+  schema: GraphQLSchema;
+  /** Whether browsers get an editor for trying out queries. */
+  queryEditor: boolean;
+  /** Ends live updates when it aborts. They would otherwise stay open and hold up a shutdown. */
+  stopping: AbortSignal;
+}
+
+export function graphqlRoutes({ database, schema, queryEditor, stopping }: GraphqlOptions): Hono {
+  const yoga = createYoga({
+    schema,
+    context: () => ({ database }),
+    // By default, Yoga lets every website read the answers.
+    cors: false,
+    graphiql: queryEditor,
+    landingPage: false,
+    maskedErrors: { maskError: toClientError },
+    // It would log every expected error too. `toClientError` logs the ones that matter.
+    logging: false,
+  });
+
+  const routes = new Hono();
+  routes.on(['GET', 'POST'], '/graphql', async (context) => {
+    const response = await yoga.fetch(context.req.raw);
+    const isLive = response.headers.get('content-type')?.startsWith('text/event-stream');
+    if (!isLive || !response.body) return response;
+    return new Response(response.body.pipeThrough(endWhen(stopping)), response);
+  });
+  return routes;
+}
+
+/** Passes a stream on unchanged, and ends it normally when the signal aborts. */
+function endWhen(signal: AbortSignal): TransformStream {
+  const finished = new AbortController();
+  const finish = () => {
+    finished.abort();
+  };
+  // Kept in a variable because the types don't know `cancel` yet, which Node calls.
+  const transformer = {
+    start: (controller: TransformStreamDefaultController) => {
+      const end = () => {
+        controller.terminate();
+      };
+      signal.addEventListener('abort', end, { once: true, signal: finished.signal });
+    },
+    // The signal lives as long as the server, so a finished stream must stop listening to it.
+    flush: finish,
+    cancel: finish,
+  };
+  return new TransformStream(transformer);
+}
+
+/** Decides what a client may know about an error. */
+function toClientError(error: unknown): GraphQLError {
+  const cause = error instanceof GraphQLError ? error.cause : error;
+  // GraphQL's own errors, such as an unknown field or a query over the limit.
+  if (error instanceof GraphQLError && (!cause || cause instanceof GraphQLError)) return error;
+
+  const location =
+    error instanceof GraphQLError ? { nodes: error.nodes ?? null, path: error.path } : {};
+  if (cause instanceof ExpectedError) {
+    return new GraphQLError(cause.message, { ...location, extensions: { code: cause.code } });
+  }
+  console.error('Unexpected error in a GraphQL request:', cause);
+  return new GraphQLError('Something went wrong on the server', {
+    ...location,
+    extensions: { code: 'INTERNAL_SERVER_ERROR' },
+  });
+}

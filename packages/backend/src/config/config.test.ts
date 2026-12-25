@@ -7,11 +7,19 @@ test('reads the settings', () => {
   expect(readConfig({ DATABASE_URL, PORT: '8080' })).toEqual({
     databaseUrl: DATABASE_URL,
     port: 8080,
+    isDevelopment: false,
   });
 });
 
 test('uses port 3000 by default', () => {
   expect(readConfig({ DATABASE_URL }).port).toBe(3000);
+});
+
+test.each([
+  ['development', true],
+  ['production', false],
+])('knows whether %j is development', (NODE_ENV, expected) => {
+  expect(readConfig({ DATABASE_URL, NODE_ENV }).isDevelopment).toBe(expected);
 });
 
 test('names every variable that is missing or invalid', () => {

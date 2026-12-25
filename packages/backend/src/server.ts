@@ -5,6 +5,7 @@ import { getRequestListener } from '@hono/node-server';
 import { createApp } from './app.ts';
 import type { Config } from './config/config.ts';
 import { applyMigrations, openDatabase, pingDatabase } from './database/database.ts';
+import { schema as publicSchema } from './graphql/schema.ts';
 
 const MIGRATIONS_FOLDER = fileURLToPath(new URL('../migrations', import.meta.url));
 
@@ -19,7 +20,7 @@ export interface Server {
 /** Prepares the database, then starts accepting requests. */
 export async function startServer(
   config: Config,
-  migrationsFolder = MIGRATIONS_FOLDER,
+  { migrationsFolder = MIGRATIONS_FOLDER, schema = publicSchema } = {},
 ): Promise<Server> {
   const database = openDatabase(config.databaseUrl);
   try {
@@ -30,7 +31,14 @@ export async function startServer(
       throw new Error("Can't apply the database migrations", { cause: error });
     });
 
-    const listener = getRequestListener(createApp(database).fetch);
+    const stopping = new AbortController();
+    const app = createApp({
+      database,
+      schema,
+      queryEditor: config.isDevelopment,
+      stopping: stopping.signal,
+    });
+    const listener = getRequestListener(app.fetch);
     const server = createServer((request, response) => void listener(request, response));
     server.listen(config.port);
     await once(server, 'listening');
@@ -39,9 +47,15 @@ export async function startServer(
       const cutOff = setTimeout(() => {
         server.closeAllConnections();
       }, SHUTDOWN_GRACE_MS);
+      // A connection stays open for a while after its last response, in case there's another request.
+      const closeIdle = setInterval(() => {
+        server.closeIdleConnections();
+      }, 50);
       server.close();
+      stopping.abort();
       await once(server, 'close');
       clearTimeout(cutOff);
+      clearInterval(closeIdle);
       await database.$client.end();
     };
     let closing: Promise<void> | undefined;

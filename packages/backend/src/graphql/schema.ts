@@ -1,0 +1,15 @@
+import { lexicographicSortSchema, printSchema } from 'graphql';
+import { builder } from './builder.ts';
+
+// Each feature adds its types and fields when it's imported.
+import '../server-info/server-info-schema.ts';
+
+builder.queryType();
+
+/** The public API. */
+export const schema = builder.toSchema();
+
+/** The public API as text, which clients generate their types from. */
+export const schemaText = `${printSchema(lexicographicSortSchema(schema))}\n`;
+
+export const SCHEMA_FILE = new URL('../../schema.graphql', import.meta.url);

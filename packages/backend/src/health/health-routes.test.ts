@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { createApp } from '../app.ts';
 import { openDatabase, type Database } from '../database/database.ts';
 import { startInterruptibleProxy } from '../testing/interruptible-proxy.ts';
 import { useTestDatabase } from '../testing/test-database.ts';
+import { healthRoutes } from './health-routes.ts';
 
 const { url } = useTestDatabase();
 let proxy: Awaited<ReturnType<typeof startInterruptibleProxy>>;
@@ -23,8 +23,8 @@ beforeEach(() => {
 });
 
 async function getHealth() {
-  const response = await createApp(database).request('/health');
-  return { status: response.status, body: await response.json() };
+  const response = await healthRoutes(database).request('/health');
+  return { status: response.status, body: (await response.json()) as unknown };
 }
 
 const healthy = { status: 200, body: { status: 'ok' } };

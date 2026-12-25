@@ -70,6 +70,8 @@ docker compose --file compose.dev.yml exec database createdb --username sisyphus
 
 Then change the database name at the end of `DATABASE_URL` in that worktree's `.env`.
 
+The GraphQL API is at `/graphql`. In development, opening http://localhost:3000/graphql in a browser shows an editor for trying out queries. It needs an internet connection.
+
 ### Run the checks
 
 ```bash
@@ -79,6 +81,14 @@ pnpm test
 ```
 
 The tests need PostgreSQL, so run `pnpm db:start` first. They create temporary databases of their own and never touch your development data.
+
+### Change the GraphQL API
+
+Clients generate their types from `packages/backend/schema.graphql`. After changing the API, update that file and commit it:
+
+```bash
+pnpm schema:generate
+```
 
 ### Change the database tables
 
