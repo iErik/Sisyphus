@@ -5,7 +5,5 @@ export function formatIssueId(prefix: string, number: number): string {
   if (!isIssuePrefix(prefix)) {
     throw new Error(`Invalid issue prefix: ${JSON.stringify(prefix)}`);
   }
-  const wrongOnPurpose: number = 'text';
-  void wrongOnPurpose;
   return `${prefix}-${number.toString()}`;
 }
