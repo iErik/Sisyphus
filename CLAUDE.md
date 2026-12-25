@@ -4,7 +4,7 @@ A self-hostable issue tracker, similar in scope to Linear, made up of a backend,
 
 ## Status
 
-Planning is done and nothing is built yet. The decisions below are settled; ask before deciding anything significant that they don't cover. Update this file as decisions land.
+Planning is done. The development environment and an empty monorepo exist, with no features yet. The decisions below are settled; ask before deciding anything significant that they don't cover. Update this file as decisions land.
 
 - **Audience:** the maintainer first, then anyone who wants to self-host. A hosted version is possible later. No billing.
 - **Tenancy:** one workspace per installation. See ADR-0003.
@@ -21,7 +21,7 @@ Planning is done and nothing is built yet. The decisions below are settled; ask 
 - **Text:** descriptions and comments are stored as Markdown and edited in a rich editor.
 - **Visibility:** every member sees every project.
 - **Project settings:** one scrolling page, without tabs. Only admins change them. The issue prefix locks once the project has issues. Projects can be archived but not deleted. Labels belong to a project, and can also be created from the label picker.
-- **License:** AGPL-3.0.
+- **License:** AGPL-3.0-only.
 - **Offline:** the client keeps a local cache and shows edits instantly, but saving needs a connection to the server. No offline editing. TanStack Query holds the cache. See ADR-0002.
 - **Accounts:** email and password. The first account becomes the admin and invites others by link, with no email server required. Roles are admin and member. Agents and scripts use personal API tokens.
 - **GitHub integration:** the last v1 step. Link PRs to issues by the ID in the branch name or title, show PR status on the issue, and move the issue when a PR opens or merges. No sync with GitHub Issues. Must also work by polling, for servers GitHub can't reach.
@@ -40,12 +40,10 @@ Planning is done and nothing is built yet. The decisions below are settled; ask 
 
 ## Repo layout
 
-Planned, not created yet:
-
 - `packages/frontend/`: web UI
 - `packages/backend/`: server and API
-- `packages/app/`: Tauri desktop app
-- `packages/shared/`: types and validation used by the others
+- `packages/shared/`: types and validation used by the others. It has no build step: they import its TypeScript source.
+- `packages/app/`: Tauri desktop app. Planned, not created yet.
 
 ## UI direction
 
