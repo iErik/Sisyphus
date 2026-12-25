@@ -1,8 +1,9 @@
-import { GraphQLError, type GraphQLSchema } from 'graphql';
-import { createYoga } from 'graphql-yoga';
+import { GraphQLError, Kind, type GraphQLSchema } from 'graphql';
+import { createYoga, type Plugin } from 'graphql-yoga';
 import { Hono } from 'hono';
 import type { Database } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
+import { fieldLimitRule } from './field-limit.ts';
 
 export interface GraphqlOptions {
   database: Database;
@@ -12,6 +13,12 @@ export interface GraphqlOptions {
   /** Ends live updates when it aborts. They would otherwise stay open and hold up a shutdown. */
   stopping: AbortSignal;
 }
+
+const limitFields: Plugin = {
+  onValidate: ({ addValidationRule }) => {
+    addValidationRule(fieldLimitRule);
+  },
+};
 
 export function graphqlRoutes({ database, schema, queryEditor, stopping }: GraphqlOptions): Hono {
   const yoga = createYoga({
@@ -24,6 +31,7 @@ export function graphqlRoutes({ database, schema, queryEditor, stopping }: Graph
     maskedErrors: { maskError: toClientError },
     // It would log every expected error too. `toClientError` logs the ones that matter.
     logging: false,
+    plugins: [limitFields],
   });
 
   const routes = new Hono();
@@ -65,6 +73,7 @@ function toClientError(error: unknown): GraphQLError {
   // A mistake in the query itself, such as an unknown field. An error with a path happened while
   // running the query, and could hold anything.
   if (error instanceof GraphQLError && !cause && !error.path) return error;
+  if (error instanceof GraphQLError && isAboutVariable(error)) return error;
 
   const location =
     error instanceof GraphQLError ? { nodes: error.nodes ?? null, path: error.path } : {};
@@ -76,4 +85,10 @@ function toClientError(error: unknown): GraphQLError {
     ...location,
     extensions: { code: 'INTERNAL_SERVER_ERROR' },
   });
+}
+
+/** Whether the client sent a wrong value for a variable. Errors in our own code point to a field. */
+function isAboutVariable({ nodes }: GraphQLError): boolean {
+  const kind = nodes?.[0]?.kind;
+  return kind === Kind.VARIABLE_DEFINITION || kind === Kind.VARIABLE;
 }

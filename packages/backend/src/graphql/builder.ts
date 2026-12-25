@@ -11,7 +11,7 @@ export interface Context {
 
 /**
  * The most that one query may ask for. A field costs 1, and everything inside a list costs 10 times
- * as much. The cost also bounds how many fields a query can have, so that needs no limit of its own.
+ * as much. The cost limit is also the most fields a query can have, which `field-limit.ts` checks.
  */
 export const QUERY_LIMITS = { depth: 10, complexity: 1000 };
 

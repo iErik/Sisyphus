@@ -30,13 +30,21 @@ interface Answer {
   errors?: { message: string; extensions?: { code?: string } }[];
 }
 
-async function send(schema: GraphQLSchema, query: string, headers: Record<string, string> = {}) {
+async function send(
+  schema: GraphQLSchema,
+  query: string,
+  { headers = {}, variables = {} }: { headers?: Record<string, string>; variables?: object } = {},
+) {
   const response = await createRoutes(schema).request('/graphql', {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query, variables }),
   });
   return { headers: response.headers, answer: (await response.json()) as Answer };
+}
+
+function aliases(count: number, field: string) {
+  return Array.from({ length: count }, (_, index) => `a${index.toString()}: ${field}`).join(' ');
 }
 
 test('gives the version of the server', async () => {
@@ -82,6 +90,45 @@ test.each([
   expect(queries).not.toHaveBeenCalled();
 });
 
+test.each([
+  ['', `{ ${aliases(1001, '__typename')} }`],
+  [
+    ' in a repeated fragment',
+    `{ ${aliases(501, '__schema { ...Kind }')} } fragment Kind on __Schema { __typename }`,
+  ],
+])("counts GraphQL's own fields%s", async (_, query) => {
+  const { answer } = await send(publicSchema, query);
+  expect(answer.data).toBeUndefined();
+  expect(answer.errors?.[0]).toMatchObject({
+    message: expect.stringMatching(/^The query has \d+ fields/) as string,
+    extensions: { code: 'QUERY_TOO_LARGE' },
+  });
+});
+
+test('refuses a fragment that uses itself', async () => {
+  const { answer } = await send(publicSchema, '{ ...Loop } fragment Loop on Query { ...Loop }');
+  expect(answer.errors?.[0]?.message).toContain('Cannot spread fragment "Loop" within itself');
+});
+
+test.each([{ count: 'many' }, { count: null }, {}])(
+  'tells clients about the wrong variable in %j',
+  async (variables) => {
+    const log = vi.spyOn(console, 'error');
+    const query = 'query ($count: Int!) { boulders(count: $count) { id } }';
+    const { answer } = await send(sample, query, { variables });
+    expect(answer.errors?.[0]?.message).toContain('Variable "$count" has invalid value');
+    expect(log).not.toHaveBeenCalled();
+  },
+);
+
+test('tells clients when a variable is null in place of its default', async () => {
+  const log = vi.spyOn(console, 'error');
+  const query = 'query ($count: Int = 1) { boulders(count: $count) { id } }';
+  const { answer } = await send(sample, query, { variables: { count: null } });
+  expect(answer.errors?.[0]?.message).toContain('"$count"');
+  expect(log).not.toHaveBeenCalled();
+});
+
 test('gives clients the code and message of an expected error', async () => {
   const log = vi.spyOn(console, 'error');
   const { answer } = await send(sample, '{ missing }');
@@ -112,7 +159,7 @@ test.each([
 
 test("doesn't let other websites read answers", async () => {
   const { headers } = await send(publicSchema, '{ server { version } }', {
-    origin: 'https://elsewhere.example',
+    headers: { origin: 'https://elsewhere.example' },
   });
   expect(headers.get('access-control-allow-origin')).toBeNull();
 });
