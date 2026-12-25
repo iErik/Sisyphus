@@ -1,0 +1,92 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+# A new push to a pull request replaces its running checks. Every push to master gets its own group,
+# because runs that share one can be canceled while they wait.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      nix-cache-key: ${{ steps.nix-cache.outputs.primary-key }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        id: nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+      - name: Restore the Nix store
+        id: nix-cache
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+
+      - name: Load the development shell
+        id: shell
+        run: |
+          store=$(nix develop -c pnpm store path)
+          echo "pnpm-store=$store" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.shell.outputs.pnpm-store }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install packages
+        id: install
+        run: nix develop -c pnpm install --frozen-lockfile
+
+      # Each check runs even if another one failed, so that one run shows every problem.
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: nix develop -c pnpm lint
+
+      - name: Check types
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: nix develop -c pnpm typecheck
+
+      - name: Test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: nix develop -c pnpm test
+
+      - name: Evaluate the flake for every platform
+        if: ${{ !cancelled() && steps.nix.outcome == 'success' }}
+        run: nix flake check --all-systems --no-build
+
+  # Deleting caches needs write access, so it's kept away from the job that runs the project's code.
+  remove-old-nix-caches:
+    name: Remove old Nix caches
+    if: ${{ github.event_name == 'push' }}
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete master's Nix caches for earlier versions of the flake
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CURRENT_KEY: ${{ needs.checks.outputs.nix-cache-key }}
+        run: |
+          : "${CURRENT_KEY:?The checks job did not report its cache key}"
+          gh cache list --ref "$GITHUB_REF" --key nix- --limit 100 --json id,key \
+            --jq '.[] | select(.key != env.CURRENT_KEY) | .id' |
+            while read -r id; do gh cache delete "$id"; done
