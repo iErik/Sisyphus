@@ -1,0 +1,64 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+# A new push to a pull request replaces its running checks. Every push to master gets its own group,
+# because runs that share one can be canceled while they wait.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        id: nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+      # The Nix store isn't cached: restoring it took longer than downloading the tools.
+      - name: Load the development shell
+        id: shell
+        run: |
+          store=$(nix develop -c pnpm store path)
+          echo "pnpm-store=$store" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.shell.outputs.pnpm-store }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install packages
+        id: install
+        run: nix develop -c pnpm install --frozen-lockfile
+
+      # Each check runs even if another one failed, so that one run shows every problem.
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: nix develop -c pnpm lint
+
+      - name: Check types
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: nix develop -c pnpm typecheck
+
+      - name: Test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: nix develop -c pnpm test
+
+      - name: Evaluate the flake for every platform
+        if: ${{ !cancelled() && steps.nix.outcome == 'success' }}
+        run: nix flake check --all-systems --no-build
