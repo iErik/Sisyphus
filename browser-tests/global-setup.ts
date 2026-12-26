@@ -1,7 +1,10 @@
 import { rm } from 'node:fs/promises';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { FRONTEND_DIR, WEB_UI_DIR } from './serve-web-ui.ts';
+
+const FRONTEND_DIR = fileURLToPath(new URL('../packages/frontend', import.meta.url));
+export const WEB_UI_DIR = fileURLToPath(new URL('dist', import.meta.url));
 
 /** Builds the web UI once for the whole run, and returns what to do at the end of it. */
 export default async function setUp(): Promise<() => Promise<void>> {

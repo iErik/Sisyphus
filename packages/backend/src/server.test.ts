@@ -101,6 +101,16 @@ test('exits with an error when the configuration is invalid', async () => {
   );
 });
 
+test('exits with an error without the web UI, before it needs the database', async () => {
+  const { errors, exitCode } = await runEntryPoint({
+    DATABASE_URL: 'postgres://nobody@127.0.0.1:1/nothing',
+    WEB_UI_FOLDER: migrations,
+    ...ENVIRONMENT,
+  });
+  expect(exitCode).toBe(1);
+  expect(errors).toBe(`WEB_UI_FOLDER has no built web UI: there is no index.html in ${migrations}\n`);
+});
+
 test("exits with an error that hides the password when it can't reach the database", async () => {
   const port = await findFreePort();
   const { errors, exitCode } = await runEntryPoint({

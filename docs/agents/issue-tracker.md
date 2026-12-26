@@ -116,6 +116,7 @@ Run these inside the Nix dev shell, through direnv or `nix develop -c <command>`
 - Typecheck: `pnpm typecheck`
 - Test: `pnpm test`
 - Test in a real browser: `pnpm test:browser`. The browser comes from the dev shell, so never install one with Playwright.
+- Test the production image, which needs only Docker: `pnpm test:image`
 - Check new migrations against `master`: `git fetch origin master`, then `pnpm db:check FETCH_HEAD`
 
 ## When a skill says "publish to the issue tracker"

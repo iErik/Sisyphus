@@ -1,11 +1,13 @@
-import { test as base } from '@playwright/test';
+import { once } from 'node:events';
+import { createServer, type AddressInfo } from 'node:net';
+import { expect, test as base } from '@playwright/test';
 import { readConfig } from '../packages/backend/src/config/config.ts';
 import { startServer } from '../packages/backend/src/server.ts';
 import { AUTH_SETTINGS } from '../packages/backend/src/testing/auth-settings.ts';
 import { newTestDatabase } from '../packages/backend/src/testing/new-test-database.ts';
-import { serveWebUi } from './serve-web-ui.ts';
+import { WEB_UI_DIR } from './global-setup.ts';
 
-/** Gives every test a new Sisyphus: an empty database, a server and the built web UI. */
+/** Gives every test a new Sisyphus: an empty database, and a server with the built web UI. */
 export const test = base.extend({
   // eslint-disable-next-line no-empty-pattern -- Playwright refuses anything but braces here.
   baseURL: async ({}, use) => {
@@ -16,18 +18,31 @@ export const test = base.extend({
     await database.create();
     cleanup.defer(database.drop);
 
-    const webUi = await serveWebUi();
-    cleanup.defer(webUi.close);
+    // The server has to know its address before it starts. Finding a free port and opening it later
+    // would let another program take it in between, so this keeps it open and hands it over.
+    const listener = createServer().listen(0);
+    cleanup.defer(() => void listener.close());
+    await once(listener, 'listening');
+    const address = `http://127.0.0.1:${(listener.address() as AddressInfo).port.toString()}`;
 
     const config = readConfig({
       DATABASE_URL: database.url,
-      PUBLIC_URL: webUi.address,
+      PUBLIC_URL: address,
       AUTH_SECRET: AUTH_SETTINGS.authSecret,
+      WEB_UI_FOLDER: WEB_UI_DIR,
     });
-    const server = await startServer({ ...config, port: 0 });
+    const server = await startServer(config, { listener });
     cleanup.defer(server.close);
-    webUi.connect(server);
 
-    await use(webUi.address);
+    await use(address);
+  },
+  /** Also fails a test when the server's security policy blocks something on the page. */
+  page: async ({ page }, use) => {
+    const blocked: string[] = [];
+    page.on('console', (message) => {
+      if (message.text().includes('Content Security Policy')) blocked.push(message.text());
+    });
+    await use(page);
+    expect(blocked).toEqual([]);
   },
 });
