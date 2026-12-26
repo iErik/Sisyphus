@@ -2,7 +2,7 @@ import { isInterfaceType, isObjectType, parse, type GraphQLSchema } from 'graphq
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { sessions } from '../accounts/accounts-tables.ts';
 import { DESKTOP_ORIGINS } from '../origins/origins.ts';
-import { ADA, captureLog, expectNoSecrets, useAccountsApp } from '../testing/accounts-app.ts';
+import { ADA, browserHeaders, captureLog, expectNoSecrets, useAccountsApp } from '../testing/accounts-app.ts';
 import { AUTH_SETTINGS } from '../testing/auth-settings.ts';
 import { createSampleSchema } from '../testing/sample-schema.ts';
 import { FOR_ACCOUNTS, FOR_ANYONE, needsAccount } from './access.ts';
@@ -10,7 +10,7 @@ import { createBuilder } from './builder.ts';
 import { schema as publicSchema } from './schema.ts';
 
 const sample = createSampleSchema();
-const { database, request, post } = useAccountsApp(sample.schema);
+const { database, request, post, ask } = useAccountsApp(sample.schema);
 const DAY = 24 * 60 * 60 * 1000;
 const [DESKTOP = ''] = DESKTOP_ORIGINS;
 const REFUSAL = { errors: [{ message: 'Sign in to do this.', extensions: { code: 'NOT_SIGNED_IN' } }] };
@@ -22,20 +22,9 @@ beforeEach(async () => {
 
 /** Signs in, and gives the headers that a browser or the desktop app then sends. */
 async function signIn(way: string): Promise<Record<string, string>> {
-  if (way === 'cookie') {
-    const response = await post('/auth/sign-in', ADA);
-    return { origin: AUTH_SETTINGS.publicUrl, cookie: response.headers.getSetCookie()[0]?.split(';')[0] ?? '' };
-  }
+  if (way === 'cookie') return browserHeaders(await post('/auth/sign-in', ADA));
   const { token } = (await (await post('/auth/sign-in', ADA, DESKTOP)).json()) as { token: string };
   return { origin: DESKTOP, authorization: `Bearer ${token}` };
-}
-
-function ask(query: string, headers: Record<string, string> = {}) {
-  return request('/graphql', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
-    body: JSON.stringify({ query }),
-  });
 }
 
 /** Top-level fields that don't say who may use them. */
@@ -74,6 +63,9 @@ describe('someone who is signed out', () => {
     '{ ...Outer } fragment Outer on Query { ...Inner } fragment Inner on Query { other: mine }',
     '{ missing mine @include(if: false) }',
     'mutation { push pushAsAccount }',
+    // Too deep and too costly, which only someone with an account gets to know.
+    `{ boulders(count: 1) ${'{ self '.repeat(10)} { secret } ${'}'.repeat(10)} }`,
+    '{ boulders(count: 1) { neighbors { neighbors { neighbors { secret } } } } }',
   ])('is refused %s, before anything runs', async (query) => {
     const queries = vi.spyOn(database.$client, 'query');
     expect(await (await ask(query)).json()).toEqual(REFUSAL);
