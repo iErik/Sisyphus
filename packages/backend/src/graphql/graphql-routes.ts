@@ -1,5 +1,5 @@
 import { GraphQLError, Kind, type ExecutionArgs, type GraphQLSchema } from 'graphql';
-import { createYoga, type Plugin, type YogaInitialContext } from 'graphql-yoga';
+import { createYoga, isAsyncIterable, type Plugin, type YogaInitialContext } from 'graphql-yoga';
 import { Hono } from 'hono';
 import { updateCookies } from '../accounts/accounts-routes.ts';
 import { createAuth, type Auth, type AuthSettings } from '../accounts/auth.ts';
@@ -11,6 +11,7 @@ import { ExpectedError } from '../errors.ts';
 import { needsAccount } from './access.ts';
 import type { Context } from './builder.ts';
 import { fieldLimitRule } from './field-limit.ts';
+import { createSessionGuard } from './live-sessions.ts';
 
 export interface GraphqlOptions {
   database: Database;
@@ -44,15 +45,31 @@ interface RenewalListener {
  * Finds out who is asking, and refuses the whole request when it needs an account and there is none.
  * It can't be a validation rule, because Yoga remembers whether a query is valid, whoever sends it.
  */
-function checkAccess(auth: Auth): Plugin {
-  const check = async ({ args }: { args: ExecutionArgs }) => {
-    if (!needsAccount(args.schema, args.document, args.operationName)) return;
+function checkAccess(database: Database, auth: Auth): Plugin {
+  const guard = createSessionGuard(database, toClientError);
+  const check = async (args: ExecutionArgs, options?: { renew: boolean }) => {
+    if (!needsAccount(args.schema, args.document, args.operationName)) return undefined;
     const context = args.contextValue as YogaInitialContext & Context & RenewalListener;
-    const session = await findSession(auth, context.request.headers);
+    const session = await findSession(auth, context.request.headers, options);
     context.account = requireAccount(session?.account);
     if (session?.renewedCookie) context.onRenewed(session.renewedCookie);
+    return session;
   };
-  return { onExecute: check, onSubscribe: check };
+  return {
+    onExecute: async ({ args }) => {
+      await check(args);
+    },
+    onSubscribe: async ({ args }) => {
+      // Clients reconnect by themselves, so a forgotten tab would renew its session forever.
+      const session = await check(args, { renew: false });
+      if (!session) return undefined;
+      return {
+        onSubscribeResult: ({ result, setResult }) => {
+          if (isAsyncIterable(result)) setResult(guard(result, session.id));
+        },
+      };
+    },
+  };
 }
 
 export function graphqlRoutes(options: GraphqlOptions): Hono {
@@ -69,7 +86,7 @@ export function graphqlRoutes(options: GraphqlOptions): Hono {
     // It would log every expected error too. `toClientError` logs the ones that matter.
     logging: false,
     maxRequestBodySize: MAX_REQUEST_BYTES,
-    plugins: [limitFields, checkAccess(auth)],
+    plugins: [limitFields, checkAccess(database, auth)],
   });
 
   const routes = new Hono();

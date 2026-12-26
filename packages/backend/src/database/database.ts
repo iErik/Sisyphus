@@ -19,14 +19,24 @@ export function openDatabase(url: string): Database {
   return drizzle(pool);
 }
 
+/**
+ * Runs a query that fails if the database doesn't answer within 2 seconds. It then closes the
+ * connection that it waited for.
+ */
+export async function queryWithTimeLimit<Row extends pg.QueryResultRow>(
+  database: Database,
+  text: string,
+  values: unknown[] = [],
+): Promise<Row[]> {
+  // The types leave out this option, which pg supports for single queries.
+  const query: pg.QueryConfig & { query_timeout: number } = { text, values, query_timeout: 2000 };
+  const { rows } = await database.$client.query<Row>(query);
+  return rows;
+}
+
 /** Fails if the database doesn't answer within a few seconds. */
 export async function pingDatabase(database: Database): Promise<void> {
-  // The types leave out this option, which pg supports for single queries.
-  const query: pg.QueryConfig & { query_timeout: number } = {
-    text: 'select 1',
-    query_timeout: 2000,
-  };
-  await database.$client.query(query);
+  await queryWithTimeLimit(database, 'select 1');
 }
 
 /**
