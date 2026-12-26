@@ -12,7 +12,7 @@ import {
   type Auth,
   type AuthSettings,
 } from './auth.ts';
-import { listClientAddresses, type Client } from './client-addresses.ts';
+import { listClientAddresses, type ClientAddressSource } from './client-addresses.ts';
 import { deleteOldCounts, reserveFailure, tooManyAttempts } from './sign-in-limits.ts';
 
 export interface Session {
@@ -34,7 +34,7 @@ export async function signIn(
   auth: Auth,
   { publicUrl, authSecret, trustedProxies }: AuthSettings,
   credentials: Credentials,
-  client: Client,
+  addressSource: ClientAddressSource,
 ): Promise<SignedIn> {
   const takeBack = await reserveFailure(database, authSecret, credentials.email);
   let isFailure = false;
@@ -47,7 +47,7 @@ export async function signIn(
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          [ADDRESSES_HEADER]: listClientAddresses(client, trustedProxies),
+          [ADDRESSES_HEADER]: listClientAddresses(addressSource, trustedProxies),
         },
         body: JSON.stringify(credentials),
       }),

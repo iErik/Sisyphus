@@ -34,11 +34,11 @@ export function accountsRoutes(database: Database, settings: AuthSettings): Hono
   });
   routes.post('/auth/sign-in', async (context) => {
     const credentials = readCredentials(await readBody(context));
-    const client = {
+    const addressSource = {
       connection: getConnInfo(context).remote.address,
       forwardedFor: context.req.header('x-forwarded-for'),
     };
-    return answerSignedIn(context, await signIn(database, auth, settings, credentials, client));
+    return answerSignedIn(context, await signIn(database, auth, settings, credentials, addressSource));
   });
   // Both of these answer someone who isn't signed in with `{ account: null }`, because that's a
   // normal answer to "who am I" and not a failure.

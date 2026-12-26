@@ -1,5 +1,5 @@
-/** Where a request says it came from. Only `connection` can be believed as it is. */
-export interface Client {
+/** What tells us the client's address. Only `connection` can be believed as it is. */
+export interface ClientAddressSource {
   /** The address at the other end. Unknown if the client has already left. */
   connection: string | undefined;
   /** The `X-Forwarded-For` header, which anyone can send. */
@@ -15,7 +15,7 @@ export interface Client {
  * Even then it only counts if the connection itself comes from one, because that comes last.
  */
 export function listClientAddresses(
-  { connection, forwardedFor }: Client,
+  { connection, forwardedFor }: ClientAddressSource,
   trustedProxies: string[],
 ): string {
   // Without it, nothing vouches for the header.
