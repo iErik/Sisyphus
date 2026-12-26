@@ -22,6 +22,7 @@ const variables = z.object({
     );
     return z.NEVER;
   }),
+  AUTH_SECRET: z.string().min(32, 'must have at least 32 characters'),
   NODE_ENV: z.string().optional(),
 });
 
@@ -30,6 +31,8 @@ export interface Config {
   port: number;
   /** Where people open Sisyphus in a browser, written the way browsers send it: without a final slash. */
   publicUrl: string;
+  /** Signs session tokens. Changing it signs everyone out. */
+  authSecret: string;
   /** Turns on tools that only developers need. */
   isDevelopment: boolean;
 }
@@ -48,6 +51,7 @@ export function readConfig(environment: NodeJS.ProcessEnv): Config {
     databaseUrl: result.data.DATABASE_URL,
     port: result.data.PORT,
     publicUrl: result.data.PUBLIC_URL,
+    authSecret: result.data.AUTH_SECRET,
     isDevelopment: result.data.NODE_ENV === 'development',
   };
 }

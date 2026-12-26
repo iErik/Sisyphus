@@ -6,6 +6,7 @@ import { createApp } from './app.ts';
 import { openDatabase } from './database/database.ts';
 import { ExpectedError } from './errors.ts';
 import { schema } from './graphql/schema.ts';
+import { AUTH_SETTINGS } from './testing/auth-settings.ts';
 import { useTestDatabase } from './testing/test-database.ts';
 
 const { url } = useTestDatabase();
@@ -23,6 +24,7 @@ function createTestApp() {
     queryEditor: false,
     stopping: new AbortController().signal,
     browserOrigins: [],
+    auth: AUTH_SETTINGS,
   });
 }
 

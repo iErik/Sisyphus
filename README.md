@@ -66,6 +66,12 @@ The server's settings are in `.env`, and `.env.example` explains them. If the se
 
 `PUBLIC_URL` is the address where people open Sisyphus in a browser. The server refuses requests from any other website, except the desktop app's own addresses. In development it also accepts `http://localhost` with its own port, for the query editor below.
 
+`AUTH_SECRET` signs the sessions of people who are signed in. The one in `.env.example` is public, so any server that others can reach needs its own. Keep it once people use the server, because changing it signs everyone out. To make one:
+
+```bash
+node -p "crypto.randomBytes(32).toString('base64')"
+```
+
 `pnpm db:start` runs PostgreSQL 18 on port 5433 and keeps its data between runs. To stop it, use `docker compose --file compose.dev.yml down`. Add `--volumes` to delete its data too.
 
 All worktrees share this PostgreSQL server and, by default, one database. If a branch changes the tables, give its worktree a database of its own:

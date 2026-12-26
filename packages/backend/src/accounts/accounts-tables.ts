@@ -33,6 +33,7 @@ export const sessions = pgTable(
   'session',
   {
     id: text().primaryKey(),
+    /** Useless by itself: people hold it signed with `AUTH_SECRET`. */
     token: text().notNull().unique(),
     userId: accountId(),
     expiresAt: time('expires_at').notNull(),

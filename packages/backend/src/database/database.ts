@@ -4,6 +4,9 @@ import pg from 'pg';
 
 export type Database = NodePgDatabase & { $client: pg.Pool };
 
+/** Queries that are saved together, or not at all. */
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+
 /** Opens a pool of connections. They are made when first needed, so this doesn't fail by itself. */
 export function openDatabase(url: string): Database {
   const pool = new pg.Pool({ connectionString: url, connectionTimeoutMillis: 3000 });
