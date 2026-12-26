@@ -36,6 +36,7 @@ test.each([
   ['data that is text', () => Response.json({ data: 'ok' })],
   ['data that is a list', () => Response.json({ data: [] })],
   ['errors without a message', () => Response.json({ data: {}, errors: ['oops'] })],
+  ['errors that are not a list', () => Response.json({ data: {}, errors: false })],
   ['nothing', () => new Response(null, { status: 500 })],
 ])('recognizes an answer that is not GraphQL: %s', async (_, response) => {
   const { result } = ask(() => Promise.resolve(response()));

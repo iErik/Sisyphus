@@ -18,18 +18,27 @@ export function HomePage() {
     queryFn: ({ signal }) => api.query(ServerVersion, {}, signal),
   });
 
-  if (data) return <p>Connected to Sisyphus {data.server.version}</p>;
-  if (!error || isFetching) return <p className="text-muted">Connecting to the server…</p>;
+  // A failed refresh keeps showing the data that was already there.
+  const failure = data || isFetching ? null : error;
   return (
-    <div role="alert">
-      <p className="text-danger">{error.message}</p>
-      <button
-        type="button"
-        className="mt-3 h-9 rounded-full bg-action px-4 font-semibold text-on-action"
-        onClick={() => void refetch()}
-      >
-        Try again
-      </button>
-    </div>
+    <>
+      {/* Always on the page, because screen readers only announce changes inside it. */}
+      <p role="status" className={data ? undefined : 'text-muted'}>
+        {data && `Connected to Sisyphus ${data.server.version}`}
+        {!data && !failure && 'Connecting to the server…'}
+      </p>
+      {failure && (
+        <div role="alert">
+          <p className="text-danger">{failure.message}</p>
+          <button
+            type="button"
+            className="mt-3 h-9 rounded-full bg-action px-4 font-semibold text-on-action"
+            onClick={() => void refetch()}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+    </>
   );
 }
