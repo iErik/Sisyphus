@@ -19,11 +19,13 @@
     "schema:generate": "pnpm --filter @sisyphus/backend schema:generate",
     "queries:generate": "pnpm --filter @sisyphus/frontend queries:generate",
     "lint": "eslint .",
-    "typecheck": "pnpm --recursive typecheck",
-    "test": "vitest run"
+    "typecheck": "pnpm --recursive typecheck && tsc --project browser-tests",
+    "test": "vitest run",
+    "test:browser": "playwright test --config browser-tests"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.65.2",
     "@types/node": "^24.19.5",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
