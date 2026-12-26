@@ -1,4 +1,5 @@
 import { GraphQLError } from 'graphql';
+import { Repeater } from 'graphql-yoga';
 import { inArray, sql } from 'drizzle-orm';
 import { integer, pgTable } from 'drizzle-orm/pg-core';
 import { FOR_ACCOUNTS, FOR_ANYONE } from '../graphql/access.ts';
@@ -20,6 +21,8 @@ export function createSampleSchema() {
   const builder = createBuilder();
   const activity = { opened: 0, closed: 0 };
   const mutations = { run: 0 };
+  /** Everyone who is subscribed to `news`. */
+  const newsListeners = new Set<(news: number) => unknown>();
 
   const Hill = builder.loadableObject('Hill', {
     load: (ids: number[], { database }) =>
@@ -107,6 +110,17 @@ export function createSampleSchema() {
         subscribe: push,
         resolve: (count: number) => count,
       }),
+      // Sends only what a test passes to `newsListeners`.
+      news: t.int({
+        extensions: FOR_ACCOUNTS,
+        subscribe: () =>
+          new Repeater<number>(async (send, stop) => {
+            newsListeners.add(send);
+            await stop;
+            newsListeners.delete(send);
+          }),
+        resolve: (news: number) => news,
+      }),
       pushes: t.int({
         extensions: FOR_ANYONE,
         subscribe: push,
@@ -115,5 +129,5 @@ export function createSampleSchema() {
     }),
   });
 
-  return { schema: builder.toSchema(), activity, mutations };
+  return { schema: builder.toSchema(), activity, mutations, newsListeners };
 }

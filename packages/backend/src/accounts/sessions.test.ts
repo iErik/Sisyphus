@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest';
+import { openDatabase } from '../database/database.ts';
 import { DESKTOP_ORIGINS } from '../origins/origins.ts';
 import {
   ADA,
@@ -8,8 +9,10 @@ import {
   useAccountsApp,
 } from '../testing/accounts-app.ts';
 import { AUTH_SETTINGS } from '../testing/auth-settings.ts';
+import { startInterruptibleProxy } from '../testing/interruptible-proxy.ts';
 import { sessions } from './accounts-tables.ts';
 import { createAuth } from './auth.ts';
+import { findOpenSessions } from './sessions.ts';
 
 const { database, request, post } = useAccountsApp();
 const DAY = 24 * 60 * 60 * 1000;
@@ -267,4 +270,16 @@ test("doesn't open any route of the library", async () => {
       expect((await post(prefix + path, ADA)).status, `POST ${prefix}${path}`).toBe(404);
     }
   }
+});
+
+test('gives up on a database that hangs, and closes the connection', async () => {
+  const proxy = await startInterruptibleProxy(database.$client.options.connectionString ?? '');
+  const hanging = openDatabase(proxy.url);
+  expect(await findOpenSessions(hanging, ['unknown'])).toEqual(new Set());
+  expect(hanging.$client.totalCount).toBe(1);
+  proxy.setMode('hanging');
+  await expect(findOpenSessions(hanging, ['unknown'])).rejects.toThrow('timeout');
+  expect(hanging.$client.totalCount).toBe(0);
+  await hanging.$client.end();
+  proxy.close();
 });

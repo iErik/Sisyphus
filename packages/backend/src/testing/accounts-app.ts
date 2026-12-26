@@ -5,8 +5,13 @@ import type { AuthSettings } from '../accounts/auth.ts';
 import { createApp } from '../app.ts';
 import { applyMigrations, openDatabase } from '../database/database.ts';
 import { schema as publicSchema } from '../graphql/schema.ts';
+import { DESKTOP_ORIGINS } from '../origins/origins.ts';
 import { AUTH_SETTINGS } from './auth-settings.ts';
 import { useTestDatabase } from './test-database.ts';
+
+/** How a browser and the desktop app stay signed in. */
+export type SignInWay = 'cookie' | 'header';
+export const SIGN_IN_WAYS: SignInWay[] = ['cookie', 'header'];
 
 export const PASSWORD = 'push the boulder up';
 export const ADA = { name: 'Ada', email: 'ada@example.com', password: PASSWORD };
@@ -53,7 +58,14 @@ export function useAccountsApp(schema = publicSchema) {
       headers: { 'content-type': 'application/json', ...headers },
       body: JSON.stringify({ query }),
     });
-  return { database, request, post, ask };
+  /** Signs in, and gives the headers that a browser or the desktop app then sends. */
+  const signIn = async (way: SignInWay): Promise<Record<string, string>> => {
+    if (way === 'cookie') return browserHeaders(await post('/auth/sign-in', ADA));
+    const [origin = ''] = DESKTOP_ORIGINS;
+    const { token } = (await (await post('/auth/sign-in', ADA, origin)).json()) as { token: string };
+    return { origin, authorization: `Bearer ${token}` };
+  };
+  return { database, request, post, ask, signIn };
 }
 
 /** The headers that a browser sends after an answer that signed it in. */

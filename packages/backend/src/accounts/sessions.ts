@@ -1,5 +1,6 @@
 import { isAPIError } from 'better-auth/api';
 import { eq } from 'drizzle-orm';
+import type pg from 'pg';
 import { z } from 'zod';
 import type { Database } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
@@ -15,7 +16,11 @@ import {
 import { listClientAddresses, type ClientAddressSource } from './client-addresses.ts';
 import { deleteOldCounts, reserveFailure, tooManyAttempts } from './sign-in-limits.ts';
 
+/** The longest that a check of open sessions waits for the database. */
+const OPEN_SESSIONS_LIMIT_MS = 2000;
+
 export interface Session {
+  id: string;
   account: Account;
   /** The `Set-Cookie` header with the new end date, when the session was just renewed. */
   renewedCookie: string | undefined;
@@ -67,13 +72,22 @@ export async function signIn(
  * Finds out who sent a request, from the signed token in its cookie or `Authorization` header. Looks
  * in the database every time, so a session that was ended stops working at once.
  *
- * A session that was last renewed over a day ago gets another 30 days.
+ * A session that was last renewed over a day ago gets another 30 days, unless `renew` is false.
  */
-export async function findSession(auth: Auth, headers: Headers): Promise<Session | undefined> {
+export async function findSession(
+  auth: Auth,
+  headers: Headers,
+  { renew = true } = {},
+): Promise<Session | undefined> {
   try {
-    const found = await auth.api.getSession({ headers: onlySignIn(headers), returnHeaders: true });
+    const found = await auth.api.getSession({
+      headers: onlySignIn(headers),
+      query: { disableRefresh: !renew },
+      returnHeaders: true,
+    });
     if (!found.response) return undefined;
     return {
+      id: found.response.session.id,
       account: toAccount(found.response.user),
       renewedCookie: findSessionCookie(found.headers)?.cookie,
     };
@@ -82,6 +96,24 @@ export async function findSession(auth: Auth, headers: Headers): Promise<Session
     if (isUnauthorized(error)) return undefined;
     throw error;
   }
+}
+
+/**
+ * Tells which of these sessions are still open. Live updates wait for the answer, so it fails when
+ * that takes too long, and closes the connection that it waited for.
+ */
+export async function findOpenSessions(
+  database: Database,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  // The types leave out this option, which pg supports for single queries.
+  const query: pg.QueryConfig & { query_timeout: number } = {
+    text: 'select id from session where id = any($1) and expires_at > now()',
+    values: [ids],
+    query_timeout: OPEN_SESSIONS_LIMIT_MS,
+  };
+  const { rows } = await database.$client.query<{ id: string }>(query);
+  return new Set(rows.map(({ id }) => id));
 }
 
 /**

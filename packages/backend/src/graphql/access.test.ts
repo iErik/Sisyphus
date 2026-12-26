@@ -1,8 +1,7 @@
 import { isInterfaceType, isObjectType, parse, type GraphQLSchema } from 'graphql';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { sessions } from '../accounts/accounts-tables.ts';
-import { DESKTOP_ORIGINS } from '../origins/origins.ts';
-import { ADA, browserHeaders, captureLog, expectNoSecrets, useAccountsApp } from '../testing/accounts-app.ts';
+import { ADA, captureLog, expectNoSecrets, SIGN_IN_WAYS, useAccountsApp } from '../testing/accounts-app.ts';
 import { AUTH_SETTINGS } from '../testing/auth-settings.ts';
 import { createSampleSchema } from '../testing/sample-schema.ts';
 import { FOR_ACCOUNTS, FOR_ANYONE, needsAccount } from './access.ts';
@@ -10,22 +9,14 @@ import { createBuilder } from './builder.ts';
 import { schema as publicSchema } from './schema.ts';
 
 const sample = createSampleSchema();
-const { database, request, post, ask } = useAccountsApp(sample.schema);
+const { database, request, post, ask, signIn } = useAccountsApp(sample.schema);
 const DAY = 24 * 60 * 60 * 1000;
-const [DESKTOP = ''] = DESKTOP_ORIGINS;
 const REFUSAL = { errors: [{ message: 'Sign in to do this.', extensions: { code: 'NOT_SIGNED_IN' } }] };
 
 beforeEach(async () => {
   sample.mutations.run = 0;
   await post('/auth/setup', ADA);
 });
-
-/** Signs in, and gives the headers that a browser or the desktop app then sends. */
-async function signIn(way: string): Promise<Record<string, string>> {
-  if (way === 'cookie') return browserHeaders(await post('/auth/sign-in', ADA));
-  const { token } = (await (await post('/auth/sign-in', ADA, DESKTOP)).json()) as { token: string };
-  return { origin: DESKTOP, authorization: `Bearer ${token}` };
-}
 
 /** Top-level fields that don't say who may use them. */
 function undecided(schema: GraphQLSchema): string[] {
@@ -104,7 +95,7 @@ test.each([['A', false], ['B', true], ['C', true], [undefined, true]])(
   },
 );
 
-describe.each(['cookie', 'header'])('with the token in the %s', (way) => {
+describe.each(SIGN_IN_WAYS)('with the token in the %s', (way) => {
   test('knows the account until it signs out', async () => {
     const headers = await signIn(way);
     expect(await (await ask('{ mine }', headers)).json()).toEqual({ data: { mine: ADA.email } });
