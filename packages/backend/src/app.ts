@@ -1,10 +1,18 @@
 import { Hono } from 'hono';
 import { graphqlRoutes, type GraphqlOptions } from './graphql/graphql-routes.ts';
 import { healthRoutes } from './health/health-routes.ts';
+import { originCheck } from './origins/origin-check.ts';
+
+export interface AppOptions extends GraphqlOptions {
+  /** The addresses where people open Sisyphus in a browser. */
+  browserOrigins: string[];
+}
 
 /** Every route of the server. */
-export function createApp(options: GraphqlOptions): Hono {
+export function createApp(options: AppOptions): Hono {
   const app = new Hono();
+  // It comes first, so that it covers every route.
+  app.route('/', originCheck(options.browserOrigins));
   app.route('/', healthRoutes(options.database));
   app.route('/', graphqlRoutes(options));
   return app;
