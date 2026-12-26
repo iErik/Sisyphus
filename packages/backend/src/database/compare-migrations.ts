@@ -25,6 +25,8 @@ export function findProblems(comparison: Comparison): string[] {
   return [
     ...findChangedMigrations(comparison),
     ...findMisplacedMigrations(comparison),
+    ...findRepeatedMigrations(comparison),
+    ...findMissingFiles(comparison),
     ...findUnlistedFiles(comparison),
   ];
 }
@@ -57,7 +59,7 @@ function findMisplacedMigrations({ base, current, now }: Comparison): string[] {
   let latest = base.reduce<MigrationEntry | undefined>(later, undefined);
 
   for (const [position, entry] of current.entries()) {
-    if (includes(base, entry.tag)) continue;
+    if (includes(base, entry.tag) || isRepeated(current, entry, position)) continue;
     if (latest && entry.when <= latest.when) {
       problems.push(
         `${entry.tag} is dated ${date(entry)}, which isn't later than ${latest.tag} (${date(latest)}), so databases that have ${latest.tag} would skip it. ${REGENERATE}`,
@@ -77,6 +79,25 @@ function findMisplacedMigrations({ base, current, now }: Comparison): string[] {
   return problems;
 }
 
+function findRepeatedMigrations({ current }: Comparison): string[] {
+  const repeated = current.filter((entry, position) => isRepeated(current, entry, position));
+  return [...new Set(repeated.map(({ tag }) => tag))].map(
+    (name) =>
+      `${name} is in the index more than once, so new databases would apply it again and fail. Keep only its first entry.`,
+  );
+}
+
+/** Only for new migrations: `findChangedMigrations` covers the files of those on the base. */
+function findMissingFiles({ base, current, sqlFiles }: Comparison): string[] {
+  return current
+    .filter((entry, position) => !isRepeated(current, entry, position))
+    .filter(({ tag }) => !includes(base, tag) && !sqlFiles.includes(tag))
+    .map(
+      ({ tag }) =>
+        `${tag} is in the index, but its SQL file is missing, so the server couldn't start. Restore the file and commit it. If you removed it on purpose, delete its snapshot and index entry too.`,
+    );
+}
+
 function findUnlistedFiles({ base, current, sqlFiles }: Comparison): string[] {
   return sqlFiles
     .filter((name) => !includes(current, name) && !includes(base, name))
@@ -84,6 +105,11 @@ function findUnlistedFiles({ base, current, sqlFiles }: Comparison): string[] {
       (name) =>
         `${name}.sql isn't in Drizzle's index, so no database would ever get it. Delete it. If the tables still need its changes, run "pnpm db:generate" again.`,
     );
+}
+
+/** Whether an earlier entry has the same name. */
+function isRepeated(entries: MigrationEntry[], { tag }: MigrationEntry, position: number): boolean {
+  return entries.findIndex((entry) => entry.tag === tag) < position;
 }
 
 function includes(entries: MigrationEntry[], name: string): boolean {

@@ -127,6 +127,25 @@ test('refuses a SQL file that is not in the index', async () => {
   expectProblems(/^0001_stray\.sql isn't in Drizzle's index.* Delete it\./);
 });
 
+test.each([
+  ['from the base', [first, second, second], /^0001_second is in the index more than once/],
+  ['that is new', [first, second, added, { ...added, when: start + 40 }], /^0002_added is in the index more than once/],
+  ['that is new, with the same date', [first, second, added, added], /^0002_added is in the index more than once/],
+])('refuses a migration listed twice, %s', async (_, migrations, expected) => {
+  await writeMigrations(folder, [first, second]);
+  commit();
+  await writeMigrations(folder, migrations);
+  expectProblems(expected);
+});
+
+test('refuses a new migration without its SQL file', async () => {
+  await writeMigrations(folder, [first]);
+  commit();
+  await writeMigrations(folder, [first, second]);
+  await rm(join(folder, '0001_second.sql'));
+  expectProblems(/^0001_second is in the index, but its SQL file is missing.* Restore the file/);
+});
+
 test('lists every changed or deleted migration', async () => {
   const third = { tag: '0002_third', when: start + 25 };
   const fourth = { tag: '0003_fourth', when: start + 26 };
