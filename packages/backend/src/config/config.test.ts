@@ -7,11 +7,12 @@ const AUTH_SECRET = 'a-secret-that-only-these-tests-use';
 const required = { DATABASE_URL, PUBLIC_URL, AUTH_SECRET };
 
 test('reads the settings', () => {
-  expect(readConfig({ ...required, PORT: '8080' })).toEqual({
+  expect(readConfig({ ...required, PORT: '8080', TRUSTED_PROXIES: '172.20.0.2, 10.0.0.0/8,fd00::/8' })).toEqual({
     databaseUrl: DATABASE_URL,
     port: 8080,
     publicUrl: PUBLIC_URL,
     authSecret: AUTH_SECRET,
+    trustedProxies: ['172.20.0.2', '10.0.0.0/8', 'fd00::/8'],
     isDevelopment: false,
   });
 });
@@ -72,3 +73,14 @@ test.each(['', 'only-31-characters-of-a-secret-'])('rejects %j as AUTH_SECRET wi
   const read = () => readConfig({ ...required, AUTH_SECRET: invalid });
   expect(read).toThrow(/^Invalid configuration: AUTH_SECRET must have at least 32 characters$/);
 });
+
+test.each([undefined, '', ' '])('trusts no proxies when TRUSTED_PROXIES is %j', (TRUSTED_PROXIES) => {
+  expect(readConfig({ ...required, TRUSTED_PROXIES }).trustedProxies).toEqual([]);
+});
+
+test.each(['caddy', '10.0.0.1:80', '10.0.0.0/33', '10.0.0.0/', '10.0.0.1 10.0.0.2', 'fd00::/129', '::ffff:10.0.0.0/104', '10.0.0.1, *'])(
+  'rejects %j as TRUSTED_PROXIES',
+  (TRUSTED_PROXIES) => {
+    expect(() => readConfig({ ...required, TRUSTED_PROXIES })).toThrow('TRUSTED_PROXIES must be IP addresses');
+  },
+);

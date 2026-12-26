@@ -72,6 +72,19 @@ The server's settings are in `.env`, and `.env.example` explains them. If the se
 node -p "crypto.randomBytes(32).toString('base64')"
 ```
 
+The server limits sign-ins, to stop people from guessing passwords. Both limits give the same answer, and people who are already signed in don't notice them:
+
+- **For each client address:** 5 attempts in a minute, whether they work or not.
+- **For each email:** 10 failures in 15 minutes, from any address and whether or not it has an account.
+
+`TRUSTED_PROXIES` is for servers behind a reverse proxy, such as Caddy. All requests then come from the proxy's address, so without this setting everyone shares the first limit, and one person can keep the others from signing in. Set it to the address the proxy connects from, or a range such as `172.20.0.0/16`, with commas between several. The server then takes the client's address from the proxy's `X-Forwarded-For` header. List only proxies, and don't let anyone reach the server around them: whoever connects from a listed address can claim to be any client.
+
+In development, everyone shares one address, because requests come through Vite. If you get locked out, wait or clear the counts (with your own database's name, if it has another one):
+
+```bash
+docker compose --file compose.dev.yml exec database psql --username sisyphus sisyphus --command 'truncate address_attempt, failed_sign_in'
+```
+
 `pnpm db:start` runs PostgreSQL 18 on port 5433 and keeps its data between runs. To stop it, use `docker compose --file compose.dev.yml down`. Add `--volumes` to delete its data too.
 
 All worktrees share this PostgreSQL server and, by default, one database. If a branch changes the tables, give its worktree a database of its own:

@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, expect, vi } from 'vitest';
-import { accounts } from '../accounts/accounts-tables.ts';
+import { accounts, addressAttempts, failedSignIns } from '../accounts/accounts-tables.ts';
 import type { AuthSettings } from '../accounts/auth.ts';
 import { createApp } from '../app.ts';
 import { applyMigrations, openDatabase } from '../database/database.ts';
@@ -11,7 +11,7 @@ import { useTestDatabase } from './test-database.ts';
 export const PASSWORD = 'push the boulder up';
 export const ADA = { name: 'Ada', email: 'ada@example.com', password: PASSWORD };
 
-/** Gives a test file the whole server, and deletes every account before each test. */
+/** Gives a test file the whole server, and deletes every account and count before each test. */
 export function useAccountsApp() {
   const { url } = useTestDatabase();
   const database = openDatabase(url);
@@ -22,6 +22,8 @@ export function useAccountsApp() {
   beforeEach(async () => {
     vi.restoreAllMocks();
     await database.delete(accounts);
+    await database.delete(addressAttempts);
+    await database.delete(failedSignIns);
   });
 
   const createServer = (auth: AuthSettings) =>
@@ -34,8 +36,11 @@ export function useAccountsApp() {
       auth,
     });
   const app = createServer(AUTH_SETTINGS);
-  const request = async (path: string, init?: RequestInit, auth?: AuthSettings) =>
-    (auth ? createServer(auth) : app).request(path, init);
+  /** `from` is the address that the connection comes from. */
+  const request = async (path: string, init?: RequestInit, auth?: AuthSettings, from?: string) =>
+    (auth ? createServer(auth) : app).request(path, init, {
+      incoming: { socket: { remoteAddress: from ?? '192.0.2.1' } },
+    });
   /** Sends a body as JSON, or as it is when it's already a text. */
   const post = (path: string, body: unknown, origin = AUTH_SETTINGS.publicUrl, auth?: AuthSettings) => {
     const text = typeof body === 'string' ? body : JSON.stringify(body);
