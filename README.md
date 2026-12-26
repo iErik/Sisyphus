@@ -62,6 +62,10 @@ Open http://localhost:5173 to use the app. The server listens on http://localhos
 
 The app's address is fixed, so only one worktree can run it at a time. To move the server, change `PORT` in `.env` and restart `pnpm dev`: the app follows it.
 
+The server's settings are in `.env`, and `.env.example` explains them. If the server says that one is missing after an update, copy it from there.
+
+`PUBLIC_URL` is the address where people open Sisyphus in a browser. The server refuses requests from any other website, except the desktop app's own addresses. In development it also accepts `http://localhost` with its own port, for the query editor below.
+
 `pnpm db:start` runs PostgreSQL 18 on port 5433 and keeps its data between runs. To stop it, use `docker compose --file compose.dev.yml down`. Add `--volumes` to delete its data too.
 
 All worktrees share this PostgreSQL server and, by default, one database. If a branch changes the tables, give its worktree a database of its own:

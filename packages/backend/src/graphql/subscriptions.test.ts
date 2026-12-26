@@ -14,7 +14,7 @@ beforeEach(async () => {
   const sample = createSampleSchema();
   activity = sample.activity;
   server = await startServer(
-    { databaseUrl: url, port, isDevelopment: false },
+    { databaseUrl: url, port, publicUrl: 'http://localhost', isDevelopment: false },
     { schema: sample.schema },
   );
   endpoint = `http://127.0.0.1:${port.toString()}/graphql`;

@@ -14,6 +14,7 @@ Planning is done. The development environment, the monorepo, a backend connected
 - **Errors:** feature code throws `ExpectedError` with a stable code for problems a client can act on. GraphQL sends the code in `extensions.code`. Any other error is logged, and clients get a generic message.
 - **Query limits:** a depth of 10 and a cost of 1,000, fixed in the code. They're starting values, to adjust once real screens exist.
 - **Backend:** Node with Hono, Zod for validation and Drizzle for PostgreSQL. Organized by feature, with logic kept separate from the HTTP layer: `packages/backend/src/health` is the example to follow. Migrations run when the server starts.
+- **Other websites:** the server refuses requests from any origin except `PUBLIC_URL` and the desktop app's two fixed addresses, on every route. Requests without an origin, such as from scripts, are allowed unless they carry a cookie and use a method other than GET. So a GET route must never change anything. See `packages/backend/src/origins`.
 - **Live updates:** GraphQL subscriptions over server-sent events. They say what changed, and the client refetches it.
 - **Development environment:** a Nix flake provides Node, pnpm, Rust and any other tool. Never install them on the machine or assume they're there. Run project commands inside the dev shell, through direnv or `nix develop -c <command>`. Docker is the exception: it runs PostgreSQL for development and tests, started with `pnpm db:start`. Self-hosters need only Docker, not Nix.
 - **Tooling:** pnpm workspaces, Vitest and ESLint. No Prettier.

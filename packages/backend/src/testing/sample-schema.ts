@@ -18,6 +18,7 @@ const hills = pgTable('hill', { id: integer().primaryKey(), height: integer().no
 export function createSampleSchema() {
   const builder = createBuilder();
   const activity = { opened: 0, closed: 0 };
+  const mutations = { run: 0 };
 
   const Hill = builder.loadableObject('Hill', {
     load: (ids: number[], { database }) =>
@@ -63,6 +64,10 @@ export function createSampleSchema() {
     }),
   });
 
+  builder.mutationType({
+    fields: (t) => ({ push: t.int({ resolve: () => (mutations.run += 1) }) }),
+  });
+
   builder.subscriptionType({
     fields: (t) => ({
       pushes: t.int({
@@ -82,5 +87,5 @@ export function createSampleSchema() {
     }),
   });
 
-  return { schema: builder.toSchema(), activity };
+  return { schema: builder.toSchema(), activity, mutations };
 }

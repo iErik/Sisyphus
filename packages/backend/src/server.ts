@@ -6,6 +6,7 @@ import { createApp } from './app.ts';
 import type { Config } from './config/config.ts';
 import { applyMigrations, openDatabase, pingDatabase } from './database/database.ts';
 import { schema as publicSchema } from './graphql/schema.ts';
+import { browserOrigins } from './origins/origins.ts';
 
 const MIGRATIONS_FOLDER = fileURLToPath(new URL('../migrations', import.meta.url));
 
@@ -37,6 +38,7 @@ export async function startServer(
       schema,
       queryEditor: config.isDevelopment,
       stopping: stopping.signal,
+      browserOrigins: browserOrigins(config),
     });
     const listener = getRequestListener(app.fetch);
     const server = createServer((request, response) => void listener(request, response));
