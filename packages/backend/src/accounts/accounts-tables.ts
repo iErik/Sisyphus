@@ -1,9 +1,9 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, index, integer, pgEnum, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
-// Better Auth reads and writes these tables, except the last one. It finds a column by its name here in the code, so
-// those names are the library's. The names in the database are ours. It refuses to run without the
-// parts that we don't use.
+// Better Auth reads and writes these tables, except the last one. It finds a column by its name here
+// in the code, so those names are the library's. The names in the database are ours. It refuses to
+// run without the parts that we don't use.
 
 export const roles = pgEnum('role', ['admin', 'member']);
 
