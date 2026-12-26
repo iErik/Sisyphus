@@ -17,3 +17,8 @@ export const accountDetails = z.object({
   password: z.string().check(z.minLength(password.min), z.maxLength(password.max)),
 });
 export type AccountDetails = z.infer<typeof accountDetails>;
+
+/** Counts the way these rules do: an emoji such as 🪨 is one character, although its `length` is 2. */
+export function countCharacters(text: string): number {
+  return Array.from(text).length;
+}
