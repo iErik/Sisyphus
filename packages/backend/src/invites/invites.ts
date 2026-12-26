@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { ONE_LINE } from '@sisyphus/shared';
-import { and, desc, eq, gt, isNull } from 'drizzle-orm';
+import { ONE_LINE, type AccountDetails } from '@sisyphus/shared';
+import { and, desc, eq, gt, isNull, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import type { Account } from '../accounts/accounts.ts';
-import { createSecretLink } from '../accounts/link-tokens.ts';
+import { createAccount, type Account, type SignedIn } from '../accounts/accounts.ts';
+import { accounts } from '../accounts/accounts-tables.ts';
+import type { AuthSettings } from '../accounts/auth.ts';
+import { createSecretLink, hashLinkToken } from '../accounts/link-tokens.ts';
 import { requireAdmin } from '../accounts/permissions.ts';
 import type { Database, Transaction } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
@@ -81,21 +83,66 @@ export async function revokeInvite(
   id: string,
 ): Promise<Invite> {
   requireAdmin(asker);
-  return database.transaction(
-    async (transaction) => {
-      const { role, note, expiresAt } = await lockOpenInvite(transaction, id);
-      await transaction.update(invites).set({ revokedAt: new Date() }).where(eq(invites.id, id));
-      return { id, role, note, expiresAt };
-    },
-    // Whoever waited for the lock has to see what the one before them saved.
-    { isolationLevel: 'read committed' },
-  );
+  return changeOpenInvite(database, eq(invites.id, id), async (transaction, { role, note, expiresAt }) => {
+    await transaction.update(invites).set({ revokedAt: new Date() }).where(eq(invites.id, id));
+    return { id, role, note, expiresAt };
+  });
 }
 
-/** Holds up everyone else who wants to change this invite, until the transaction ends. */
-async function lockOpenInvite(transaction: Transaction, id: string): Promise<StoredInvite> {
-  const [invite] = await transaction.select().from(invites).where(eq(invites.id, id)).for('update');
-  return requireOpen(invite);
+/** Reads the token of an invite link. Anything else becomes a token that no invite has. */
+export function readInviteToken(input: unknown): string {
+  return z.object({ token: z.string() }).safeParse(input).data?.token ?? '';
+}
+
+/** Fails if the link with this token doesn't work, and says why. */
+export async function checkInvite(database: Database, token: string): Promise<void> {
+  const [invite] = await database.select().from(invites).where(hasToken(token));
+  requireOpen(invite);
+}
+
+/** Creates an account with the role of an invite, signs it in, and uses up the invite. */
+export async function acceptInvite(
+  database: Database,
+  settings: AuthSettings,
+  token: string,
+  details: AccountDetails,
+): Promise<SignedIn> {
+  try {
+    return await changeOpenInvite(database, hasToken(token), async (transaction, { id, role }) => {
+      const signedIn = await createAccount(transaction, settings, details, role);
+      const use = { usedAt: new Date(), usedBy: signedIn.account.id };
+      await transaction.update(invites).set(use).where(eq(invites.id, id));
+      return signedIn;
+    });
+  } catch (error) {
+    if (error instanceof ExpectedError) throw error;
+    // Looking only now also finds an account that someone else created in the meantime.
+    if ((await database.$count(accounts, eq(accounts.email, details.email))) === 0) throw error;
+    throw new ExpectedError('EMAIL_IN_USE', 'This email already has an account.');
+  }
+}
+
+function hasToken(token: string): SQL {
+  return eq(invites.tokenHash, hashLinkToken(token));
+}
+
+/**
+ * Changes an invite, if it still works. Until that is saved, or undone because it failed, everyone else
+ * who wants to change the same invite waits.
+ */
+function changeOpenInvite<T>(
+  database: Database,
+  which: SQL,
+  change: (transaction: Transaction, invite: StoredInvite) => Promise<T>,
+): Promise<T> {
+  return database.transaction(
+    async (transaction) => {
+      const [invite] = await transaction.select().from(invites).where(which).for('update');
+      return change(transaction, requireOpen(invite));
+    },
+    // Whoever waited has to see what the one before them saved.
+    { isolationLevel: 'read committed' },
+  );
 }
 
 /** Gives the invite if it still works, or says why it doesn't. */

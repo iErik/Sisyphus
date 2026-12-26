@@ -53,7 +53,7 @@ export function accountsRoutes(database: Database, settings: AuthSettings): Hono
 }
 
 /** Something that isn't JSON becomes `undefined`, and fails the check like any other wrong input. */
-function readBody(context: Context): Promise<unknown> {
+export function readBody(context: Context): Promise<unknown> {
   return context.req.json().catch(() => undefined);
 }
 
@@ -77,7 +77,7 @@ export function updateCookies(context: Context, cookies: string[]): void {
  * Hands over the session: to a browser as a cookie, which its scripts can't read, and to the desktop
  * app as a token, because it can't use our cookies.
  */
-function answerSignedIn(context: Context, { account, cookie, token }: SignedIn): Response {
+export function answerSignedIn(context: Context, { account, cookie, token }: SignedIn): Response {
   setCookies(context, [cookie]);
   return context.json(isDesktopApp(context) ? { account, token } : { account });
 }

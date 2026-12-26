@@ -77,28 +77,40 @@ export async function createFirstAccount(
       // Holds up other setups, also those on other servers, until this one is saved or undone.
       await transaction.execute(sql`select pg_advisory_xact_lock(${SETUP_LOCK})`);
       await refuseUnlessNeeded(transaction);
-      // The library has to use this transaction. With a connection of its own, setups waiting for
-      // the lock could take every connection, and the one holding it would wait forever.
-      const { headers, response } = await createAuth(transaction, settings).api.signUpEmail({
-        body: details,
-        returnHeaders: true,
-      });
-      const [account] = await transaction
-        .update(accounts)
-        .set({ role: 'admin' })
-        .where(eq(accounts.id, response.user.id))
-        .returning({
-          id: accounts.id,
-          name: accounts.name,
-          email: accounts.email,
-          role: accounts.role,
-        });
-      if (!account) throw new Error('The library did not create an account');
-      return { account, ...readSessionCookie(headers) };
+      return createAccount(transaction, settings, details, 'admin');
     },
     // The check has to see an account that was saved while this waited for the lock.
     { isolationLevel: 'read committed' },
   );
+}
+
+/**
+ * Creates an account and signs it in. The library has to use the caller's transaction. With a
+ * connection of its own, requests waiting for a lock could take every connection, and the one holding
+ * the lock would wait forever.
+ */
+export async function createAccount(
+  transaction: Transaction,
+  settings: AuthSettings,
+  details: AccountDetails,
+  role: Account['role'],
+): Promise<SignedIn> {
+  const { headers, response } = await createAuth(transaction, settings).api.signUpEmail({
+    body: details,
+    returnHeaders: true,
+  });
+  const [account] = await transaction
+    .update(accounts)
+    .set({ role })
+    .where(eq(accounts.id, response.user.id))
+    .returning({
+      id: accounts.id,
+      name: accounts.name,
+      email: accounts.email,
+      role: accounts.role,
+    });
+  if (!account) throw new Error('The library did not create an account');
+  return { account, ...readSessionCookie(headers) };
 }
 
 async function refuseUnlessNeeded(database: Database | Transaction): Promise<void> {

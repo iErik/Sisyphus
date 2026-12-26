@@ -6,8 +6,11 @@ import { createHash, randomBytes } from 'node:crypto';
  */
 export function createSecretLink(publicUrl: string, path: string): { link: string; tokenHash: string } {
   const token = randomBytes(32).toString('base64url');
-  // A fast hash is enough: unlike a password, the token is far too random to guess.
-  const tokenHash = createHash('sha256').update(token).digest('hex');
   // Browsers keep what follows a `#` to themselves, so the token stays out of the logs of servers.
-  return { link: `${publicUrl}${path}#${token}`, tokenHash };
+  return { link: `${publicUrl}${path}#${token}`, tokenHash: hashLinkToken(token) };
+}
+
+/** A fast hash is enough: unlike a password, the token is far too random to guess. */
+export function hashLinkToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
 }
