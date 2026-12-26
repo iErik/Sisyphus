@@ -4,6 +4,8 @@
 
 @theme {
   --font-sans: 'Host Grotesk Variable', sans-serif;
+  --text-xs: 13px;
+  --text-xs--line-height: 1.4;
   --text-sm--line-height: 1.4;
 
   /*
@@ -12,9 +14,14 @@
    */
   --color-*: initial;
   --color-page: #050507;
+  --color-card: #0d0d11;
+  --color-field: #17171d;
+  --color-line: #ffffff14;
   --color-primary: #f4f3f1;
   --color-muted: #a09ea9;
+  --color-disabled: #6f6d78;
   --color-danger: #ff9c9c;
+  --color-danger-line: #ff8f8fcc;
   --color-action: #f4f3f1;
   --color-on-action: #08080b;
 }

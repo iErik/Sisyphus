@@ -18,14 +18,15 @@ function createQueryClient(): QueryClient {
         // The server can be on this computer or network, so ask it even without internet access.
         networkMode: 'always',
       },
+      mutations: { networkMode: 'always' },
     },
   });
 }
 
 export function App({ serverAddress }: AppProps) {
   const [api] = useState(() => createApi(serverAddress));
-  const [router] = useState(createAppRouter);
   const [queryClient] = useState(createQueryClient);
+  const [router] = useState(() => createAppRouter({ api, queryClient }));
   return (
     <ApiContext value={api}>
       <QueryClientProvider client={queryClient}>

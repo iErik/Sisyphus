@@ -58,7 +58,7 @@ pnpm db:start
 pnpm dev
 ```
 
-Open http://localhost:5173 to use the app. The server listens on http://localhost:3000. Check it at http://localhost:3000/health.
+Open http://localhost:5173 to use the app. A new server first asks you to create the admin account. The server listens on http://localhost:3000. Check it at http://localhost:3000/health.
 
 The app's address is fixed, so only one worktree can run it at a time. To move the server, change `PORT` in `.env` and restart `pnpm dev`: the app follows it.
 
