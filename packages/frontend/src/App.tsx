@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { useState } from 'react';
 import { createAppRouter } from './router.tsx';
-import { connectTo, ServerContext } from './server/server.ts';
+import { createApi, ApiContext } from './utils/api.ts';
 
 interface AppProps {
   /** Where the Sisyphus server is, such as https://sisyphus.example.com. */
@@ -23,14 +23,14 @@ function createQueryClient(): QueryClient {
 }
 
 export function App({ serverAddress }: AppProps) {
-  const [server] = useState(() => connectTo(serverAddress));
+  const [api] = useState(() => createApi(serverAddress));
   const [router] = useState(createAppRouter);
   const [queryClient] = useState(createQueryClient);
   return (
-    <ServerContext value={server}>
+    <ApiContext value={api}>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
       </QueryClientProvider>
-    </ServerContext>
+    </ApiContext>
   );
 }

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { graphql } from '../graphql/index.ts';
-import { useServer } from '../server/server.ts';
+import { graphql } from '../../graphql/index.ts';
+import { useApi } from '../../utils/api.ts';
 
 const ServerVersion = graphql(`
   query ServerVersion {
@@ -12,10 +12,10 @@ const ServerVersion = graphql(`
 
 /** Shows that the app reaches its server, until there are projects to show. */
 export function HomePage() {
-  const server = useServer();
+  const api = useApi();
   const { data, error, isFetching, refetch } = useQuery({
     queryKey: ['server-version'],
-    queryFn: ({ signal }) => server.query(ServerVersion, {}, signal),
+    queryFn: ({ signal }) => api.query(ServerVersion, {}, signal),
   });
 
   if (data) return <p>Connected to Sisyphus {data.server.version}</p>;

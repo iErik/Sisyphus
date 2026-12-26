@@ -25,7 +25,7 @@ export class RequestError extends Error {
   }
 }
 
-export interface Server {
+export interface Api {
   /** Runs a query and returns its data. Fails with a `RequestError`, unless it was canceled. */
   query: <Data, Variables>(
     document: TypedDocumentString<Data, Variables>,
@@ -37,7 +37,7 @@ export interface Server {
 // What a proxy, such as Vite's, answers when the server behind it is down.
 const GATEWAY_ERRORS = [502, 503, 504];
 
-export function connectTo(address: string): Server {
+export function createApi(address: string): Api {
   const endpoint = new URL('/graphql', address);
   return {
     query: async <Data, Variables>(
@@ -115,11 +115,11 @@ function parseResult(body: string): GraphqlResult | undefined {
   }
 }
 
-export const ServerContext = createContext<Server | undefined>(undefined);
+export const ApiContext = createContext<Api | undefined>(undefined);
 
-/** The server that the app was started with. */
-export function useServer(): Server {
-  const server = use(ServerContext);
-  if (!server) throw new Error('useServer needs a ServerContext around it');
-  return server;
+/** The API of the server that the app was started with. */
+export function useApi(): Api {
+  const api = use(ApiContext);
+  if (!api) throw new Error('useApi needs an ApiContext around it');
+  return api;
 }

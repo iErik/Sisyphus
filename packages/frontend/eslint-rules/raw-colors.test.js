@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { Linter } from 'eslint';
 import { expect, test } from 'vitest';
-import { rawColors } from './eslint-raw-colors.js';
+import { rawColors } from './raw-colors.js';
 
 const linter = new Linter();
 const config = {

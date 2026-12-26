@@ -50,6 +50,19 @@ Planning is done. The development environment, the monorepo, a backend connected
 - `packages/shared/`: types and validation used by the others. It has no build step: they import its TypeScript source.
 - `packages/app/`: Tauri desktop app. Planned, not created yet.
 
+### Frontend folders
+
+Follow this in every PR that touches `packages/frontend/`:
+
+- `src/pages/`: one folder per page, such as `pages/Home/`.
+- `src/components/`: one folder per component, such as `components/Sidebar/`. Components that only one page or feature uses go in a folder named after it: one that only the Project page uses goes in `components/Project/`, in its own folder. Move it out once something else needs it.
+- `src/utils/`: code that isn't a component, such as `utils/api.ts`, which talks to the backend.
+- `src/testing/`: helpers that several tests share.
+- `src/graphql/`: generated query code. Never edit it by hand.
+- `eslint-rules/`: our own lint rules, next to `src/` rather than in it.
+
+A page's or component's folder holds everything that belongs to it: the `.tsx` file, its test, and its `.scss` file if it has one. Folders and files are named after the component, as in `Sidebar/Sidebar.tsx` and `Sidebar/Sidebar.test.tsx`. Name a folder after what it holds, so that nobody has to open it to find out.
+
 ## UI direction
 
 The interface should help people focus on one project at a time. Prototypes: https://claude.ai/artifact/SEz8hgp6Zj2QXRTFxqR6u4 (round 2 is the chosen direction), also in Figma: https://www.figma.com/design/e3t7OAup2FuoePbQTQHmiQ/Sisyphus.

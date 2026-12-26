@@ -1,4 +1,4 @@
-/* Look for class names in this folder only, not in the tests of the color rule next to it. */
+/* Look for class names in this folder only, not in the tests of the color rule. */
 @import 'tailwindcss' source('.');
 @import '@fontsource-variable/host-grotesk/wght.css';
 

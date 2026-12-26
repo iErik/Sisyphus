@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { TypedDocumentString } from '../graphql/graphql.ts';
-import { connectTo } from './server.ts';
+import { createApi } from './api.ts';
 
 const Query = new TypedDocumentString<{ name: string }, { id: string }>('query Name');
 
@@ -11,7 +11,7 @@ afterEach(() => {
 function ask(answer: () => Promise<Response>, signal?: AbortSignal) {
   const fetchMock = vi.fn<typeof fetch>(answer);
   vi.stubGlobal('fetch', fetchMock);
-  return { fetchMock, result: connectTo('https://example.com').query(Query, { id: '1' }, signal) };
+  return { fetchMock, result: createApi('https://example.com').query(Query, { id: '1' }, signal) };
 }
 
 test('sends the query with its variables and returns the data', async () => {

@@ -1,12 +1,7 @@
-import {
-  createRootRoute,
-  createRoute,
-  createRouter,
-  Link,
-  Outlet,
-} from '@tanstack/react-router';
-import { HomePage } from './home/home-page.tsx';
-import { TopBar } from './top-bar.tsx';
+import { createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router';
+import { TopBar } from './components/TopBar/TopBar.tsx';
+import { HomePage } from './pages/Home/HomePage.tsx';
+import { NotFoundPage } from './pages/NotFound/NotFoundPage.tsx';
 
 const rootRoute = createRootRoute({
   component: () => (
@@ -17,17 +12,7 @@ const rootRoute = createRootRoute({
       </main>
     </>
   ),
-  notFoundComponent: () => (
-    <>
-      <h1 className="font-semibold">Page not found</h1>
-      <p className="text-muted">
-        Nothing is at this address.{' '}
-        <Link to="/" className="text-primary underline">
-          Go to the start page
-        </Link>
-      </p>
-    </>
-  ),
+  notFoundComponent: NotFoundPage,
 });
 
 const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', component: HomePage });
