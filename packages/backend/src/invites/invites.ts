@@ -3,7 +3,7 @@ import { ONE_LINE } from '@sisyphus/shared';
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Account } from '../accounts/accounts.ts';
-import { createLinkToken } from '../accounts/link-tokens.ts';
+import { createSecretLink } from '../accounts/link-tokens.ts';
 import { requireAdmin } from '../accounts/permissions.ts';
 import type { Database, Transaction } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
@@ -48,7 +48,7 @@ export async function createInvite(
 ): Promise<CreatedInvite> {
   const { id: createdBy } = requireAdmin(asker);
   const { expiresAt, note } = readInput(inviteDetails, INVITE_RULES, details);
-  const { token, tokenHash } = createLinkToken();
+  const { link, tokenHash } = createSecretLink(publicUrl, '/invite');
   const now = Date.now();
   const invite = {
     id: randomUUID(),
@@ -57,8 +57,7 @@ export async function createInvite(
     expiresAt: expiresAt ?? new Date(now + INVITE_LIMITS.days.default * DAY),
   };
   await database.insert(invites).values({ ...invite, tokenHash, createdBy, createdAt: new Date(now) });
-  // Browsers keep what follows a `#` to themselves, so the token stays out of the logs of servers.
-  return { invite, link: `${publicUrl}/invite#${token}` };
+  return { invite, link };
 }
 
 /** The invites that still work, the newest first. */
@@ -84,9 +83,9 @@ export async function revokeInvite(
   requireAdmin(asker);
   return database.transaction(
     async (transaction) => {
-      const invite = await lockOpenInvite(transaction, id);
+      const { role, note, expiresAt } = await lockOpenInvite(transaction, id);
       await transaction.update(invites).set({ revokedAt: new Date() }).where(eq(invites.id, id));
-      return invite;
+      return { id, role, note, expiresAt };
     },
     // Whoever waited for the lock has to see what the one before them saved.
     { isolationLevel: 'read committed' },

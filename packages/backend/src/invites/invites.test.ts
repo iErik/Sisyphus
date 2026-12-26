@@ -59,6 +59,7 @@ describe('creating an invite', () => {
   });
 
   test.each([
+    ['a minute ago', -MINUTE, false],
     ['now', 0, false],
     ['in a minute', MINUTE, true],
     ['in 30 days, by a clock that is 5 minutes ahead', 30 * DAY + 5 * MINUTE, true],
@@ -133,6 +134,13 @@ describe('revoking an invite', () => {
     expect(await sendRevoke(invite.id)).toEqual({ data: { revokeInvite: { id: invite.id } } });
     expect((await sendList()).data?.invites).toEqual([other.invite]);
     expect(await database.$count(invites)).toBe(2);
+  });
+
+  test('gives the feature code nothing secret', async () => {
+    const { invite } = await create();
+    const [ada] = await database.select().from(accounts);
+    const revoked = await revokeInvite(database, ada, invite.id);
+    expect(Object.keys(revoked).sort()).toEqual(['expiresAt', 'id', 'note', 'role']);
   });
 
   test.each(closed)('refuses one that is %s, and leaves it as it is', async (_, change, code) => {
