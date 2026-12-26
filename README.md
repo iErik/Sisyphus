@@ -2,6 +2,36 @@
 
 A self-hostable issue tracker with a web interface and a desktop app. It's in early development and can't be used yet.
 
+## Run your own server
+
+You need Docker and a copy of this repository. On Linux, use Docker Engine 28 or later: older versions can let others on your network reach ports that are only meant for your machine.
+
+First write the settings to `.env`, with a random password and secret. If the file already exists, this changes nothing:
+
+```bash
+(umask 077; set -C; secret() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }; printf 'PUBLIC_URL=http://localhost:3000\nDATABASE_PASSWORD=%s\nAUTH_SECRET=%s\n' "$(secret)" "$(secret)" > .env)
+```
+
+Then build Sisyphus and start it:
+
+```bash
+docker compose up --build --detach --wait
+```
+
+Open http://localhost:3000. If it doesn't start, `docker compose logs app` says why.
+
+Keep `.env`: the database only accepts the password it was created with.
+
+Only your own machine can reach Sisyphus at first, because whoever opens a new server first becomes its admin. To open it to your network, change `.env` and run the second command again:
+
+- `LISTEN_ADDRESS=0.0.0.0` makes it reachable from other machines.
+- `PUBLIC_URL` has to be the address where people open it, such as `http://192.168.1.20:3000`. The server refuses changes from any other address.
+- `LISTEN_PORT` changes the port, which is 3000 by default. Change it in `PUBLIC_URL` too.
+
+[Run Sisyphus](#run-sisyphus) explains `TRUSTED_PROXIES`, for servers behind a reverse proxy.
+
+In a copy that you also develop in, `.env` already holds the development settings. Use a second copy for this.
+
 ## Development
 
 [Nix](https://nixos.org/download/) provides the development tools, including Node, pnpm and Rust. You don't need to install any of them yourself.
@@ -66,7 +96,7 @@ The server's settings are in `.env`, and `.env.example` explains them. If the se
 
 `PUBLIC_URL` is the address where people open Sisyphus in a browser. The server refuses requests from any other website, except the desktop app's own addresses. In development it also accepts `http://localhost` with its own port, for the query editor below.
 
-`AUTH_SECRET` signs the sessions of people who are signed in. The one in `.env.example` is public, so any server that others can reach needs its own. Keep it once people use the server, because changing it signs everyone out. To make one:
+`AUTH_SECRET` signs the sessions of people who are signed in. The one in `.env.example` is public, so the server accepts it only in development. Keep it once people use the server, because changing it signs everyone out. To make one:
 
 ```bash
 node -p "crypto.randomBytes(32).toString('base64')"
@@ -104,11 +134,14 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm test:browser
+pnpm test:image
 ```
 
 The tests need PostgreSQL, so run `pnpm db:start` first. They create temporary databases of their own and never touch your development data.
 
 `pnpm test:browser` builds the web UI and opens it in Chromium, without a window. Each test gets a database and server of its own on free ports, so `pnpm dev` can keep running. If a test fails, its screenshot and trace are in `browser-tests/test-results/`. To look through a trace, drop its `trace.zip` on https://trace.playwright.dev, which reads it in your browser without uploading it.
+
+`pnpm test:image` builds the production image and tries it out with the commands under [Run your own server](#run-your-own-server). It uses containers, data and a port of its own, and deletes them at the end.
 
 The browser comes from the Nix shell, so never install one with Playwright. It only works with the same version of `@playwright/test`. If an update of Nix's packages changes the browser, the tests stop and name the version to set in `package.json`.
 

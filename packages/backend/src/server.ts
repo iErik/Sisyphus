@@ -1,13 +1,15 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Server as Socket } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { getRequestListener } from '@hono/node-server';
+import type { GraphQLSchema } from 'graphql';
 import { createApp } from './app.ts';
 import type { Config } from './config/config.ts';
 import { applyMigrations, openDatabase, pingDatabase } from './database/database.ts';
 import { schema as publicSchema } from './graphql/schema.ts';
 import { browserOrigins } from './origins/origins.ts';
+import { checkWebUi } from './web-ui/web-ui-routes.ts';
 
 const MIGRATIONS_FOLDER = fileURLToPath(new URL('../migrations', import.meta.url));
 
@@ -24,11 +26,19 @@ export interface Server {
   close: () => Promise<void>;
 }
 
+interface ServerOptions {
+  migrationsFolder?: string;
+  schema?: GraphQLSchema;
+  /** Something that already listens, to take over instead of opening the port in the settings. */
+  socket?: Socket;
+}
+
 /** Prepares the database, then starts accepting requests. */
 export async function startServer(
   config: Config,
-  { migrationsFolder = MIGRATIONS_FOLDER, schema = publicSchema } = {},
+  { migrationsFolder = MIGRATIONS_FOLDER, schema = publicSchema, socket }: ServerOptions = {},
 ): Promise<Server> {
+  if (config.webUiFolder) checkWebUi(config.webUiFolder);
   const database = openDatabase(config.databaseUrl);
   try {
     await pingDatabase(database).catch((error: unknown) => {
@@ -45,6 +55,7 @@ export async function startServer(
       queryEditor: config.isDevelopment,
       stopping: stopping.signal,
       browserOrigins: browserOrigins(config),
+      webUiFolder: config.webUiFolder,
       auth: {
         publicUrl: config.publicUrl,
         authSecret: config.authSecret,
@@ -53,7 +64,7 @@ export async function startServer(
     });
     const listener = getRequestListener(app.fetch);
     const server = createServer((request, response) => void listener(request, response));
-    server.listen(config.port);
+    server.listen(socket ?? config.port);
     await once(server, 'listening');
 
     const shutDown = async () => {

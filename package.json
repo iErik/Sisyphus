@@ -21,7 +21,8 @@
     "lint": "eslint .",
     "typecheck": "pnpm --recursive typecheck && tsc --project browser-tests",
     "test": "vitest run",
-    "test:browser": "playwright test --config browser-tests"
+    "test:browser": "playwright test --config browser-tests",
+    "test:image": "bash scripts/check-image.sh"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

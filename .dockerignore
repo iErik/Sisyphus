@@ -1,0 +1,12 @@
+# Names what the image needs, so that a .env file, the Git history or local packages never get in.
+*
+!LICENSE
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!packages
+**/node_modules
+**/dist
+**/.env*
+**/*.test.*
+**/testing
