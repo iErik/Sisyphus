@@ -70,7 +70,7 @@ function setCookies(context: Context, cookies: string[]): void {
 }
 
 /** Changes the cookies of someone who has them. A request with only a token has none to change. */
-function updateCookies(context: Context, cookies: string[]): void {
+export function updateCookies(context: Context, cookies: string[]): void {
   const { headers } = context.req.raw;
   if (headers.has('cookie') || !headers.has('authorization')) setCookies(context, cookies);
 }

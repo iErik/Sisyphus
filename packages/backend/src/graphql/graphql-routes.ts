@@ -1,14 +1,21 @@
-import { GraphQLError, Kind, type GraphQLSchema } from 'graphql';
-import { createYoga, type Plugin } from 'graphql-yoga';
+import { GraphQLError, Kind, type ExecutionArgs, type GraphQLSchema } from 'graphql';
+import { createYoga, type Plugin, type YogaInitialContext } from 'graphql-yoga';
 import { Hono } from 'hono';
+import { updateCookies } from '../accounts/accounts-routes.ts';
+import { createAuth, type Auth, type AuthSettings } from '../accounts/auth.ts';
+import { requireAccount } from '../accounts/permissions.ts';
+import { findSession } from '../accounts/sessions.ts';
 import type { Database } from '../database/database.ts';
 import { describeError } from '../database/describe-error.ts';
 import { ExpectedError } from '../errors.ts';
+import { needsAccount } from './access.ts';
+import type { Context } from './builder.ts';
 import { fieldLimitRule } from './field-limit.ts';
 
 export interface GraphqlOptions {
   database: Database;
   schema: GraphQLSchema;
+  auth: AuthSettings;
   /** Whether browsers get an editor for trying out queries. */
   queryEditor: boolean;
   /** Ends live updates when it aborts. They would otherwise stay open and hold up a shutdown. */
@@ -21,10 +28,35 @@ const limitFields: Plugin = {
   },
 };
 
-export function graphqlRoutes({ database, schema, queryEditor, stopping }: GraphqlOptions): Hono {
-  const yoga = createYoga({
+interface RenewalListener {
+  /**
+   * Gets the new cookie when the request renewed its session. Yoga copies this object, so a value set
+   * on it would get lost.
+   */
+  onRenewed: (cookie: string) => void;
+}
+
+/**
+ * Finds out who is asking, and refuses the whole request when it needs an account and there is none.
+ * It can't be a validation rule, because Yoga remembers whether a query is valid, whoever sends it.
+ */
+function checkAccess(auth: Auth): Plugin {
+  const check = async ({ args }: { args: ExecutionArgs }) => {
+    if (!needsAccount(args.schema, args.document, args.operationName)) return;
+    const context = args.contextValue as YogaInitialContext & Context & RenewalListener;
+    const session = await findSession(auth, context.request.headers);
+    context.account = requireAccount(session?.account);
+    if (session?.renewedCookie) context.onRenewed(session.renewedCookie);
+  };
+  return { onExecute: check, onSubscribe: check };
+}
+
+export function graphqlRoutes(options: GraphqlOptions): Hono {
+  const { database, schema, queryEditor, stopping } = options;
+  const auth = createAuth(database, options.auth);
+  const yoga = createYoga<RenewalListener>({
     schema,
-    context: () => ({ database }),
+    context: () => ({ database, account: undefined }),
     // By default, Yoga lets every website read the answers.
     cors: false,
     graphiql: queryEditor,
@@ -32,15 +64,26 @@ export function graphqlRoutes({ database, schema, queryEditor, stopping }: Graph
     maskedErrors: { maskError: toClientError },
     // It would log every expected error too. `toClientError` logs the ones that matter.
     logging: false,
-    plugins: [limitFields],
+    plugins: [limitFields, checkAccess(auth)],
   });
 
   const routes = new Hono();
   routes.on(['GET', 'POST'], '/graphql', async (context) => {
-    const response = await yoga.fetch(context.req.raw);
+    let renewedCookie: string | undefined;
+    const response = await yoga.fetch(context.req.raw, {
+      onRenewed: (cookie) => {
+        renewedCookie = cookie;
+      },
+    });
     const isLive = response.headers.get('content-type')?.startsWith('text/event-stream');
-    if (!isLive || !response.body) return response;
-    return new Response(response.body.pipeThrough(endWhen(stopping)), response);
+    context.res =
+      isLive && response.body
+        ? new Response(response.body.pipeThrough(endWhen(stopping)), response)
+        : response;
+    if (renewedCookie) updateCookies(context, [renewedCookie]);
+    // Answers depend on who is asking.
+    context.header('cache-control', 'no-store');
+    return context.res;
   });
   return routes;
 }

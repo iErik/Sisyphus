@@ -4,7 +4,7 @@ import { accounts, addressAttempts, failedSignIns } from '../accounts/accounts-t
 import type { AuthSettings } from '../accounts/auth.ts';
 import { createApp } from '../app.ts';
 import { applyMigrations, openDatabase } from '../database/database.ts';
-import { schema } from '../graphql/schema.ts';
+import { schema as publicSchema } from '../graphql/schema.ts';
 import { AUTH_SETTINGS } from './auth-settings.ts';
 import { useTestDatabase } from './test-database.ts';
 
@@ -12,7 +12,7 @@ export const PASSWORD = 'push the boulder up';
 export const ADA = { name: 'Ada', email: 'ada@example.com', password: PASSWORD };
 
 /** Gives a test file the whole server, and deletes every account and count before each test. */
-export function useAccountsApp() {
+export function useAccountsApp(schema = publicSchema) {
   const { url } = useTestDatabase();
   const database = openDatabase(url);
   beforeAll(() =>

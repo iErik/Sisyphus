@@ -1,6 +1,5 @@
 import { Hono } from 'hono';
 import { accountsRoutes } from './accounts/accounts-routes.ts';
-import type { AuthSettings } from './accounts/auth.ts';
 import { answerError, answerNotFound } from './error-answers.ts';
 import { graphqlRoutes, type GraphqlOptions } from './graphql/graphql-routes.ts';
 import { healthRoutes } from './health/health-routes.ts';
@@ -9,7 +8,6 @@ import { originCheck } from './origins/origin-check.ts';
 export interface AppOptions extends GraphqlOptions {
   /** The addresses where people open Sisyphus in a browser. */
   browserOrigins: string[];
-  auth: AuthSettings;
 }
 
 /** Every route of the server. */
