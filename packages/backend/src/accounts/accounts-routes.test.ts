@@ -1,45 +1,21 @@
 import { eq } from 'drizzle-orm';
-import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { createApp } from '../app.ts';
-import { applyMigrations, openDatabase } from '../database/database.ts';
-import { schema } from '../graphql/schema.ts';
+import { expect, test } from 'vitest';
 import { DESKTOP_ORIGINS } from '../origins/origins.ts';
+import {
+  ADA,
+  captureLog,
+  expectNoSecrets,
+  PASSWORD,
+  useAccountsApp,
+} from '../testing/accounts-app.ts';
 import { AUTH_SETTINGS } from '../testing/auth-settings.ts';
-import { useTestDatabase } from '../testing/test-database.ts';
 import { accounts, credentials, sessions } from './accounts-tables.ts';
 import { createAuth, type AuthSettings } from './auth.ts';
 
-const { url } = useTestDatabase();
-const database = openDatabase(url);
-const PASSWORD = 'push the boulder up';
-const ADA = { name: 'Ada', email: 'ada@example.com', password: PASSWORD };
+const { database, request, post } = useAccountsApp();
 
-beforeAll(() =>
-  applyMigrations(database, fileURLToPath(new URL('../../migrations', import.meta.url))),
-);
-afterAll(() => database.$client.end());
-
-beforeEach(async () => {
-  vi.restoreAllMocks();
-  await database.delete(accounts);
-});
-
-async function request(path: string, init?: RequestInit, auth: AuthSettings = AUTH_SETTINGS) {
-  const app = createApp({
-    database,
-    schema,
-    queryEditor: false,
-    stopping: new AbortController().signal,
-    browserOrigins: [auth.publicUrl],
-    auth,
-  });
-  return app.request(path, init);
-}
-
-function setUp(body: unknown, origin = AUTH_SETTINGS.publicUrl, auth?: AuthSettings) {
-  const text = typeof body === 'string' ? body : JSON.stringify(body);
-  return request('/auth/setup', { method: 'POST', headers: { origin }, body: text }, auth);
+function setUp(body: unknown, origin?: string, auth?: AuthSettings) {
+  return post('/auth/setup', body, origin, auth);
 }
 
 async function isNeeded() {
@@ -180,10 +156,7 @@ test.each([
 test.each(['account', 'credential', 'session'])(
   'when saving to the %s table fails, keeps nothing, logs no secrets, and can be tried again',
   async (table) => {
-    const methods = ['log', 'info', 'warn', 'error', 'debug'] as const;
-    const spies = methods.map((method) =>
-      vi.spyOn(console, method).mockImplementation(() => undefined),
-    );
+    const readLog = captureLog();
     await database.$client.query(`alter table ${table} add constraint broken check (false)`);
     const response = await setUp(ADA);
     const needed = await isNeeded();
@@ -193,16 +166,9 @@ test.each(['account', 'credential', 'session'])(
     const answer = await response.text();
     expect(JSON.parse(answer)).toMatchObject({ error: { code: 'INTERNAL_SERVER_ERROR' } });
     expect(needed).toBe(true);
-    const logged = spies.flatMap(({ mock }) => mock.calls.flat().map(String)).join('\n');
-    expect(logged).toContain(`relation "${table}" violates check constraint`);
-    for (const text of [logged, answer]) {
-      expect(text).not.toContain(PASSWORD);
-      expect(text).not.toContain(ADA.email);
-      expect(text).not.toContain(AUTH_SETTINGS.authSecret);
-      // The shapes of a token and of a hash.
-      expect(text).not.toMatch(/\b\w{32}\b/);
-      expect(text).not.toMatch(/[0-9a-f]{64}/);
-    }
+    expect(readLog()).toContain(`relation "${table}" violates check constraint`);
+    expectNoSecrets(readLog());
+    expectNoSecrets(answer);
     expect((await setUp(ADA)).status).toBe(200);
   },
 );

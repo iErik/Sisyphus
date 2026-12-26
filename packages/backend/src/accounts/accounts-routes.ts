@@ -2,13 +2,21 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Database } from '../database/database.ts';
 import { DESKTOP_ORIGINS } from '../origins/origins.ts';
-import { createFirstAccount, isSetupNeeded, readAccountDetails, type SignedIn } from './accounts.ts';
-import type { AuthSettings } from './auth.ts';
+import {
+  createFirstAccount,
+  isSetupNeeded,
+  readAccountDetails,
+  readCredentials,
+  type SignedIn,
+} from './accounts.ts';
+import { createAuth, type AuthSettings } from './auth.ts';
+import { findSession, signIn, signOut } from './sessions.ts';
 
 // Far more than a name, an email and a password need. Anyone can send requests here.
 const MAX_BODY_BYTES = 16 * 1024;
 
 export function accountsRoutes(database: Database, settings: AuthSettings): Hono {
+  const auth = createAuth(database, settings);
   const routes = new Hono();
   routes.use('/auth/*', async (context, next) => {
     await next();
@@ -20,12 +28,40 @@ export function accountsRoutes(database: Database, settings: AuthSettings): Hono
     context.json({ needed: await isSetupNeeded(database) }),
   );
   routes.post('/auth/setup', async (context) => {
-    // Something that isn't JSON fails the check like any other wrong input.
-    const input: unknown = await context.req.json().catch(() => undefined);
-    const details = readAccountDetails(input);
+    const details = readAccountDetails(await readBody(context));
     return answerSignedIn(context, await createFirstAccount(database, settings, details));
   });
+  routes.post('/auth/sign-in', async (context) => {
+    const credentials = readCredentials(await readBody(context));
+    return answerSignedIn(context, await signIn(auth, credentials));
+  });
+  // Both of these answer someone who isn't signed in with `{ account: null }`, because that's a
+  // normal answer to "who am I" and not a failure.
+  routes.get('/auth/session', async (context) => {
+    const session = await findSession(auth, context.req.raw.headers);
+    if (session?.renewedCookie) setCookies(context, [session.renewedCookie]);
+    return context.json({ account: session?.account ?? null });
+  });
+  routes.post('/auth/sign-out', async (context) => {
+    setCookies(context, await signOut(database, auth, context.req.raw.headers));
+    return context.json({ account: null });
+  });
   return routes;
+}
+
+/** Something that isn't JSON becomes `undefined`, and fails the check like any other wrong input. */
+function readBody(context: Context): Promise<unknown> {
+  return context.req.json().catch(() => undefined);
+}
+
+function isDesktopApp(context: Context): boolean {
+  return DESKTOP_ORIGINS.includes(context.req.header('origin') ?? '');
+}
+
+/** Sets cookies in a browser. The desktop app has a token instead. */
+function setCookies(context: Context, cookies: string[]): void {
+  if (isDesktopApp(context)) return;
+  for (const cookie of cookies) context.header('set-cookie', cookie, { append: true });
 }
 
 /**
@@ -33,9 +69,6 @@ export function accountsRoutes(database: Database, settings: AuthSettings): Hono
  * app as a token, because it can't use our cookies.
  */
 function answerSignedIn(context: Context, { account, cookie, token }: SignedIn): Response {
-  if (DESKTOP_ORIGINS.includes(context.req.header('origin') ?? '')) {
-    return context.json({ account, token });
-  }
-  context.header('set-cookie', cookie);
-  return context.json({ account });
+  setCookies(context, [cookie]);
+  return context.json(isDesktopApp(context) ? { account, token } : { account });
 }
