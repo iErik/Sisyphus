@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ONE_LINE, type AccountDetails } from '@sisyphus/shared';
 import { and, desc, eq, gt, isNull, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { createAccount, type Account, type SignedIn } from '../accounts/accounts.ts';
-import { accounts } from '../accounts/accounts-tables.ts';
+import { createAccount, explainEmailInUse, type Account, type SignedIn } from '../accounts/accounts.ts';
 import type { AuthSettings } from '../accounts/auth.ts';
 import { createSecretLink, hashLinkToken } from '../accounts/link-tokens.ts';
 import { requireAdmin } from '../accounts/permissions.ts';
@@ -107,19 +106,14 @@ export async function acceptInvite(
   token: string,
   details: AccountDetails,
 ): Promise<SignedIn> {
-  try {
-    return await changeOpenInvite(database, hasToken(token), async (transaction, { id, role }) => {
+  return explainEmailInUse(database, details.email, () =>
+    changeOpenInvite(database, hasToken(token), async (transaction, { id, role }) => {
       const signedIn = await createAccount(transaction, settings, details, role);
       const use = { usedAt: new Date(), usedBy: signedIn.account.id };
       await transaction.update(invites).set(use).where(eq(invites.id, id));
       return signedIn;
-    });
-  } catch (error) {
-    if (error instanceof ExpectedError) throw error;
-    // Looking only now also finds an account that someone else created in the meantime.
-    if ((await database.$count(accounts, eq(accounts.email, details.email))) === 0) throw error;
-    throw new ExpectedError('EMAIL_IN_USE', 'This email already has an account.');
-  }
+    }),
+  );
 }
 
 function hasToken(token: string): SQL {

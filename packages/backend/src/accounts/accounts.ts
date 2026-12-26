@@ -1,4 +1,5 @@
 import { ACCOUNT_LIMITS, accountDetails, type AccountDetails } from '@sisyphus/shared';
+import { isAPIError } from 'better-auth/api';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database, Transaction } from '../database/database.ts';
@@ -111,6 +112,25 @@ export async function createAccount(
     });
   if (!account) throw new Error('The library did not create an account');
   return { account, ...readSessionCookie(headers) };
+}
+
+/**
+ * Does something that creates an account, and says so if the email already has one. The library hides
+ * that reason when two people use an email at the same moment, so this looks for the account itself.
+ * That has to wait until the transaction is undone, because a failed one can't run any more queries.
+ */
+export async function explainEmailInUse<T>(
+  database: Database,
+  email: string,
+  create: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await create();
+  } catch (error) {
+    if (!isAPIError(error)) throw error;
+    if ((await database.$count(accounts, eq(accounts.email, email))) === 0) throw error;
+    throw new ExpectedError('EMAIL_IN_USE', 'This email already has an account.');
+  }
 }
 
 async function refuseUnlessNeeded(database: Database | Transaction): Promise<void> {

@@ -164,10 +164,13 @@ describe('revoking an invite', () => {
     expect(codeOf(await sendRevoke('1'))).toBe('INVITE_UNKNOWN');
   });
 
-  test('works once when two admins do it at the same time', async () => {
+  test.each([
+    ['another admin revokes it', 'revoked_at = now()', 'INVITE_REVOKED'],
+    ['someone accepts it', 'used_at = now()', 'INVITE_USED'],
+  ])('is refused when %s at the same time', async (_, change, code) => {
     const { invite } = await create();
-    const answer = await changeWhileWaiting('revoked_at = now()', () => sendRevoke(invite.id));
-    expect(codeOf(answer)).toBe('INVITE_REVOKED');
+    const answer = await changeWhileWaiting(change, () => sendRevoke(invite.id));
+    expect(codeOf(answer)).toBe(code);
   });
 });
 
