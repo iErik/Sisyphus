@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect } from '@playwright/test';
-import { ADA } from './accounts.ts';
+import { ADA, fillInSetup } from './accounts.ts';
 import { test } from './installation.ts';
 
 test('sets up a new installation with the keyboard alone', async ({ page, baseURL }) => {
@@ -42,10 +42,7 @@ test('sets up a new installation with the keyboard alone', async ({ page, baseUR
 });
 
 test('keeps what was typed when the server is unreachable, and opens once it is back', async ({ page }) => {
-  await page.goto('/');
-  await page.getByLabel('Name').fill(ADA.name);
-  await page.getByLabel('Email').fill(ADA.email);
-  await page.getByRole('textbox', { name: 'Password' }).fill(ADA.password);
+  await fillInSetup(page);
   await page.route('**/auth/setup', (route) => route.abort('connectionrefused'));
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('alert')).toContainText('Can’t reach the server');

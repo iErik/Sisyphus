@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { accountDetails } from './account-details.ts';
+import { ACCOUNT_LIMITS, accountDetails, countCharacters } from './account-details.ts';
 
 const ADA = { name: 'Ada', email: 'ada@example.com', password: 'push the boulder up' };
 
@@ -23,4 +23,11 @@ test.each([
   expect(accountDetails.safeParse({ ...ADA, [field]: accepted }).success).toBe(true);
   const { error } = accountDetails.safeParse({ ...ADA, [field]: refused });
   expect(error?.issues.map(({ path }) => path)).toEqual([[field]]);
+});
+
+test.each(['a', '🪨', 'é', '👩‍🚀'])('counts %j the way the rules do', (text) => {
+  const { max } = ACCOUNT_LIMITS.password;
+  const longest = text.repeat(Math.floor(max / countCharacters(text)));
+  const fits = (password: string) => accountDetails.safeParse({ ...ADA, password }).success;
+  expect([fits(longest), fits(longest + text)]).toEqual([true, false]);
 });

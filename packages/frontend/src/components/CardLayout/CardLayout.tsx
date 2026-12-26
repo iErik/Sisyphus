@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 
-interface AccountPageProps {
+interface CardLayoutProps {
   title: string;
   description?: string;
   children: ReactNode;
 }
 
-/** The layout of the pages that people see before they are in the app. */
-export function AccountPage({ title, description, children }: AccountPageProps) {
+/** A page with one card, without the top bar. For what people see before they are in the app. */
+export function CardLayout({ title, description, children }: CardLayoutProps) {
   return (
     // The card starts at a fixed height, so that it doesn't jump when an error appears.
     <div className="flex flex-col items-center gap-6 px-4 pt-18 pb-6">

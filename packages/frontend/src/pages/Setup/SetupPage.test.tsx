@@ -95,3 +95,12 @@ test.each([
     expect(window.location.pathname).toBe('/');
   });
 });
+
+test('opens the app after someone else finished the setup', async () => {
+  post.mockResolvedValueOnce(refuse(409, 'SETUP_ALREADY_DONE', 'Ask an admin.'));
+  await send();
+  await screen.findByRole('alert');
+  post.mockResolvedValue(Response.json(VERSION));
+  window.history.pushState({}, '', '/');
+  expect(await screen.findByText('Connected to Sisyphus 1.2.3')).toBeDefined();
+});

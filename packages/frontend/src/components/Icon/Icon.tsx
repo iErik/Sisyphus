@@ -5,16 +5,15 @@ const SHAPES = {
 
 interface IconProps {
   name: keyof typeof SHAPES;
-  className?: string;
 }
 
 /** Only decorates the text next to it, so screen readers skip it. */
-export function Icon({ name, className = '' }: IconProps) {
+export function Icon({ name }: IconProps) {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 16 16"
-      className={`size-4 shrink-0 ${className}`}
+      className="size-4 shrink-0"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.4"

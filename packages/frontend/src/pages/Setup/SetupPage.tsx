@@ -1,10 +1,10 @@
-import { ACCOUNT_LIMITS, accountDetails, type AccountDetails } from '@sisyphus/shared';
+import { ACCOUNT_LIMITS, accountDetails, countCharacters, type AccountDetails } from '@sisyphus/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouteContext } from '@tanstack/react-router';
 import { useState, type SubmitEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { AccountPage } from '../../components/AccountPage/AccountPage.tsx';
-import { Button } from '../../components/Button/Button.tsx';
+import { CardLayout } from '../../components/CardLayout/CardLayout.tsx';
+import { PrimaryButton } from '../../components/PrimaryButton/PrimaryButton.tsx';
 import { ErrorNotice } from '../../components/ErrorNotice/ErrorNotice.tsx';
 import { TextField } from '../../components/TextField/TextField.tsx';
 import { RequestError, useApi } from '../../utils/api.ts';
@@ -21,11 +21,18 @@ export function SetupPage() {
   const navigate = useNavigate();
   const { publicUrl } = useRouteContext({ from: '/setup' });
   const [errors, setErrors] = useState<FieldErrors>({});
+  // Without this, every other page would lead back here.
+  const rememberSetupIsDone = () => {
+    queryClient.setQueryData(setupQuery(api).queryKey, { needed: false });
+  };
   const create = useMutation({
     mutationFn: (details: AccountDetails) => api.post('/auth/setup', details),
     onSuccess: () => {
-      queryClient.setQueryData(setupQuery(api).queryKey, { needed: false });
+      rememberSetupIsDone();
       return navigate({ to: '/', replace: true });
+    },
+    onError: (error) => {
+      if (isAlreadyDone(error)) rememberSetupIsDone();
     },
   });
 
@@ -45,7 +52,7 @@ export function SetupPage() {
   };
 
   return (
-    <AccountPage
+    <CardLayout
       title="Create the admin account"
       description="This is the first account on this server. It manages projects and invites everyone else."
     >
@@ -75,11 +82,11 @@ export function SetupPage() {
           />
         </div>
         {create.error && <ErrorNotice message={explainFailure(create.error)} />}
-        <Button type="submit" isBusy={create.isPending} busyLabel="Creating account…">
+        <PrimaryButton type="submit" isBusy={create.isPending} busyLabel="Creating account…">
           Create account
-        </Button>
+        </PrimaryButton>
       </form>
-    </AccountPage>
+    </CardLayout>
   );
 }
 
@@ -97,26 +104,27 @@ function readDetails(form: FormData): { details?: AccountDetails | undefined; er
       errors.email = isTooLong
         ? `Use up to ${ACCOUNT_LIMITS.email.max.toString()} characters`
         : 'Enter a full email address, like name@example.com';
-    } else {
+    } else if (path[0] === 'password') {
       const limit = isTooLong
         ? `At most ${passwordLimits.max.toString()}`
         : `At least ${passwordLimits.min.toString()}`;
-      const length = countCharacters(form.get('password'));
+      const password = form.get('password');
+      const length = typeof password === 'string' ? countCharacters(password) : 0;
       errors.password = `${limit} characters. This one has ${length.toString()}.`;
     }
   }
   return { details: data, errors };
 }
 
-/** Counts the way the rules do: an emoji such as 🪨 is one character, although its `length` is 2. */
-function countCharacters(value: FormDataEntryValue | null): number {
-  return typeof value === 'string' ? Array.from(value).length : 0;
+/** Whether someone else finished the setup in the meantime. */
+function isAlreadyDone(error: Error): boolean {
+  return error instanceof RequestError && error.code === 'SETUP_ALREADY_DONE';
 }
 
 function explainFailure(error: Error): string {
-  const { code, status = 0 } = error instanceof RequestError ? error : {};
   // Trying again can't help here, so what they typed doesn't matter anymore.
-  if (code === 'SETUP_ALREADY_DONE') return error.message;
+  if (isAlreadyDone(error)) return error.message;
+  const { code, status = 0 } = error instanceof RequestError ? error : {};
   const reason =
     code && status >= 500
       ? 'Something went wrong on the server. Its log has the details.'

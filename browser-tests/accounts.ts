@@ -6,12 +6,17 @@ export const ADA = {
   password: 'push the boulder up',
 };
 
-/** Sets up a new installation, and ends in the app as its admin. */
-export async function createAccount(page: Page): Promise<void> {
+/** Opens a new installation and fills in the setup page, without sending it. */
+export async function fillInSetup(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByLabel('Name').fill(ADA.name);
   await page.getByLabel('Email').fill(ADA.email);
   await page.getByRole('textbox', { name: 'Password' }).fill(ADA.password);
+}
+
+/** Sets up a new installation, and ends in the app as its admin. */
+export async function createAccount(page: Page): Promise<void> {
+  await fillInSetup(page);
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.waitForURL('/');
 }
