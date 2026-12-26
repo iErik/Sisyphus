@@ -105,9 +105,8 @@ echo '== Stop'
 compose stop app
 equal 'exit code' "$(docker inspect --format '{{.State.ExitCode}}' "$(compose ps --all --quiet app)")" 0
 public_secret=$(grep '^AUTH_SECRET=' .env.example) || fail '.env.example has no AUTH_SECRET'
-if message=$(compose run --rm --no-deps --env "$public_secret" app 2>&1); then
-  fail 'it accepts the public secret'
-fi
+# With a time limit, because a server that accepts it would keep running.
+message=$(compose run --rm --no-deps --env "$public_secret" app timeout 10 node packages/backend/src/index.ts 2>&1) || true
 [[ $message == *'AUTH_SECRET is the public one'* ]] || fail "with the public secret, it only says: $message"
 
 echo 'The image works'
