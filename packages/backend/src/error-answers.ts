@@ -1,14 +1,34 @@
+import { STATUS_CODES } from 'node:http';
 import type { Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { describeError } from './database/describe-error.ts';
 import { ExpectedError } from './errors.ts';
+
+/** The HTTP status for each code of an `ExpectedError`. Any other code gets a 400. */
+const STATUSES: Partial<Record<string, ContentfulStatusCode>> = {
+  NOT_FOUND: 404,
+};
 
 /** Answers a plain HTTP request that failed. GraphQL has its own way to do this. */
 export function answerError(error: Error, context: Context): Response {
   if (error instanceof ExpectedError) {
-    const { code, message } = error;
-    return context.json({ error: { code, message } }, 400);
+    return answer(context, STATUSES[error.code] ?? 400, error.code, error.message);
+  }
+  // Hono's own refusals, such as of a body that is too large. They often have no message.
+  if (error instanceof HTTPException && error.status < 500) {
+    const name = STATUS_CODES[error.status] ?? 'Bad Request';
+    const code = name.toUpperCase().replace(/\W+/g, '_');
+    return answer(context, error.status, code, error.message || name);
   }
   console.error('Unexpected error in a request:', describeError(error));
-  const message = 'Something went wrong on the server';
-  return context.json({ error: { code: 'INTERNAL_SERVER_ERROR', message } }, 500);
+  return answer(context, 500, 'INTERNAL_SERVER_ERROR', 'Something went wrong on the server');
+}
+
+export function answerNotFound(context: Context): Response {
+  return answer(context, 404, 'NOT_FOUND', 'There is nothing at this address');
+}
+
+function answer(context: Context, status: ContentfulStatusCode, code: string, message: string) {
+  return context.json({ error: { code, message } }, status);
 }

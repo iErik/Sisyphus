@@ -81,7 +81,7 @@ function toClientError(error: unknown): GraphQLError {
   if (cause instanceof ExpectedError) {
     return new GraphQLError(cause.message, { ...location, extensions: { code: cause.code } });
   }
-  const field = error instanceof GraphQLError && error.path ? ` at ${error.path.join('.')}` : '';
+  const field = error instanceof GraphQLError && error.path?.length ? ` at ${error.path.join('.')}` : '';
   console.error(`Unexpected error in a GraphQL request${field}:`, describeError(cause ?? error));
   return new GraphQLError('Something went wrong on the server', {
     ...location,

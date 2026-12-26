@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { answerError } from './error-answers.ts';
+import { answerError, answerNotFound } from './error-answers.ts';
 import { graphqlRoutes, type GraphqlOptions } from './graphql/graphql-routes.ts';
 import { healthRoutes } from './health/health-routes.ts';
 import { originCheck } from './origins/origin-check.ts';
@@ -13,6 +13,7 @@ export interface AppOptions extends GraphqlOptions {
 export function createApp(options: AppOptions): Hono {
   const app = new Hono();
   app.onError(answerError);
+  app.notFound(answerNotFound);
   // It comes first, so that it covers every route.
   app.route('/', originCheck(options.browserOrigins));
   app.route('/', healthRoutes(options.database));
