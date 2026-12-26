@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgEnum, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, index, integer, pgEnum, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
-// Better Auth reads and writes these tables. It finds a column by its name here in the code, so
+// Better Auth reads and writes these tables, except the last one. It finds a column by its name here in the code, so
 // those names are the library's. The names in the database are ours. It refuses to run without the
 // parts that we don't use.
 
@@ -76,4 +76,22 @@ export const verifications = pgTable('verification', {
   expiresAt: time('expires_at').notNull(),
   createdAt: time('created_at').notNull(),
   updatedAt: time('updated_at').notNull(),
+});
+
+/** Recent tries to sign in from each client address. */
+export const addressAttempts = pgTable('address_attempt', {
+  id: text().primaryKey(),
+  /** The address, or the network for IPv6, followed by the library's path for signing in. */
+  key: text().notNull().unique(),
+  count: integer().notNull(),
+  /** In milliseconds since 1970. */
+  lastRequest: bigint('last_request', { mode: 'number' }).notNull(),
+});
+
+/** Recent failures to sign in with each email, whether or not it has an account. */
+export const failedSignIns = pgTable('failed_sign_in', {
+  /** Made from the email with `AUTH_SECRET`, because people also type emails that aren't ours to keep. */
+  emailHash: text('email_hash').primaryKey(),
+  count: integer().notNull(),
+  startedAt: time('started_at').notNull(),
 });

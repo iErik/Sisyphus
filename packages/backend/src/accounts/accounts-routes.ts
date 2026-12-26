@@ -1,3 +1,4 @@
+import { getConnInfo } from '@hono/node-server/conninfo';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Database } from '../database/database.ts';
@@ -10,6 +11,7 @@ import {
   type SignedIn,
 } from './accounts.ts';
 import { createAuth, type AuthSettings } from './auth.ts';
+import { listClientAddresses } from './client-addresses.ts';
 import { findSession, signIn, signOut } from './sessions.ts';
 
 // Far more than a name, an email and a password need. Anyone can send requests here.
@@ -33,7 +35,12 @@ export function accountsRoutes(database: Database, settings: AuthSettings): Hono
   });
   routes.post('/auth/sign-in', async (context) => {
     const credentials = readCredentials(await readBody(context));
-    return answerSignedIn(context, await signIn(auth, credentials));
+    const addresses = listClientAddresses(
+      getConnInfo(context).remote.address,
+      context.req.header('x-forwarded-for'),
+      settings.trustedProxies,
+    );
+    return answerSignedIn(context, await signIn(database, auth, settings, credentials, addresses));
   });
   // Both of these answer someone who isn't signed in with `{ account: null }`, because that's a
   // normal answer to "who am I" and not a failure.

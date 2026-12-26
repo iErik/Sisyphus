@@ -4,12 +4,16 @@ import { bearer } from 'better-auth/plugins/bearer';
 import type { Config } from '../config/config.ts';
 import type { Database, Transaction } from '../database/database.ts';
 import { describeError } from '../database/describe-error.ts';
-import { accounts, credentials, sessions, verifications } from './accounts-tables.ts';
+import { accounts, addressAttempts, credentials, sessions, verifications } from './accounts-tables.ts';
+import { ADDRESS_LIMIT } from './sign-in-limits.ts';
 
-export type AuthSettings = Pick<Config, 'publicUrl' | 'authSecret'>;
+export type AuthSettings = Pick<Config, 'publicUrl' | 'authSecret' | 'trustedProxies'>;
 
 const DAY = 24 * 60 * 60;
 const COOKIE_PREFIX = 'sisyphus';
+
+/** Tells the library where a request came from. Only our own code sets it. */
+export const ADDRESSES_HEADER = 'x-sisyphus-addresses';
 
 /**
  * Sets up Better Auth, which hashes passwords and keeps sessions. Only our own routes use it. Never
@@ -19,7 +23,7 @@ const COOKIE_PREFIX = 'sisyphus';
  */
 export function createAuth(
   database: Database | Transaction,
-  { publicUrl, authSecret }: AuthSettings,
+  { publicUrl, authSecret, trustedProxies }: AuthSettings,
 ) {
   return betterAuth({
     baseURL: publicUrl,
@@ -31,6 +35,7 @@ export function createAuth(
         session: sessions,
         account: credentials,
         verification: verifications,
+        rateLimit: addressAttempts,
       },
     }),
     emailAndPassword: { enabled: true, minPasswordLength: 12, maxPasswordLength: 128 },
@@ -41,7 +46,18 @@ export function createAuth(
       },
     },
     session: { expiresIn: 30 * DAY, updateAge: DAY },
-    advanced: { cookiePrefix: COOKIE_PREFIX },
+    // Applies only to requests that go through `handler`. See `signIn`.
+    rateLimit: {
+      enabled: true,
+      storage: 'database',
+      customRules: { '/sign-in/email': ADDRESS_LIMIT },
+    },
+    advanced: {
+      cookiePrefix: COOKIE_PREFIX,
+      ipAddress: { ipAddressHeaders: [ADDRESSES_HEADER], trustedProxies },
+    },
+    // By default, `handler` logs a failed query with its values, and hides that it failed.
+    onAPIError: { throw: true },
     // Accepts a token in the `Authorization` header, for the desktop app. Without `requireSignature`,
     // a token copied from the database would work.
     plugins: [bearer({ requireSignature: true })],

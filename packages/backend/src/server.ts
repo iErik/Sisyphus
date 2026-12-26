@@ -39,7 +39,11 @@ export async function startServer(
       queryEditor: config.isDevelopment,
       stopping: stopping.signal,
       browserOrigins: browserOrigins(config),
-      auth: { publicUrl: config.publicUrl, authSecret: config.authSecret },
+      auth: {
+        publicUrl: config.publicUrl,
+        authSecret: config.authSecret,
+        trustedProxies: config.trustedProxies,
+      },
     });
     const listener = getRequestListener(app.fetch);
     const server = createServer((request, response) => void listener(request, response));

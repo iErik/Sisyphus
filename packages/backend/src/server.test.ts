@@ -18,6 +18,7 @@ import { useTestDatabase } from './testing/test-database.ts';
 const growing = useTestDatabase();
 const failing = useTestDatabase();
 const stopping = useTestDatabase();
+const limited = useTestDatabase();
 const ENVIRONMENT = { PUBLIC_URL: AUTH_SETTINGS.publicUrl, AUTH_SECRET: AUTH_SETTINGS.authSecret };
 let migrations: string;
 
@@ -133,6 +134,43 @@ test('stops cleanly on two signals, even with a request that never finishes', as
     expect(server.exitCode).toBe(0);
   } finally {
     client.destroy();
+    server.kill('SIGKILL');
+  }
+}, 15_000);
+
+// The library skips some of its own checks in tests, so this runs the server as in production.
+test.each([
+  ["the connection's address, whatever the headers say", '', 429],
+  ['the address that a trusted proxy gives', '127.0.0.1, ::1', 200],
+])('limits sign-ins by %s', async (_, TRUSTED_PROXIES, last) => {
+  const port = await findFreePort();
+  const server = spawnEntryPoint({
+    DATABASE_URL: limited.url,
+    PORT: port.toString(),
+    NODE_ENV: 'production',
+    TRUSTED_PROXIES,
+    ...ENVIRONMENT,
+  });
+  try {
+    await once(server.stdout, 'data');
+    const post = async (path: string, address: string) => {
+      const response = await fetch(`http://127.0.0.1:${port.toString()}/auth/${path}`, {
+        method: 'POST',
+        headers: {
+          'x-forwarded-for': address,
+          'x-real-ip': address,
+          'x-sisyphus-addresses': address,
+          forwarded: `for=${address}`,
+        },
+        body: JSON.stringify({ name: 'Ada', email: 'ada@example.com', password: 'push the boulder up' }),
+      });
+      return response.status;
+    };
+    await post('setup', '203.0.113.1');
+    const statuses = [];
+    for (let time = 1; time <= 6; time++) statuses.push(await post('sign-in', `203.0.113.${time.toString()}`));
+    expect(statuses).toEqual([200, 200, 200, 200, 200, last]);
+  } finally {
     server.kill('SIGKILL');
   }
 }, 15_000);

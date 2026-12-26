@@ -10,6 +10,7 @@ const STATUSES: Partial<Record<string, ContentfulStatusCode>> = {
   WRONG_CREDENTIALS: 401,
   NOT_FOUND: 404,
   SETUP_ALREADY_DONE: 409,
+  TOO_MANY_ATTEMPTS: 429,
 };
 
 /** Answers a plain HTTP request that failed. GraphQL has its own way to do this. */

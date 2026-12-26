@@ -1,6 +1,8 @@
 import { DEFAULT_PORT } from '@sisyphus/shared';
 import { z } from 'zod';
 
+const addressOrRange = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]);
+
 const variables = z.object({
   DATABASE_URL: z.url({
     protocol: /^postgres(ql)?$/,
@@ -23,8 +25,21 @@ const variables = z.object({
     return z.NEVER;
   }),
   AUTH_SECRET: z.string().min(32, 'must have at least 32 characters'),
+  TRUSTED_PROXIES: z
+    .string()
+    .default('')
+    .transform((value) => value.split(',').map((entry) => entry.trim()).filter(Boolean))
+    .refine(
+      (entries) => entries.every((entry) => addressOrRange.safeParse(entry).success && !isMapped(entry)),
+      'must be IP addresses or ranges with commas between them, such as 172.20.0.2, 10.0.0.0/8',
+    ),
   NODE_ENV: z.string().optional(),
 });
+
+/** IPv4 written as IPv6. A range of those would never match, and would be ignored without a word. */
+function isMapped(entry: string): boolean {
+  return /^[0:]*:ffff:/i.test(entry);
+}
 
 export interface Config {
   databaseUrl: string;
@@ -33,6 +48,8 @@ export interface Config {
   publicUrl: string;
   /** Signs session tokens. Changing it signs everyone out. */
   authSecret: string;
+  /** The proxies in front of the server, whose word about where a request came from is believed. */
+  trustedProxies: string[];
   /** Turns on tools that only developers need. */
   isDevelopment: boolean;
 }
@@ -52,6 +69,7 @@ export function readConfig(environment: NodeJS.ProcessEnv): Config {
     port: result.data.PORT,
     publicUrl: result.data.PUBLIC_URL,
     authSecret: result.data.AUTH_SECRET,
+    trustedProxies: result.data.TRUSTED_PROXIES,
     isDevelopment: result.data.NODE_ENV === 'development',
   };
 }
