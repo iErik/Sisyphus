@@ -81,10 +81,7 @@ test('leads to sign-in when the session ended, and back without the old data', a
   expect(window.location.search).toBe('?from=here');
 });
 
-test.each([
-  ['with data', () => Response.json({ data: { server: { version: 'for Ada' } } })],
-  ['with a refusal', REFUSED],
-])('ignores an answer %s that arrives after signing out', async (_, response) => {
+test('ignores data that arrives after signing out', async () => {
   const answerAda = answerLater();
   openApp('/?from=here');
   await signOut();
@@ -94,7 +91,7 @@ test.each([
   const answerGrace = answerLater();
   signInAsGrace();
   await screen.findByText('Connecting to the server…');
-  await answerAda(response());
+  await answerAda(Response.json({ data: { server: { version: 'for Ada' } } }));
   expect(screen.getByRole('status').textContent).toBe('Connecting to the server…');
   expect(window.location.pathname + window.location.search).toBe('/');
   await answerGrace(Response.json(VERSION));
@@ -130,6 +127,35 @@ test("doesn't say so when a request is refused while signing out", async () => {
   await answerSignOut(Response.json({ account: null }));
   await screen.findByRole('heading', { name: 'Sign in' });
   expect(screen.queryByText(ENDED)).toBeNull();
+});
+
+test("doesn't reload the page of the next person when an old check of the session answers late", async () => {
+  fetchMock.mockImplementation(() => Promise.resolve(Response.json(VERSION)));
+  openApp();
+  await screen.findByText('Connected to Sisyphus 1.2.3');
+  fetchMock.mockResolvedValueOnce(REFUSED());
+  const answerCheck = answerLater();
+  // Only the next check of the session waits for the test.
+  const answerNow = fetch;
+  vi.stubGlobal('fetch', (url: URL, init?: RequestInit) => {
+    if (url.pathname !== '/auth/session') return answerNow(url, init);
+    vi.stubGlobal('fetch', answerNow);
+    return fetchMock(url, init);
+  });
+  refresh();
+  await waitFor(() => {
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  for (const account of [GRACE, ADA]) {
+    server.account = account;
+    tellOtherTabs(account.id);
+    await screen.findByRole('button', { name: new RegExp(`for ${account.name}`) });
+    await screen.findByText('Connected to Sisyphus 1.2.3');
+  }
+  const requests = fetchMock.mock.calls.length;
+  await answerCheck(Response.json({ account: null }));
+  expect(fetchMock).toHaveBeenCalledTimes(requests);
 });
 
 test('drops the data of someone when another tab signs in as someone else', async () => {

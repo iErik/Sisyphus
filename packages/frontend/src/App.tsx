@@ -22,7 +22,7 @@ export function App({ serverAddress }: AppProps) {
         key={visit.number}
         lastSession={visit.lastSession}
         onSessionStop={(lastSession) => {
-          // An answer that arrives late can't stop the session of the next person.
+          // An answer that arrives late can't reload the page of the next person.
           setVisit((current) =>
             current === visit ? { number: visit.number + 1, lastSession } : current,
           );
