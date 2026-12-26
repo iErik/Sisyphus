@@ -13,6 +13,8 @@ interface AccountFormProps<Details, Answer> {
   findErrors: (typed: Details) => FieldErrors<Details>;
   /** Sends it to the server. */
   mutation: UseMutationResult<Answer, Error, Details>;
+  /** Codes of errors that already say what to do. Others add that the form is still filled in. */
+  completeAnswers: string[];
   submitLabel: string;
   /** Takes the place of the submit label while sending. */
   busyLabel: string;
@@ -24,6 +26,7 @@ interface AccountFormProps<Details, Answer> {
 export function AccountForm<Details, Answer>({
   findErrors,
   mutation,
+  completeAnswers,
   submitLabel,
   busyLabel,
   children,
@@ -37,14 +40,17 @@ export function AccountForm<Details, Answer>({
     if (queryClient.isMutating() > 0) return;
     const form = event.currentTarget;
     const typed = Object.fromEntries(new FormData(form)) as Details;
+    const found = findErrors(typed);
     mutation.reset();
     // Shows the errors first, so that a screen reader finds them when it gets to the field.
     flushSync(() => {
-      setErrors(findErrors(typed));
+      setErrors(found);
     });
-    const firstWrong = form.querySelector<HTMLInputElement>('[aria-invalid=true]');
-    if (firstWrong) firstWrong.focus();
-    else mutation.mutate(typed);
+    if (Object.values(found).some(Boolean)) {
+      form.querySelector<HTMLInputElement>('[aria-invalid=true]')?.focus();
+    } else {
+      mutation.mutate(typed);
+    }
   };
 
   return (
@@ -52,7 +58,7 @@ export function AccountForm<Details, Answer>({
       <div className={`grid grid-cols-1 gap-5 ${mutation.isPending ? 'opacity-50' : ''}`}>
         {children(errors)}
       </div>
-      {mutation.error && <ErrorNotice message={explainFailure(mutation.error)} />}
+      {mutation.error && <ErrorNotice message={explainFailure(mutation.error, completeAnswers)} />}
       <PrimaryButton type="submit" isBusy={mutation.isPending} busyLabel={busyLabel}>
         {submitLabel}
       </PrimaryButton>
@@ -60,10 +66,9 @@ export function AccountForm<Details, Answer>({
   );
 }
 
-function explainFailure(error: Error): string {
+function explainFailure(error: Error, completeAnswers: string[]): string {
   const { code, status = 0 } = error instanceof RequestError ? error : {};
-  // Trying again can't help here, so what they typed doesn't matter anymore.
-  if (code === 'SETUP_ALREADY_DONE') return error.message;
+  if (code && completeAnswers.includes(code)) return error.message;
   const reason =
     code && status >= 500
       ? 'Something went wrong on the server. Its log has the details.'

@@ -8,6 +8,9 @@ import { RequestError, useApi } from '../../utils/api.ts';
 import { findEmailError } from '../../utils/find-email-error.ts';
 import { setupQuery } from '../../utils/setup.ts';
 
+// Someone else finished the setup in the meantime, so trying again can't help.
+const ALREADY_DONE = 'SETUP_ALREADY_DONE';
+
 const { name: nameLimits, password: passwordLimits } = ACCOUNT_LIMITS;
 
 /** Creates the first account of a new server, then opens the app. */
@@ -27,7 +30,7 @@ export function SetupPage() {
       return navigate({ to: '/', replace: true });
     },
     onError: (error) => {
-      if (error instanceof RequestError && error.code === 'SETUP_ALREADY_DONE') rememberSetupIsDone();
+      if (error instanceof RequestError && error.code === ALREADY_DONE) rememberSetupIsDone();
     },
   });
 
@@ -39,6 +42,7 @@ export function SetupPage() {
       <AccountForm
         findErrors={findDetailsErrors}
         mutation={create}
+        completeAnswers={[ALREADY_DONE]}
         submitLabel="Create account"
         busyLabel="Creating account…"
       >

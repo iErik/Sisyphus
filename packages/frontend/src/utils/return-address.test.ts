@@ -22,6 +22,8 @@ test.each([
   '//evil.example',
   '//evil.example/projects',
   '///evil.example',
+  '//sisyphus.invalid/projects',
+  '/\\sisyphus.invalid/projects',
   '/\\evil.example',
   '\\\\evil.example',
   '/%2Fevil.example',
@@ -34,8 +36,12 @@ test.each([
   // Browsers drop these control characters.
   '/\t/evil.example',
   '/\n/evil.example',
+  '/\t/sisyphus.invalid/projects',
   '\0//evil.example',
   ' //evil.example',
+  '/%09/evil.example',
+  '/%0A/evil.example',
+  '/%0d/evil.example',
   // Code.
   'javascript:alert(1)',
   'java\tscript:alert(1)',

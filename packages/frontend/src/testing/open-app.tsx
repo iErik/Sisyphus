@@ -28,6 +28,10 @@ export function mockFetch(setup: Setup = { needed: false }) {
   return fetchMock;
 }
 
+/** What the server answers when it refuses a request, or fails. */
+export const errorResponse = (status: number, code: string, message: string) =>
+  Response.json({ error: { code, message } }, { status });
+
 export function openApp(path = '/', serverAddress = 'https://sisyphus.example.com') {
   window.history.replaceState(null, '', path);
   render(<App serverAddress={serverAddress} />);
