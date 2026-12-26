@@ -1,6 +1,9 @@
 import { DEFAULT_PORT } from '@sisyphus/shared';
 import { z } from 'zod';
 
+// The one in .env.example. Everyone can read it, so they could sign in as anyone.
+const PUBLIC_SECRET = 'not-a-secret-for-development-only';
+
 const addressOrRange = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]);
 
 const variables = z.object({
@@ -33,6 +36,7 @@ const variables = z.object({
       (entries) => entries.every((entry) => addressOrRange.safeParse(entry).success && !isMapped(entry)),
       'must be IP addresses or ranges with commas between them, such as 172.20.0.2, 10.0.0.0/8',
     ),
+  WEB_UI_FOLDER: z.string().optional(),
   NODE_ENV: z.string().optional(),
 });
 
@@ -50,6 +54,8 @@ export interface Config {
   authSecret: string;
   /** The proxies in front of the server, whose word about where a request came from is believed. */
   trustedProxies: string[];
+  /** The built web UI to serve. In development there is none, because Vite serves it. */
+  webUiFolder?: string | undefined;
   /** Turns on tools that only developers need. */
   isDevelopment: boolean;
 }
@@ -64,12 +70,20 @@ export function readConfig(environment: NodeJS.ProcessEnv): Config {
     });
     throw new Error(`Invalid configuration: ${problems.join('; ')}`);
   }
+  const isDevelopment = result.data.NODE_ENV === 'development';
+  if (!isDevelopment && result.data.AUTH_SECRET === PUBLIC_SECRET) {
+    throw new Error(
+      'Invalid configuration: AUTH_SECRET is the public one from .env.example, which only works in ' +
+        "development. To make your own, run: head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \\n'",
+    );
+  }
   return {
     databaseUrl: result.data.DATABASE_URL,
     port: result.data.PORT,
     publicUrl: result.data.PUBLIC_URL,
     authSecret: result.data.AUTH_SECRET,
     trustedProxies: result.data.TRUSTED_PROXIES,
-    isDevelopment: result.data.NODE_ENV === 'development',
+    webUiFolder: result.data.WEB_UI_FOLDER,
+    isDevelopment,
   };
 }

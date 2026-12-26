@@ -1,0 +1,47 @@
+# Runs Sisyphus for real use. "Run your own server" in README.md explains it. For development, use
+# compose.dev.yml.
+
+# Different from the development one, so that they never share data.
+name: sisyphus
+
+services:
+  app:
+    build: .
+    # Passes on signals, so that Sisyphus also stops at once while it's still starting.
+    init: true
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://sisyphus:${DATABASE_PASSWORD:?run the command under "Run your own server" in README.md}@database:5432/sisyphus
+      PUBLIC_URL: ${PUBLIC_URL:?run the command under "Run your own server" in README.md}
+      AUTH_SECRET: ${AUTH_SECRET:?run the command under "Run your own server" in README.md}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+    ports:
+      # Only this machine by default, because whoever opens a new server first becomes its admin.
+      - ${LISTEN_ADDRESS:-127.0.0.1}:${LISTEN_PORT:-3000}:3000
+    volumes:
+      - attachments:/data/attachments
+
+  # Has no `ports`, so only the app can reach it.
+  database:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sisyphus
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?run the command under "Run your own server" in README.md}
+      POSTGRES_DB: sisyphus
+    volumes:
+      # Not its `data` folder: since version 18, the data is in a folder named after the version.
+      - database:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because the image first starts a temporary server that only answers on its socket.
+      test: pg_isready --host 127.0.0.1 --username sisyphus
+      interval: 30s
+      start_period: 60s
+      start_interval: 1s
+
+volumes:
+  database:
+  attachments:
