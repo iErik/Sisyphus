@@ -24,6 +24,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # A pull request is tested as a merge commit. This includes its parents, for the migrations check.
+          fetch-depth: 2
 
       - name: Install Nix
         id: nix
@@ -61,6 +63,11 @@ jobs:
       - name: Test
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: nix develop -c pnpm test
+
+      # The first parent is the base that the tested merge was made from.
+      - name: Check migrations
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.install.outcome == 'success' }}
+        run: nix develop -c pnpm db:check HEAD^1
 
       - name: Evaluate the flake for every platform
         if: ${{ !cancelled() && steps.nix.outcome == 'success' }}
