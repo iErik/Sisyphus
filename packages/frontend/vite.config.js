@@ -19,8 +19,9 @@ export default defineConfig({
     // The backend only trusts this address, so don't move to another port when it's taken.
     port: 5173,
     strictPort: true,
-    // The browser only talks to Vite. List every path that the backend answers here.
-    proxy: { '/graphql': { target: backend }, '/auth': { target: backend } },
+    // The browser only talks to Vite. List every path that the backend answers here. They match
+    // whatever starts with them, so the last slash keeps pages such as /authors out.
+    proxy: { '/graphql': { target: backend }, '/auth/': { target: backend } },
   },
   test: { environment: 'jsdom' },
 });

@@ -69,6 +69,17 @@ test('makes the first account the admin, and signs it in with a cookie', async (
   expect(response.headers.get('cache-control')).toBe('no-store');
 });
 
+test("doesn't let anything keep a copy of whether setup is needed", async () => {
+  expect((await request('/auth/setup')).headers.get('cache-control')).toBe('no-store');
+});
+
+test('refuses a body that is far too large', async () => {
+  const response = await setUp({ ...ADA, password: 'a'.repeat(1_000_000) });
+  expect(response.status).toBe(413);
+  expect(await response.json()).toMatchObject({ error: { code: 'PAYLOAD_TOO_LARGE' } });
+  expect(await isNeeded()).toBe(true);
+});
+
 test('marks the cookie as secure only when the public address uses HTTPS', async () => {
   const publicUrl = 'http://localhost:5173';
   const response = await setUp(ADA, publicUrl, { ...AUTH_SETTINGS, publicUrl });
@@ -128,7 +139,7 @@ test.each([
   ['a name that PostgreSQL refuses', { ...ADA, name: 'Ada\0' }, /^The name must[^.]*\.$/],
   ['no email', { ...ADA, email: undefined }, /^The email must[^.]*\.$/],
   ['a short password', { ...ADA, password: 'a'.repeat(11) }, /^The password must[^.]*\.$/],
-  ['a very long password', { ...ADA, password: 'a'.repeat(1_000_000) }, /^The password must[^.]*\.$/],
+  ['a very long password', { ...ADA, password: 'a'.repeat(129) }, /^The password must[^.]*\.$/],
 ])('refuses %s, and says why', async (_, body, message) => {
   const response = await setUp(body);
   expect(response.status).toBe(400);

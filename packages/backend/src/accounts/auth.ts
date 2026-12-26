@@ -8,6 +8,7 @@ import { accounts, credentials, sessions, verifications } from './accounts-table
 export type AuthSettings = Pick<Config, 'publicUrl' | 'authSecret'>;
 
 const DAY = 24 * 60 * 60;
+const COOKIE_PREFIX = 'sisyphus';
 
 /**
  * Sets up Better Auth, which hashes passwords and keeps sessions. Only our own routes use it. Never
@@ -39,7 +40,7 @@ export function createAuth(
       },
     },
     session: { expiresIn: 30 * DAY, updateAge: DAY },
-    advanced: { cookiePrefix: 'sisyphus' },
+    advanced: { cookiePrefix: COOKIE_PREFIX },
     telemetry: { enabled: false },
     logger: {
       level: 'error',
@@ -49,4 +50,21 @@ export function createAuth(
       },
     },
   });
+}
+
+export interface SessionCookie {
+  /** The whole `Set-Cookie` header, which keeps a browser signed in. */
+  cookie: string;
+  /** The signed token in it. */
+  token: string;
+}
+
+/** Finds the session among the cookies that the library sets. Fails rather than hand over another. */
+export function readSessionCookie(headers: Headers): SessionCookie {
+  const pattern = new RegExp(`^(?:__Secure-)?${COOKIE_PREFIX}\\.session_token=([^;]+)`);
+  for (const cookie of headers.getSetCookie()) {
+    const token = pattern.exec(cookie)?.[1];
+    if (token) return { cookie, token: decodeURIComponent(token) };
+  }
+  throw new Error('The library did not create a session');
 }

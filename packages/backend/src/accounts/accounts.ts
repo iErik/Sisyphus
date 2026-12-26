@@ -3,14 +3,12 @@ import { z } from 'zod';
 import type { Database, Transaction } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
 import { accounts } from './accounts-tables.ts';
-import { createAuth, type AuthSettings } from './auth.ts';
+import { createAuth, readSessionCookie, type AuthSettings, type SessionCookie } from './auth.ts';
 
 export type Account = Pick<typeof accounts.$inferSelect, 'id' | 'name' | 'email' | 'role'>;
 
-export interface SignedIn {
+export interface SignedIn extends SessionCookie {
   account: Account;
-  /** The `Set-Cookie` header that keeps a browser signed in. It holds a signed token. */
-  cookie: string;
 }
 
 const accountDetails = z.object({
@@ -73,9 +71,8 @@ export async function createFirstAccount(
           email: accounts.email,
           role: accounts.role,
         });
-      const [cookie] = headers.getSetCookie();
-      if (!account || !cookie) throw new Error('The library did not create an account and session');
-      return { account, cookie };
+      if (!account) throw new Error('The library did not create an account');
+      return { account, ...readSessionCookie(headers) };
     },
     // The check has to see an account that was saved while this waited for the lock.
     { isolationLevel: 'read committed' },

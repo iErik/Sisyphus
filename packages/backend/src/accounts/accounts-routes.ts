@@ -1,8 +1,12 @@
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type { Database } from '../database/database.ts';
 import { DESKTOP_ORIGINS } from '../origins/origins.ts';
 import { createFirstAccount, isSetupNeeded, readAccountDetails, type SignedIn } from './accounts.ts';
 import type { AuthSettings } from './auth.ts';
+
+// Far more than a name, an email and a password need. Anyone can send requests here.
+const MAX_BODY_BYTES = 16 * 1024;
 
 export function accountsRoutes(database: Database, settings: AuthSettings): Hono {
   const routes = new Hono();
@@ -11,6 +15,7 @@ export function accountsRoutes(database: Database, settings: AuthSettings): Hono
     // Answers can hold a token, and change as soon as someone signs in.
     context.header('cache-control', 'no-store');
   });
+  routes.use('/auth/*', bodyLimit({ maxSize: MAX_BODY_BYTES }));
   routes.get('/auth/setup', async (context) =>
     context.json({ needed: await isSetupNeeded(database) }),
   );
@@ -27,10 +32,9 @@ export function accountsRoutes(database: Database, settings: AuthSettings): Hono
  * Hands over the session: to a browser as a cookie, which its scripts can't read, and to the desktop
  * app as a token, because it can't use our cookies.
  */
-function answerSignedIn(context: Context, { account, cookie }: SignedIn): Response {
+function answerSignedIn(context: Context, { account, cookie, token }: SignedIn): Response {
   if (DESKTOP_ORIGINS.includes(context.req.header('origin') ?? '')) {
-    const token = cookie.slice(cookie.indexOf('=') + 1, cookie.indexOf(';'));
-    return context.json({ account, token: decodeURIComponent(token) });
+    return context.json({ account, token });
   }
   context.header('set-cookie', cookie);
   return context.json({ account });
