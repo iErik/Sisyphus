@@ -1,10 +1,10 @@
 import type { AddressInfo } from 'node:net';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { preview } from 'vite';
+import { preview, resolveConfig } from 'vite';
 
-export const FRONTEND = fileURLToPath(new URL('../packages/frontend', import.meta.url));
-export const WEB_UI = fileURLToPath(new URL('dist', import.meta.url));
+export const FRONTEND_DIR = fileURLToPath(new URL('../packages/frontend', import.meta.url));
+export const WEB_UI_DIR = fileURLToPath(new URL('dist', import.meta.url));
 
 export interface WebUi {
   address: string;
@@ -18,13 +18,17 @@ export interface WebUi {
  * does, delete this file and open the server's own address.
  */
 export async function serveWebUi(): Promise<WebUi> {
-  const proxy = { target: '' };
+  // Passes on the same paths as in development, to a server that `connect` fills in.
+  const backend = { target: '' };
+  const { server } = await resolveConfig({ root: FRONTEND_DIR }, 'serve');
+  const paths = Object.keys(server.proxy ?? {});
+  const proxy = Object.fromEntries(paths.map((path) => [path, backend]));
   const listeners = process.listeners('SIGTERM');
   const web = await preview({
-    root: FRONTEND,
+    root: FRONTEND_DIR,
     logLevel: 'error',
-    build: { outDir: WEB_UI },
-    preview: { host: '127.0.0.1', port: 0, proxy: { '/graphql': proxy, '/auth/': proxy } },
+    build: { outDir: WEB_UI_DIR },
+    preview: { host: '127.0.0.1', port: 0, proxy },
   });
   // Vite ends the process at this signal, which would skip the cleanup. See global-setup.ts.
   for (const listener of process.listeners('SIGTERM')) {
@@ -35,7 +39,7 @@ export async function serveWebUi(): Promise<WebUi> {
   return {
     address: localAddress((web.httpServer.address() as AddressInfo).port),
     connect: ({ port }) => {
-      proxy.target = localAddress(port);
+      backend.target = localAddress(port);
     },
     close: () => web.close(),
   };

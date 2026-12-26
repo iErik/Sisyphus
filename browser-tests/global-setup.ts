@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises';
 import process from 'node:process';
 import { build } from 'vite';
-import { FRONTEND, WEB_UI } from './serve-web-ui.ts';
+import { FRONTEND_DIR, WEB_UI_DIR } from './serve-web-ui.ts';
 
 /** Builds the web UI once for the whole run, and returns what to do at the end of it. */
 export default async function setUp(): Promise<() => Promise<void>> {
@@ -15,6 +15,6 @@ export default async function setUp(): Promise<() => Promise<void>> {
   process.on('SIGTERM', stop);
   process.on('SIGHUP', stop);
 
-  await build({ root: FRONTEND, logLevel: 'warn', build: { outDir: WEB_UI, emptyOutDir: true } });
-  return () => rm(WEB_UI, { recursive: true, force: true });
+  await build({ root: FRONTEND_DIR, logLevel: 'warn', build: { outDir: WEB_UI_DIR, emptyOutDir: true } });
+  return () => rm(WEB_UI_DIR, { recursive: true, force: true });
 }

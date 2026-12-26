@@ -15,7 +15,10 @@ const MIGRATIONS_FOLDER = fileURLToPath(new URL('../migrations', import.meta.url
 const SHUTDOWN_GRACE_MS = 3000;
 
 export interface Server {
-  /** Where it listens. With port 0 in the settings, the system picks a free one. */
+  /**
+   * Where it listens. With port 0 in the settings, the system picks a free one. Don't use 0 in
+   * development, where the server has to know its own address before it listens.
+   */
   port: number;
   /** Stops accepting requests, then disconnects. Calling it again waits for the same shutdown. */
   close: () => Promise<void>;

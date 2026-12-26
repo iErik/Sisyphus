@@ -52,6 +52,7 @@ Planning is done. The development environment, the monorepo, a backend connected
 - `packages/backend/`: server and API
 - `packages/shared/`: types and validation used by the others. It has no build step: they import its TypeScript source.
 - `packages/app/`: Tauri desktop app. Planned, not created yet.
+- `browser-tests/`: tests of the whole app in a real browser
 
 ### Frontend folders
 
