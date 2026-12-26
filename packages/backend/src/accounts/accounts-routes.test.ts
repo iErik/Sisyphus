@@ -45,6 +45,13 @@ test('makes the first account the admin, and signs it in with a cookie', async (
   expect(response.headers.get('cache-control')).toBe('no-store');
 });
 
+test('gives the public address only until there is an account', async () => {
+  const ask = async (): Promise<unknown> => (await request('/auth/setup')).json();
+  expect(await ask()).toEqual({ needed: true, publicUrl: AUTH_SETTINGS.publicUrl });
+  await setUp(ADA);
+  expect(await ask()).toEqual({ needed: false });
+});
+
 test("doesn't let anything keep a copy of whether setup is needed", async () => {
   expect((await request('/auth/setup')).headers.get('cache-control')).toBe('no-store');
 });

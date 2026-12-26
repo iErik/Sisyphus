@@ -5,9 +5,9 @@ import type { Database } from '../database/database.ts';
 import { DESKTOP_ORIGINS } from '../origins/origins.ts';
 import {
   createFirstAccount,
-  isSetupNeeded,
   readAccountDetails,
   readCredentials,
+  readSetup,
   type SignedIn,
 } from './accounts.ts';
 import { createAuth, type AuthSettings } from './auth.ts';
@@ -25,9 +25,7 @@ export function accountsRoutes(database: Database, settings: AuthSettings): Hono
     context.header('cache-control', 'no-store');
   });
   routes.use('/auth/*', bodyLimit({ maxSize: MAX_BODY_BYTES }));
-  routes.get('/auth/setup', async (context) =>
-    context.json({ needed: await isSetupNeeded(database) }),
-  );
+  routes.get('/auth/setup', async (context) => context.json(await readSetup(database, settings)));
   routes.post('/auth/setup', async (context) => {
     const details = readAccountDetails(await readBody(context));
     return answerSignedIn(context, await createFirstAccount(database, settings, details));

@@ -1,3 +1,4 @@
+import { ACCOUNT_LIMITS, accountDetails, type AccountDetails } from '@sisyphus/shared';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database, Transaction } from '../database/database.ts';
@@ -11,18 +12,14 @@ export interface SignedIn extends SessionCookie {
   account: Account;
 }
 
-const accountDetails = z.object({
-  // PostgreSQL can't store some control characters, and the others don't belong in a name.
-  name: z.string().trim().min(1).max(100).regex(/^\P{Cc}*$/u),
-  email: z.email().max(254).toLowerCase(),
-  password: z.string().min(12).max(128),
-});
-export type AccountDetails = z.infer<typeof accountDetails>;
+const MAX_NAME = ACCOUNT_LIMITS.name.max.toString();
+const MIN_PASSWORD = ACCOUNT_LIMITS.password.min.toString();
+const MAX_PASSWORD = ACCOUNT_LIMITS.password.max.toString();
 
 const ACCOUNT_RULES = {
-  name: 'The name must have 1 to 100 characters, on one line.',
+  name: `The name must have 1 to ${MAX_NAME} characters, on one line.`,
   email: 'The email must be a valid address.',
-  password: 'The password must have 12 to 128 characters.',
+  password: `The password must have ${MIN_PASSWORD} to ${MAX_PASSWORD} characters.`,
 };
 
 /** Checks what someone sent for a new account. Drops any other field, such as a role. */
@@ -33,13 +30,13 @@ export function readAccountDetails(input: unknown): AccountDetails {
 const credentials = z.object({
   email: accountDetails.shape.email,
   // Any length up to the limit, in case an older account has a password that is now too short.
-  password: z.string().max(128),
+  password: z.string().max(ACCOUNT_LIMITS.password.max),
 });
 export type Credentials = z.infer<typeof credentials>;
 
 const CREDENTIALS_RULES = {
   email: ACCOUNT_RULES.email,
-  password: 'The password must be a text of up to 128 characters.',
+  password: `The password must be a text of up to ${MAX_PASSWORD} characters.`,
 };
 
 /** Checks what someone sent to sign in. */
@@ -48,16 +45,27 @@ export function readCredentials(input: unknown): Credentials {
 }
 
 /** Reads the input, or explains the rule of every field that breaks one. */
-function readInput<T>(schema: z.ZodType<T>, rules: Record<string, string>, input: unknown): T {
-  const result = schema.safeParse(input);
+function readInput<T>(schema: z.core.$ZodType<T>, rules: Record<string, string>, input: unknown): T {
+  const result = z.safeParse(schema, input);
   if (result.success) return result.data;
   const wrong = new Set(result.error.issues.map(({ path }) => path[0]));
   const broken = Object.entries(rules).filter(([field]) => wrong.has(undefined) || wrong.has(field));
   throw new ExpectedError('INVALID_INPUT', broken.map(([, rule]) => rule).join(' '));
 }
 
-/** Whether the installation is still empty, so that whoever arrives next becomes its admin. */
-export async function isSetupNeeded(database: Database | Transaction): Promise<boolean> {
+export interface Setup {
+  /** Whether there is no account yet, so that whoever arrives next becomes the admin. */
+  needed: boolean;
+  /** For whoever sets up the server, to check it. After that, it's nobody else's business. */
+  publicUrl?: string;
+}
+
+/** What anyone may know about the setup of this server. */
+export async function readSetup(database: Database, { publicUrl }: AuthSettings): Promise<Setup> {
+  return (await isSetupNeeded(database)) ? { needed: true, publicUrl } : { needed: false };
+}
+
+async function isSetupNeeded(database: Database | Transaction): Promise<boolean> {
   return (await database.select({ id: accounts.id }).from(accounts).limit(1)).length === 0;
 }
 

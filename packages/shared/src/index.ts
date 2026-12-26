@@ -1,3 +1,4 @@
+export { ACCOUNT_LIMITS, accountDetails, type AccountDetails } from './account-details.ts';
 export { isIssuePrefix } from './issue-prefix.ts';
 
 /** The port the backend listens on, unless `PORT` says otherwise. */
