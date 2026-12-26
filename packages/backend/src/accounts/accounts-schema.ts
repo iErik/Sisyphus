@@ -2,7 +2,7 @@ import { FOR_ACCOUNTS } from '../graphql/access.ts';
 import { builder } from '../graphql/builder.ts';
 import { listAccounts, type ListedAccount } from './list-accounts.ts';
 
-const Role = builder.enumType('Role', {
+export const Role = builder.enumType('Role', {
   description: 'What an account may do.',
   values: { ADMIN: { value: 'admin' }, MEMBER: { value: 'member' } } as const,
 });

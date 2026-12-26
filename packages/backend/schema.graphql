@@ -5,9 +5,50 @@ type Account {
   role: Role!
 }
 
+"""A new invite with its link."""
+type CreatedInvite {
+  invite: Invite!
+
+  """Shown only this once, because it is not stored."""
+  link: String!
+}
+
+"""A moment in ISO 8601, with a time zone, such as 2027-01-31T12:00:00Z."""
+scalar DateTime
+
+"""Lets one person create an account, through a link."""
+type Invite {
+  expiresAt: DateTime!
+  id: ID!
+
+  """Helps admins tell invites apart."""
+  note: String
+
+  """What the new account may do."""
+  role: Role!
+}
+
+type Mutation {
+  """Creates an invite. Only for admins."""
+  createInvite(
+    """At most 30 days away. 7 days if left out."""
+    expiresAt: DateTime
+
+    """Helps admins tell invites apart."""
+    note: String
+    role: Role!
+  ): CreatedInvite!
+
+  """Makes the link of an open invite stop working. Only for admins."""
+  revokeInvite(id: ID!): Invite!
+}
+
 type Query {
   """Everyone with an account, ordered by name."""
   accounts: [Account!]!
+
+  """The invites that still work, the newest first. Only for admins."""
+  invites: [Invite!]!
   server: Server!
 }
 

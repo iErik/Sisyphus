@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, index, integer, pgEnum, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, index, integer, pgEnum, pgTable, text } from 'drizzle-orm/pg-core';
+import { time } from '../database/columns.ts';
 
 // Better Auth reads and writes these tables, except the last one. It finds a column by its name here
 // in the code, so those names are the library's. The names in the database are ours. It refuses to
@@ -7,7 +8,6 @@ import { bigint, boolean, check, index, integer, pgEnum, pgTable, text, timestam
 
 export const roles = pgEnum('role', ['admin', 'member']);
 
-const time = (name: string) => timestamp(name, { withTimezone: true });
 const accountId = () =>
   text('account_id')
     .notNull()
