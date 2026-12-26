@@ -3,6 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database, Transaction } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
+import { readInput } from '../read-input.ts';
 import { accounts } from './accounts-tables.ts';
 import { createAuth, readSessionCookie, type AuthSettings, type SessionCookie } from './auth.ts';
 
@@ -42,15 +43,6 @@ const CREDENTIALS_RULES = {
 /** Checks what someone sent to sign in. */
 export function readCredentials(input: unknown): Credentials {
   return readInput(credentials, CREDENTIALS_RULES, input);
-}
-
-/** Reads the input, or explains the rule of every field that breaks one. */
-function readInput<T>(schema: z.core.$ZodType<T>, rules: Record<string, string>, input: unknown): T {
-  const result = z.safeParse(schema, input);
-  if (result.success) return result.data;
-  const wrong = new Set(result.error.issues.map(({ path }) => path[0]));
-  const broken = Object.entries(rules).filter(([field]) => wrong.has(undefined) || wrong.has(field));
-  throw new ExpectedError('INVALID_INPUT', broken.map(([, rule]) => rule).join(' '));
 }
 
 export interface Setup {

@@ -5,6 +5,7 @@ import type { AuthSettings } from '../accounts/auth.ts';
 import { createApp } from '../app.ts';
 import { applyMigrations, openDatabase } from '../database/database.ts';
 import { schema as publicSchema } from '../graphql/schema.ts';
+import { invites } from '../invites/invites-tables.ts';
 import { DESKTOP_ORIGINS } from '../origins/origins.ts';
 import { AUTH_SETTINGS } from './auth-settings.ts';
 import { useTestDatabase } from './test-database.ts';
@@ -16,7 +17,7 @@ export const SIGN_IN_WAYS: SignInWay[] = ['cookie', 'header'];
 export const PASSWORD = 'push the boulder up';
 export const ADA = { name: 'Ada', email: 'ada@example.com', password: PASSWORD };
 
-/** Gives a test file the whole server, and deletes every account and count before each test. */
+/** Gives a test file the whole server, and deletes every account, invite and count before each test. */
 export function useAccountsApp(schema = publicSchema) {
   const { url } = useTestDatabase();
   const database = openDatabase(url);
@@ -27,6 +28,7 @@ export function useAccountsApp(schema = publicSchema) {
   beforeEach(async () => {
     vi.restoreAllMocks();
     await database.delete(accounts);
+    await database.delete(invites);
     await database.delete(addressAttempts);
     await database.delete(failedSignIns);
   });

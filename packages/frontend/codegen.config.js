@@ -10,7 +10,12 @@ export default {
     [path('src/graphql/')]: {
       preset: 'client',
       presetConfig: { fragmentMasking: false },
-      config: { documentMode: 'string', useTypeImports: true, strictScalars: true },
+      config: {
+        documentMode: 'string',
+        useTypeImports: true,
+        strictScalars: true,
+        scalars: { DateTime: 'string' },
+      },
     },
   },
 };

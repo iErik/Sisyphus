@@ -77,7 +77,7 @@ export function graphqlRoutes(options: GraphqlOptions): Hono {
   const auth = createAuth(database, options.auth);
   const yoga = createYoga<RenewalListener>({
     schema,
-    context: () => ({ database, account: undefined }),
+    context: () => ({ database, publicUrl: options.auth.publicUrl, account: undefined }),
     // By default, Yoga lets every website read the answers.
     cors: false,
     graphiql: queryEditor,

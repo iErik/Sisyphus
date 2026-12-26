@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
-import { mockFetch, openApp, VERSION } from '../../testing/open-app.tsx';
+import { field, noteOf, sendForm } from '../../testing/forms.ts';
+import { errorResponse, mockFetch, openApp, VERSION } from '../../testing/open-app.tsx';
 
 const post = mockFetch({ needed: true, publicUrl: 'https://public.example.com' });
 const DETAILS = { Name: 'Ada', Email: 'ada@example.com', Password: 'push the boulder up' };
@@ -9,16 +10,7 @@ const DETAILS = { Name: 'Ada', Email: 'ada@example.com', Password: 'push the bou
 async function send(changes: Partial<typeof DETAILS> = {}) {
   openApp();
   await screen.findByRole('heading', { name: 'Create the admin account' });
-  for (const [label, value] of Object.entries({ ...DETAILS, ...changes })) {
-    fireEvent.change(field(label), { target: { value } });
-  }
-  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
-}
-
-const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
-
-function noteOf(label: string) {
-  return document.getElementById(field(label).getAttribute('aria-describedby') ?? '')?.textContent;
+  sendForm({ ...DETAILS, ...changes }, 'Create account');
 }
 
 test('shows the public address, and tells password managers what the fields are for', async () => {
@@ -72,15 +64,13 @@ test('sends the details once, however often someone clicks, and opens the app', 
   expect(window.location.pathname).toBe('/');
 });
 
-const refuse = (status: number, code: string, message: string) =>
-  Response.json({ error: { code, message } }, { status });
 const KEPT = ' What you typed is still here.';
 
 test.each([
   ['a lost connection', new TypeError('Failed to fetch'), `Can’t reach the server. Check that it’s running, then try again.${KEPT}`],
-  ['a server error', refuse(500, 'INTERNAL_SERVER_ERROR', 'Oops'), `Something went wrong on the server. Its log has the details.${KEPT}`],
-  ['an unknown origin', refuse(403, 'UNKNOWN_ORIGIN', 'Check PUBLIC_URL.'), `Check PUBLIC_URL.${KEPT}`],
-  ['a finished setup', refuse(409, 'SETUP_ALREADY_DONE', 'Ask an admin.'), 'Ask an admin.'],
+  ['a server error', errorResponse(500, 'INTERNAL_SERVER_ERROR', 'Oops'), `Something went wrong on the server. Its log has the details.${KEPT}`],
+  ['an unknown origin', errorResponse(403, 'UNKNOWN_ORIGIN', 'Check PUBLIC_URL.'), `Check PUBLIC_URL.${KEPT}`],
+  ['a finished setup', errorResponse(409, 'SETUP_ALREADY_DONE', 'Ask an admin.'), 'Ask an admin.'],
 ])('explains %s, and keeps what was typed', async (_, result, message) => {
   if (result instanceof Error) post.mockRejectedValueOnce(result);
   else post.mockResolvedValueOnce(result);
@@ -97,7 +87,7 @@ test.each([
 });
 
 test('opens the app after someone else finished the setup', async () => {
-  post.mockResolvedValueOnce(refuse(409, 'SETUP_ALREADY_DONE', 'Ask an admin.'));
+  post.mockResolvedValueOnce(errorResponse(409, 'SETUP_ALREADY_DONE', 'Ask an admin.'));
   await send();
   await screen.findByRole('alert');
   post.mockResolvedValue(Response.json(VERSION));
