@@ -15,6 +15,10 @@ export interface GraphqlOptions {
   stopping: AbortSignal;
 }
 
+// Reading and parsing a query keeps the server from answering anyone else. 1 MB leaves plenty of room
+// for long descriptions and comments.
+const MAX_REQUEST_BYTES = 1_000_000;
+
 const limitFields: Plugin = {
   onValidate: ({ addValidationRule }) => {
     addValidationRule(fieldLimitRule);
@@ -32,6 +36,7 @@ export function graphqlRoutes({ database, schema, queryEditor, stopping }: Graph
     maskedErrors: { maskError: toClientError },
     // It would log every expected error too. `toClientError` logs the ones that matter.
     logging: false,
+    maxRequestBodySize: MAX_REQUEST_BYTES,
     plugins: [limitFields],
   });
 
