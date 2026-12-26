@@ -46,6 +46,12 @@ export function createAuth(
       },
     },
     session: { expiresIn: 30 * DAY, updateAge: DAY },
+    databaseHooks: {
+      session: {
+        // The library knows the address for its limit, and would also keep it with the session.
+        create: { before: (session) => Promise.resolve({ data: { ...session, ipAddress: null } }) },
+      },
+    },
     // Applies only to requests that go through `handler`. See `signIn`.
     rateLimit: {
       enabled: true,

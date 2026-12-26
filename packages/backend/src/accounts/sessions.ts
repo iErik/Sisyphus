@@ -12,7 +12,8 @@ import {
   type Auth,
   type AuthSettings,
 } from './auth.ts';
-import { countFailure, deleteOldCounts, tooManyAttempts } from './sign-in-limits.ts';
+import { listClientAddresses, type Client } from './client-addresses.ts';
+import { deleteOldCounts, reserveFailure, tooManyAttempts } from './sign-in-limits.ts';
 
 export interface Session {
   account: Account;
@@ -27,17 +28,15 @@ const signedInAnswer = z.object({
 /**
  * Starts a session. A wrong email and a wrong password get the same answer, after the same work, and
  * count towards the same limits.
- *
- * `addresses` says where the request came from, as `listClientAddresses` writes it.
  */
 export async function signIn(
   database: Database,
   auth: Auth,
-  { publicUrl, authSecret }: AuthSettings,
+  { publicUrl, authSecret, trustedProxies }: AuthSettings,
   credentials: Credentials,
-  addresses: string,
+  client: Client,
 ): Promise<SignedIn> {
-  const takeBack = await countFailure(database, authSecret, credentials.email);
+  const takeBack = await reserveFailure(database, authSecret, credentials.email);
   let isFailure = false;
   try {
     await deleteOldCounts(database);
@@ -46,7 +45,10 @@ export async function signIn(
     const response = await auth.handler(
       new Request(`${publicUrl}/api/auth/sign-in/email`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', [ADDRESSES_HEADER]: addresses },
+        headers: {
+          'content-type': 'application/json',
+          [ADDRESSES_HEADER]: listClientAddresses(client, trustedProxies),
+        },
         body: JSON.stringify(credentials),
       }),
     );

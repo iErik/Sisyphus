@@ -7,8 +7,8 @@ import {
   useAccountsApp,
 } from '../testing/accounts-app.ts';
 import { AUTH_SETTINGS } from '../testing/auth-settings.ts';
-import { addressAttempts, failedSignIns } from './accounts-tables.ts';
-import { countFailure } from './sign-in-limits.ts';
+import { addressAttempts, failedSignIns, sessions } from './accounts-tables.ts';
+import { reserveFailure } from './sign-in-limits.ts';
 
 const { database, request, post } = useAccountsApp();
 const MINUTE = 60 * 1000;
@@ -62,7 +62,7 @@ const fail = (times: number, email?: string) =>
 test('lets an address try 5 times in a minute, also at once, and counts the times it worked', async () => {
   const attempt = (index: number) => ({ email: `${index.toString()}@example.com`, password: WRONG });
   expect((await signIn({})).status).toBe(200);
-  expect(await tryAtOnce(12, attempt)).toEqual([...repeat(401, 4), ...repeat(429, 8)]);
+  expect(await tryAtOnce(15, attempt)).toEqual([...repeat(401, 4), ...repeat(429, 11)]);
   expect((await signIn({})).status).toBe(429);
   expect((await signIn({ from: '192.0.2.2' })).status).toBe(200);
 
@@ -78,7 +78,7 @@ test.each([
 ])('allows 10 failures in 15 minutes for an email %s, also at once', async (_, email) => {
   expect(await fail(1, email)).toEqual([401]);
   waitUntil(10);
-  expect(await fail(25, email.toUpperCase())).toEqual([...repeat(401, 9), ...repeat(429, 16)]);
+  expect(await fail(30, email.toUpperCase())).toEqual([...repeat(401, 9), ...repeat(429, 21)]);
   waitUntil(14.99);
   expect(await fail(1, email)).toEqual([429]);
   // Counts from the first failure, and refused attempts don't make it longer.
@@ -105,11 +105,29 @@ test("doesn't count a sign-in that works, and keeps the failures before it", asy
 });
 
 test("doesn't take a failure back from a count that has started again since", async () => {
-  const takeBack = await countFailure(database, AUTH_SETTINGS.authSecret, ADA.email);
+  const takeBack = await reserveFailure(database, AUTH_SETTINGS.authSecret, ADA.email);
   waitUntil(15);
   await fail(1);
   await takeBack();
   expect(await fail(10)).toEqual([...repeat(401, 9), 429]);
+});
+
+test('starts the 15 minutes again when every failure so far was taken back', async () => {
+  await reserveFailure(database, AUTH_SETTINGS.authSecret, ADA.email);
+  // As if the server stopped, or someone else failed, halfway through taking it back.
+  await database.update(failedSignIns).set({ count: 0 });
+  waitUntil(10);
+  expect(await fail(10)).toEqual(repeat(401, 10));
+  waitUntil(15);
+  expect(await fail(1)).toEqual([429]);
+  waitUntil(25);
+  expect(await fail(1)).toEqual([401]);
+});
+
+test("doesn't store the address someone signs in from", async () => {
+  await signIn({});
+  const stored = await database.select({ ipAddress: sessions.ipAddress }).from(sessions);
+  expect(stored).toEqual([{ ipAddress: null }, { ipAddress: null }]);
 });
 
 test("doesn't count attempts against an account when their address is over its limit", async () => {

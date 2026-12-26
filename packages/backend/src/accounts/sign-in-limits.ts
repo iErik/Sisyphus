@@ -19,12 +19,12 @@ export function tooManyAttempts(): ExpectedError {
 }
 
 /**
- * Counts a failure for an email, or refuses if it has too many. This has to happen before the
- * password is checked, or attempts sent at once would all get in before the first one is counted.
+ * Counts a failure for an email in advance, or refuses if it has too many. This has to happen before
+ * the password is checked, or attempts sent at once would all get in before the first is counted.
  *
  * Gives a function that takes the failure back, for an attempt that turns out not to be one.
  */
-export async function countFailure(
+export async function reserveFailure(
   database: Database,
   authSecret: string,
   email: string,
@@ -33,7 +33,8 @@ export async function countFailure(
   const emailHash = createHmac('sha256', authSecret).update(`failed sign-in: ${email}`).digest('hex');
   const now = new Date();
   const { count, startedAt } = failedSignIns;
-  const isOver = lte(startedAt, new Date(now.getTime() - FAILURES_WINDOW_MS));
+  // A count of 0 is left over from a failure that is being taken back, so the 15 minutes start again.
+  const isOver = or(eq(count, 0), lte(startedAt, new Date(now.getTime() - FAILURES_WINDOW_MS)));
   const [counted] = await database
     .insert(failedSignIns)
     .values({ emailHash, count: 1, startedAt: now })

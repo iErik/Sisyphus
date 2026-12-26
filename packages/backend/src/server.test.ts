@@ -140,9 +140,10 @@ test('stops cleanly on two signals, even with a request that never finishes', as
 
 // The library skips some of its own checks in tests, so this runs the server as in production.
 test.each([
-  ["the connection's address, whatever the headers say", '', 429],
-  ['the address that a trusted proxy gives', '127.0.0.1, ::1', 200],
-])('limits sign-ins by %s', async (_, TRUSTED_PROXIES, last) => {
+  ["the connection's address, whatever the headers say", '', '203.0.113.', 429],
+  ['the address that a trusted proxy gives', '127.0.0.1, ::1', '203.0.113.', 200],
+  ['one shared count when a trusted proxy sends nonsense', '127.0.0.1, ::1', 'nonsense-', 429],
+])('limits sign-ins by %s', async (_, TRUSTED_PROXIES, address, last) => {
   const port = await findFreePort();
   const server = spawnEntryPoint({
     DATABASE_URL: limited.url,
@@ -153,22 +154,22 @@ test.each([
   });
   try {
     await once(server.stdout, 'data');
-    const post = async (path: string, address: string) => {
+    const post = async (path: string, from: string) => {
       const response = await fetch(`http://127.0.0.1:${port.toString()}/auth/${path}`, {
         method: 'POST',
         headers: {
-          'x-forwarded-for': address,
-          'x-real-ip': address,
-          'x-sisyphus-addresses': address,
-          forwarded: `for=${address}`,
+          'x-forwarded-for': from,
+          'x-real-ip': from,
+          'x-sisyphus-addresses': from,
+          forwarded: `for=${from}`,
         },
         body: JSON.stringify({ name: 'Ada', email: 'ada@example.com', password: 'push the boulder up' }),
       });
       return response.status;
     };
-    await post('setup', '203.0.113.1');
+    await post('setup', `${address}1`);
     const statuses = [];
-    for (let time = 1; time <= 6; time++) statuses.push(await post('sign-in', `203.0.113.${time.toString()}`));
+    for (let time = 1; time <= 6; time++) statuses.push(await post('sign-in', address + time.toString()));
     expect(statuses).toEqual([200, 200, 200, 200, 200, last]);
   } finally {
     server.kill('SIGKILL');
