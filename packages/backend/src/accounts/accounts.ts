@@ -19,7 +19,7 @@ const accountDetails = z.object({
 });
 export type AccountDetails = z.infer<typeof accountDetails>;
 
-const RULES = {
+const ACCOUNT_RULES = {
   name: 'The name must have 1 to 100 characters, on one line.',
   email: 'The email must be a valid address.',
   password: 'The password must have 12 to 128 characters.',
@@ -27,10 +27,32 @@ const RULES = {
 
 /** Checks what someone sent for a new account. Drops any other field, such as a role. */
 export function readAccountDetails(input: unknown): AccountDetails {
-  const result = accountDetails.safeParse(input);
+  return readInput(accountDetails, ACCOUNT_RULES, input);
+}
+
+const credentials = z.object({
+  email: accountDetails.shape.email,
+  // Any length up to the limit, in case an older account has a password that is now too short.
+  password: z.string().max(128),
+});
+export type Credentials = z.infer<typeof credentials>;
+
+const CREDENTIALS_RULES = {
+  email: ACCOUNT_RULES.email,
+  password: 'The password must be a text of up to 128 characters.',
+};
+
+/** Checks what someone sent to sign in. */
+export function readCredentials(input: unknown): Credentials {
+  return readInput(credentials, CREDENTIALS_RULES, input);
+}
+
+/** Reads the input, or explains the rule of every field that breaks one. */
+function readInput<T>(schema: z.ZodType<T>, rules: Record<string, string>, input: unknown): T {
+  const result = schema.safeParse(input);
   if (result.success) return result.data;
   const wrong = new Set(result.error.issues.map(({ path }) => path[0]));
-  const broken = Object.entries(RULES).filter(([field]) => wrong.has(undefined) || wrong.has(field));
+  const broken = Object.entries(rules).filter(([field]) => wrong.has(undefined) || wrong.has(field));
   throw new ExpectedError('INVALID_INPUT', broken.map(([, rule]) => rule).join(' '));
 }
 
