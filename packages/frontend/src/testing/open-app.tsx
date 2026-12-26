@@ -1,22 +1,38 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { App } from '../App.tsx';
+import type { Account } from '../utils/session.ts';
 import type { Setup } from '../utils/setup.ts';
 
 export const VERSION = { data: { server: { version: '1.2.3' } } };
 
+export const ADA: Account = { id: '1', name: 'Ada', email: 'ada@example.com', role: 'admin' };
+
+interface MockServer {
+  setup: Setup;
+  account: Account | null;
+}
+
+/** What the server answers when the app asks where to start. A test can change it at any time. */
+export const server: MockServer = { setup: { needed: false }, account: ADA };
+
 /**
- * Replaces the network in every test of the file that calls this. Asking whether the server needs
- * setup always gets the same answer, so that each test only answers the requests it's about.
+ * Replaces the network in every test of the file that calls this. Each test starts with this server,
+ * which answers by itself, so that the test only answers the requests it's about.
  */
-export function mockFetch(setup: Setup = { needed: false }) {
+export function mockFetch({ setup, account }: MockServer = server) {
   const fetchMock = vi.fn<typeof fetch>();
   beforeEach(() => {
-    vi.stubGlobal('fetch', (url: URL, init?: RequestInit) =>
-      url.pathname === '/auth/setup' && init?.method !== 'POST'
-        ? Promise.resolve(Response.json(setup))
-        : fetchMock(url, init),
-    );
+    Object.assign(server, { setup, account });
+    vi.stubGlobal('fetch', (url: URL, init?: RequestInit) => {
+      if (init?.method !== 'POST') {
+        if (url.pathname === '/auth/setup') return Promise.resolve(Response.json(server.setup));
+        if (url.pathname === '/auth/session') {
+          return Promise.resolve(Response.json({ account: server.account }));
+        }
+      }
+      return fetchMock(url, init);
+    });
     // The router scrolls to the top on every page, which jsdom can't do.
     vi.stubGlobal('scrollTo', vi.fn());
   });

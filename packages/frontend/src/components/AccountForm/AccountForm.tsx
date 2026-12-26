@@ -2,7 +2,7 @@ import { useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { RequestError } from '../../utils/api.ts';
-import { ErrorNotice } from '../ErrorNotice/ErrorNotice.tsx';
+import { Notice } from '../Notice/Notice.tsx';
 import { PrimaryButton } from '../PrimaryButton/PrimaryButton.tsx';
 
 /** What is wrong with each field, if anything. */
@@ -58,7 +58,9 @@ export function AccountForm<Details, Answer>({
       <div className={`grid grid-cols-1 gap-5 ${mutation.isPending ? 'opacity-50' : ''}`}>
         {children(errors)}
       </div>
-      {mutation.error && <ErrorNotice message={explainFailure(mutation.error, completeAnswers)} />}
+      {mutation.error && (
+        <Notice kind="error" message={explainFailure(mutation.error, completeAnswers)} />
+      )}
       <PrimaryButton type="submit" isBusy={mutation.isPending} busyLabel={busyLabel}>
         {submitLabel}
       </PrimaryButton>

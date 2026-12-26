@@ -1,11 +1,12 @@
 import { ACCOUNT_LIMITS, accountDetails, countCharacters, type AccountDetails } from '@sisyphus/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useRouteContext } from '@tanstack/react-router';
+import { Link, useNavigate, useRouteContext } from '@tanstack/react-router';
 import { AccountForm, type FieldErrors } from '../../components/AccountForm/AccountForm.tsx';
 import { CardLayout } from '../../components/CardLayout/CardLayout.tsx';
 import { TextField } from '../../components/TextField/TextField.tsx';
 import { RequestError, useApi } from '../../utils/api.ts';
 import { findEmailError } from '../../utils/find-email-error.ts';
+import { sessionQuery, type Session } from '../../utils/session.ts';
 import { setupQuery } from '../../utils/setup.ts';
 
 // Someone else finished the setup in the meantime, so trying again can't help.
@@ -24,13 +25,14 @@ export function SetupPage() {
     queryClient.setQueryData(setupQuery(api).queryKey, { needed: false });
   };
   const create = useMutation({
-    mutationFn: (details: AccountDetails) => api.post('/auth/setup', details),
-    onSuccess: () => {
+    mutationFn: (details: AccountDetails) => api.post<Session>('/auth/setup', details),
+    onSuccess: ({ account }) => {
       rememberSetupIsDone();
+      queryClient.setQueryData(sessionQuery(api).queryKey, { account });
       return navigate({ to: '/', replace: true });
     },
     onError: (error) => {
-      if (error instanceof RequestError && error.code === ALREADY_DONE) rememberSetupIsDone();
+      if (isAlreadyDone(error)) rememberSetupIsDone();
     },
   });
 
@@ -73,8 +75,17 @@ export function SetupPage() {
           </>
         )}
       </AccountForm>
+      {isAlreadyDone(create.error) && (
+        <Link to="/sign-in" replace className="mt-5 inline-block text-xs font-semibold underline">
+          Go to sign-in
+        </Link>
+      )}
     </CardLayout>
   );
+}
+
+function isAlreadyDone(error: Error | null): boolean {
+  return error instanceof RequestError && error.code === ALREADY_DONE;
 }
 
 function findDetailsErrors(typed: AccountDetails): FieldErrors<AccountDetails> {

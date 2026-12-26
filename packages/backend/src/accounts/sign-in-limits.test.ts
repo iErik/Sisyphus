@@ -151,7 +151,7 @@ test('gives the same answer for both limits, with or without an account', async 
 
   expect(answers[0]?.[0]).toBe(429);
   expect(answers[0]?.[2]).toBe(
-    '{"error":{"code":"TOO_MANY_ATTEMPTS","message":"Too many attempts to sign in. Wait 15 minutes, then try again."}}',
+    '{"error":{"code":"TOO_MANY_ATTEMPTS","message":"Too many attempts. Wait 15 minutes, then try again."}}',
   );
   expect(answers[1]).toEqual(answers[0]);
   expect(answers[2]).toEqual(answers[0]);

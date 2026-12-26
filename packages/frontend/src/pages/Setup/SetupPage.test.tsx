@@ -1,9 +1,12 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { field, noteOf, sendForm } from '../../testing/forms.ts';
-import { errorResponse, mockFetch, openApp, VERSION } from '../../testing/open-app.tsx';
+import { ADA, errorResponse, mockFetch, openApp, VERSION } from '../../testing/open-app.tsx';
 
-const post = mockFetch({ needed: true, publicUrl: 'https://public.example.com' });
+const post = mockFetch({
+  setup: { needed: true, publicUrl: 'https://public.example.com' },
+  account: null,
+});
 const DETAILS = { Name: 'Ada', Email: 'ada@example.com', Password: 'push the boulder up' };
 
 /** Fills in the form and sends it. */
@@ -59,7 +62,7 @@ test('sends the details once, however often someone clicks, and opens the app', 
   );
 
   post.mockResolvedValue(Response.json(VERSION));
-  answer(Response.json({ account: {} }));
+  answer(Response.json({ account: ADA }));
   expect(await screen.findByText('Connected to Sisyphus 1.2.3')).toBeDefined();
   expect(window.location.pathname).toBe('/');
 });
@@ -79,18 +82,15 @@ test.each([
   expect(Object.keys(DETAILS).map((label) => field(label).value)).toEqual(Object.values(DETAILS));
 
   // It can be sent again.
-  post.mockResolvedValue(Response.json(VERSION));
+  post.mockResolvedValueOnce(Response.json({ account: ADA })).mockResolvedValue(Response.json(VERSION));
   fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
-  await waitFor(() => {
-    expect(window.location.pathname).toBe('/');
-  });
+  expect(await screen.findByText('Connected to Sisyphus 1.2.3')).toBeDefined();
 });
 
-test('opens the app after someone else finished the setup', async () => {
+test('offers to sign in after someone else finished the setup', async () => {
   post.mockResolvedValueOnce(errorResponse(409, 'SETUP_ALREADY_DONE', 'Ask an admin.'));
   await send();
-  await screen.findByRole('alert');
-  post.mockResolvedValue(Response.json(VERSION));
-  window.history.pushState({}, '', '/');
-  expect(await screen.findByText('Connected to Sisyphus 1.2.3')).toBeDefined();
+  expect(await screen.findByRole('alert')).toBeDefined();
+  fireEvent.click(screen.getByRole('link', { name: 'Go to sign-in' }));
+  expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
 });

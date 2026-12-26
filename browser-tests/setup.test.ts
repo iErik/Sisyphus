@@ -1,5 +1,5 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect } from '@playwright/test';
+import { expectAccessible } from './accessibility.ts';
 import { ADA, fillInSetup } from './accounts.ts';
 import { test } from './installation.ts';
 
@@ -14,8 +14,7 @@ test('sets up a new installation with the keyboard alone', async ({ page, baseUR
   await keyboard.press('Enter');
   await expect(focused).toHaveAccessibleName('Name');
   await expect(focused).toHaveAccessibleDescription('Enter your name');
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
+  await expectAccessible(page);
 
   await keyboard.type(ADA.name);
   await keyboard.press('Tab');

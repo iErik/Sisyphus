@@ -53,7 +53,7 @@ export async function signIn(
       }),
     );
     isFailure = response.status === 401;
-    if (isFailure) throw new ExpectedError('WRONG_CREDENTIALS', 'The email or password is wrong.');
+    if (isFailure) throw new ExpectedError('WRONG_CREDENTIALS', 'Wrong email or password.');
     if (response.status === 429) throw tooManyAttempts();
     if (!response.ok) throw new Error(`The library answered with ${response.status.toString()}`);
     const { user } = signedInAnswer.parse(await response.json());

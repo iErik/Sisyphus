@@ -14,7 +14,7 @@ const FAILURES_WINDOW_MS = 15 * 60 * 1000;
 export function tooManyAttempts(): ExpectedError {
   return new ExpectedError(
     'TOO_MANY_ATTEMPTS',
-    'Too many attempts to sign in. Wait 15 minutes, then try again.',
+    'Too many attempts. Wait 15 minutes, then try again.',
   );
 }
 
