@@ -39,11 +39,11 @@ export function accountsRoutes(database: Database, settings: AuthSettings): Hono
   // normal answer to "who am I" and not a failure.
   routes.get('/auth/session', async (context) => {
     const session = await findSession(auth, context.req.raw.headers);
-    if (session?.renewedCookie) setCookies(context, [session.renewedCookie]);
+    if (session?.renewedCookie) updateCookies(context, [session.renewedCookie]);
     return context.json({ account: session?.account ?? null });
   });
   routes.post('/auth/sign-out', async (context) => {
-    setCookies(context, await signOut(database, auth, context.req.raw.headers));
+    updateCookies(context, await signOut(database, auth, context.req.raw.headers));
     return context.json({ account: null });
   });
   return routes;
@@ -62,6 +62,12 @@ function isDesktopApp(context: Context): boolean {
 function setCookies(context: Context, cookies: string[]): void {
   if (isDesktopApp(context)) return;
   for (const cookie of cookies) context.header('set-cookie', cookie, { append: true });
+}
+
+/** Changes the cookies of someone who has them. A request with only a token has none to change. */
+function updateCookies(context: Context, cookies: string[]): void {
+  const { headers } = context.req.raw;
+  if (headers.has('cookie') || !headers.has('authorization')) setCookies(context, cookies);
 }
 
 /**

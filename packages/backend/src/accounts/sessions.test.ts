@@ -122,8 +122,9 @@ describe.each(ways)('with the token in the %s', (way, send) => {
     const goodbye = await signOut(send(token));
     expect(goodbye.status).toBe(200);
     expect(await goodbye.json()).toEqual(signedOut);
-    const cleared = goodbye.headers.getSetCookie().some((c) => c.startsWith(`${COOKIE}=; Max-Age=0`));
-    expect(cleared).toBe(way === 'cookie');
+    const cookies = goodbye.headers.getSetCookie();
+    if (way === 'header') expect(cookies).toEqual([]);
+    else expect(cookies).toContainEqual(expect.stringContaining(`${COOKIE}=; Max-Age=0`));
 
     for (const [, sendAgain] of ways) {
       expect(await (await whoAmI(sendAgain(token))).json()).toEqual(signedOut);
@@ -163,9 +164,13 @@ describe.each(ways)('with the token in the %s', (way, send) => {
     await endIn(28.9);
     const { headers } = await whoAmI(send(token));
     expect(await daysLeft()).toBeCloseTo(30, 1);
-    const [cookie] = headers.getSetCookie();
-    expect(cookie).toMatch(/^__Secure-sisyphus\.session_token=.*; Max-Age=2592000;.*; HttpOnly; Secure/);
-    expect(cookie).toContain(encodeURIComponent(token));
+    const cookies = headers.getSetCookie();
+    if (way === 'header') {
+      expect(cookies).toEqual([]);
+    } else {
+      expect(cookies[0]).toMatch(/^__Secure-sisyphus\.session_token=.*; Max-Age=2592000;.*; HttpOnly; Secure/);
+      expect(cookies[0]).toContain(encodeURIComponent(token));
+    }
     expect(headers.get('set-auth-token')).toBeNull();
     expect((await whoAmI(send(token))).headers.getSetCookie()).toEqual([]);
   });
@@ -177,6 +182,16 @@ test("doesn't give the desktop app a cookie when its session is renewed", async 
   const { headers } = await whoAmI({ origin: DESKTOP, ...asHeader(token) });
   expect(await daysLeft()).toBeCloseTo(30, 1);
   expect(headers.getSetCookie()).toEqual([]);
+});
+
+test('works in a browser that also sends the password of a proxy', async () => {
+  const headers = { ...asCookie(await getToken()), authorization: 'Basic YWRhOmJvdWxkZXI=' };
+  await endIn(10);
+  const response = await whoAmI(headers);
+  expect(await response.json()).toMatchObject(signedIn);
+  expect(response.headers.getSetCookie()).toHaveLength(1);
+  await signOut(headers);
+  expect(await (await whoAmI(headers)).json()).toEqual(signedOut);
 });
 
 test('says that nobody is signed in when there is no token, also after signing out', async () => {
@@ -246,10 +261,10 @@ test("doesn't open any route of the library", async () => {
   expect(paths).toEqual(expect.arrayContaining(['/sign-up/email', '/sign-in/email', '/get-session']));
   for (const path of paths) {
     for (const prefix of ['', '/auth', '/api/auth']) {
+      expect((await request(prefix + path)).status, `GET ${prefix}${path}`).toBe(404);
       // The one path where ours has the same name.
       if (prefix + path === '/auth/sign-out') continue;
-      const statuses = [(await post(prefix + path, ADA)).status, (await request(prefix + path)).status];
-      expect(statuses, prefix + path).toEqual([404, 404]);
+      expect((await post(prefix + path, ADA)).status, `POST ${prefix}${path}`).toBe(404);
     }
   }
 });
