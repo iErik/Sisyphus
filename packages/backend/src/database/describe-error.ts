@@ -27,7 +27,7 @@ function describe(error: unknown, seen: Set<unknown>): string {
 function reasonFor({ cause }: DrizzleQueryError): string {
   if (!cause) return 'no reason given';
   const inner = innerErrors(cause).map((error) => (error instanceof Error ? error.message : ''));
-  return [cause.message, ...inner].filter(Boolean).join('; ') || 'no reason given';
+  return [cause.message, ...inner].filter(Boolean).map(withoutQuery).join('; ') || 'no reason given';
 }
 
 /**

@@ -41,6 +41,16 @@ test('gives every reason when there are several, and says so when there is none'
   expect(describeError(silent)).toBe('A query failed: no reason given');
 });
 
+test.each([
+  ['another failed query', failed],
+  ['an error with its message', new Error(failed.message)],
+  ['several failed queries', new AggregateError([failed, failed], '')],
+])('leaves out the values when a failed query was caused by %s', (_, cause) => {
+  const description = describeError(new DrizzleQueryError('', [], cause));
+  expect(description).toContain('A query failed: A query failed');
+  expect(description).not.toContain('hunter2');
+});
+
 test('describes errors that cause each other only once', () => {
   const first = new Error('first');
   const second = new Error('second', { cause: first });
