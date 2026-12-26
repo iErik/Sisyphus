@@ -8,6 +8,8 @@ import { ExpectedError } from './errors.ts';
 /** The HTTP status for each code of an `ExpectedError`. Any other code gets a 400. */
 const STATUSES: Partial<Record<string, ContentfulStatusCode>> = {
   WRONG_CREDENTIALS: 401,
+  NOT_SIGNED_IN: 401,
+  NOT_ALLOWED: 403,
   NOT_FOUND: 404,
   SETUP_ALREADY_DONE: 409,
   TOO_MANY_ATTEMPTS: 429,

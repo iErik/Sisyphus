@@ -1,6 +1,7 @@
 import { GraphQLError } from 'graphql';
 import { inArray, sql } from 'drizzle-orm';
 import { integer, pgTable } from 'drizzle-orm/pg-core';
+import { FOR_ACCOUNTS, FOR_ANYONE } from '../graphql/access.ts';
 import { createBuilder } from '../graphql/builder.ts';
 import { ExpectedError } from '../errors.ts';
 
@@ -25,36 +26,46 @@ export function createSampleSchema() {
       database.select().from(hills).where(inArray(hills.id, ids)),
     toKey: (hill) => hill.id,
     sort: true,
-    fields: (t) => ({ height: t.exposeInt('height') }),
+    fields: (t) => ({ height: t.exposeInt('height', { extensions: FOR_ANYONE }) }),
   });
   const Boulder = builder.objectRef<typeof boulders.$inferSelect>('Boulder');
   Boulder.implement({
     fields: (t) => ({
-      id: t.exposeInt('id'),
-      hill: t.field({ type: Hill, resolve: (boulder) => boulder.hillId }),
-      self: t.field({ type: Boulder, resolve: (boulder) => boulder }),
-      neighbors: t.field({ type: [Boulder], resolve: () => [] }),
+      id: t.exposeInt('id', { extensions: FOR_ANYONE }),
+      secret: t.exposeInt('id'),
+      hill: t.field({ extensions: FOR_ANYONE, type: Hill, resolve: (boulder) => boulder.hillId }),
+      self: t.field({ extensions: FOR_ANYONE, type: Boulder, resolve: (boulder) => boulder }),
+      neighbors: t.field({ extensions: FOR_ANYONE, type: [Boulder], resolve: () => [] }),
     }),
   });
 
   builder.queryType({
     fields: (t) => ({
       boulders: t.field({
+        extensions: FOR_ANYONE,
         type: [Boulder],
         args: { count: t.arg.int({ required: true }) },
         resolve: (_, { count }, { database }) => database.select().from(boulders).limit(count),
       }),
+      mine: t.string({
+        extensions: FOR_ACCOUNTS,
+        resolve: (_, __, { account }) => account?.email ?? '',
+      }),
+      undecided: t.int({ resolve: () => 1 }),
       missing: t.int({
+        extensions: FOR_ANYONE,
         resolve: () => {
           throw new ExpectedError('NOT_FOUND', 'There is no such boulder');
         },
       }),
       broken: t.int({
+        extensions: FOR_ANYONE,
         resolve: () => {
           throw new Error('The password is hunter2');
         },
       }),
       failedQuery: t.int({
+        extensions: FOR_ANYONE,
         resolve: async (_, __, { database }) => {
           await database.execute(sql`select * from missing where secret = ${'hunter2'}`);
           return 1;
@@ -62,6 +73,7 @@ export function createSampleSchema() {
       }),
       // Libraries throw these, with or without a path.
       brokenLibrary: t.int({
+        extensions: FOR_ANYONE,
         args: { path: t.arg.boolean({ required: true }) },
         resolve: (_, { path }) => {
           throw new GraphQLError('The password is hunter2', path ? { path: ['elsewhere'] } : {});
@@ -71,24 +83,34 @@ export function createSampleSchema() {
   });
 
   builder.mutationType({
-    fields: (t) => ({ push: t.int({ resolve: () => (mutations.run += 1) }) }),
+    fields: (t) => ({
+      pushAsAccount: t.int({ extensions: FOR_ACCOUNTS, resolve: () => (mutations.run += 1) }),
+      push: t.int({ extensions: FOR_ANYONE, resolve: () => (mutations.run += 1) }),
+    }),
   });
 
+  const push = async function* () {
+    activity.opened += 1;
+    try {
+      for (let count = 1; ; count += 1) {
+        yield count;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    } finally {
+      activity.closed += 1;
+    }
+  };
   builder.subscriptionType({
     fields: (t) => ({
+      pushesForAccounts: t.int({
+        extensions: FOR_ACCOUNTS,
+        subscribe: push,
+        resolve: (count: number) => count,
+      }),
       pushes: t.int({
-        subscribe: async function* () {
-          activity.opened += 1;
-          try {
-            for (let push = 1; ; push += 1) {
-              yield push;
-              await new Promise((resolve) => setTimeout(resolve, 100));
-            }
-          } finally {
-            activity.closed += 1;
-          }
-        },
-        resolve: (push: number) => push,
+        extensions: FOR_ANYONE,
+        subscribe: push,
+        resolve: (count: number) => count,
       }),
     }),
   });
