@@ -34,3 +34,11 @@ _Avoid_: Tag, category
 
 **Issue template**:
 A reusable starting point for new issues, defined in a project.
+
+**Account**:
+A person's way into the workspace: their name, email and password. No two accounts share an email, even one written with different capitals.
+_Avoid_: User, member (a role)
+
+**Role**:
+What an account may do: admin or member. The first account is an admin, and nobody can choose their own role.
+_Avoid_: Permission, group

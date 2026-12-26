@@ -2,6 +2,7 @@ import { GraphQLError, Kind, type GraphQLSchema } from 'graphql';
 import { createYoga, type Plugin } from 'graphql-yoga';
 import { Hono } from 'hono';
 import type { Database } from '../database/database.ts';
+import { describeError } from '../database/describe-error.ts';
 import { ExpectedError } from '../errors.ts';
 import { fieldLimitRule } from './field-limit.ts';
 
@@ -80,7 +81,8 @@ function toClientError(error: unknown): GraphQLError {
   if (cause instanceof ExpectedError) {
     return new GraphQLError(cause.message, { ...location, extensions: { code: cause.code } });
   }
-  console.error('Unexpected error in a GraphQL request:', cause ?? error);
+  const field = error instanceof GraphQLError && error.path?.length ? ` at ${error.path.join('.')}` : '';
+  console.error(`Unexpected error in a GraphQL request${field}:`, describeError(cause ?? error));
   return new GraphQLError('Something went wrong on the server', {
     ...location,
     extensions: { code: 'INTERNAL_SERVER_ERROR' },

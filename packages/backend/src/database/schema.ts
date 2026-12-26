@@ -1,3 +1,3 @@
 // Every table, so that `pnpm db:generate` can find them. Each feature defines its own tables in its
 // folder, and this file exports them again.
-export {};
+export * from '../accounts/accounts-tables.ts';

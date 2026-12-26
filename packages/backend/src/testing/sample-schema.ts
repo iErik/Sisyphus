@@ -1,5 +1,5 @@
 import { GraphQLError } from 'graphql';
-import { inArray } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import { integer, pgTable } from 'drizzle-orm/pg-core';
 import { createBuilder } from '../graphql/builder.ts';
 import { ExpectedError } from '../errors.ts';
@@ -52,6 +52,12 @@ export function createSampleSchema() {
       broken: t.int({
         resolve: () => {
           throw new Error('The password is hunter2');
+        },
+      }),
+      failedQuery: t.int({
+        resolve: async (_, __, { database }) => {
+          await database.execute(sql`select * from missing where secret = ${'hunter2'}`);
+          return 1;
         },
       }),
       // Libraries throw these, with or without a path.
