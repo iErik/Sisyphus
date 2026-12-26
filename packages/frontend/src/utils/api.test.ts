@@ -30,6 +30,12 @@ test('keeps the code of a GraphQL error, whatever the HTTP status', async () => 
   });
 });
 
+test('fails when an answer has both data and an error', async () => {
+  const errors = [{ message: 'No', extensions: { code: 'NOT_ALLOWED' } }];
+  const { result } = ask(() => Promise.resolve(Response.json({ data: { name: 'A' }, errors })));
+  await expect(result).rejects.toMatchObject({ failure: 'refused', code: 'NOT_ALLOWED' });
+});
+
 test.each([
   ['a web page', () => new Response('<h1>Welcome</h1>')],
   ['other JSON', () => Response.json({ status: 'ok' })],

@@ -59,6 +59,7 @@ Follow this in every PR that touches `packages/frontend/`:
 - `src/utils/`: code that isn't a component, such as `utils/api.ts`, which talks to the backend.
 - `src/testing/`: helpers that several tests share.
 - `src/graphql/`: generated query code. Never edit it by hand.
+- `eslint-rules/`: our own lint rules, next to `src/` rather than in it.
 
 A page's or component's folder holds everything that belongs to it: the `.tsx` file, its test, and a `.scss` file if it needs one. Style with Tailwind classes, and use `.scss` only for what they can't do well. Folders and files are named after the component, as in `Sidebar/Sidebar.tsx` and `Sidebar/Sidebar.test.tsx`. Name a folder after what it holds, so that nobody has to open it to find out.
 
@@ -72,7 +73,7 @@ The interface should help people focus on one project at a time. Prototypes: htt
 - **Status colors:** each status takes a color from a small set palette, with a default for each status category. No custom colors.
 - **Behavior:** Linear is the reference for density and keyboard-first use. Don't copy its logo, name or assets, and use the terms in `CONTEXT.md` rather than Linear's.
 
-Tailwind with Radix primitives and our own components on top. Radix gets installed with the first component that needs it. Dark theme only in v1, with colors defined so that a light theme can follow: `packages/frontend/src/styles.css` names them by purpose. Components never use color values directly. Throwaway prototypes come before the real UI.
+Tailwind with Radix primitives and our own components on top. Radix gets installed with the first component that needs it. Dark theme only in v1, with colors defined so that a light theme can follow: `packages/frontend/src/styles.css` names them by purpose. Components never use color values directly, and `pnpm lint` rejects them. Throwaway prototypes come before the real UI.
 
 ## Agent skills
 
