@@ -8,10 +8,10 @@ import { originCheck } from './origins/origin-check.ts';
 import { webUiRoutes } from './web-ui/web-ui-routes.ts';
 
 export interface AppOptions extends GraphqlOptions {
-  /** The addresses where people open Sisyphus in a browser. */
-  browserOrigins: string[];
   /** The built web UI, if this server serves it. */
   webUiFolder?: string | undefined;
+  /** The addresses where people open Sisyphus in a browser. */
+  browserOrigins: string[];
   auth: AuthSettings;
 }
 
