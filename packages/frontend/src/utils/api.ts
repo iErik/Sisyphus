@@ -68,7 +68,7 @@ export function createApi(address: string): Api {
       variables: Variables,
       signal?: AbortSignal,
     ) => {
-      const request = asJson({ query: document.toString(), variables });
+      const request = jsonPost({ query: document.toString(), variables });
       const { status, body } = await send('/graphql', { ...request, signal: signal ?? null });
       // Errors that `findError` can't read would otherwise go unnoticed.
       if (!isObject(body.data) || body.errors !== undefined) throw unexpected(status);
@@ -77,7 +77,7 @@ export function createApi(address: string): Api {
     get: async <Data>(path: AuthPath, signal?: AbortSignal) =>
       (await send(path, { signal: signal ?? null })).body as Data,
     post: async <Data>(path: AuthPath, body: object = {}) =>
-      (await send(path, asJson(body))).body as Data,
+      (await send(path, jsonPost(body))).body as Data,
   };
 }
 
@@ -88,7 +88,7 @@ interface Answer {
   body: JsonObject;
 }
 
-function asJson(body: object): RequestInit {
+function jsonPost(body: object): RequestInit {
   return {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

@@ -8,10 +8,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function ask(answer: () => Promise<Response>, signal?: AbortSignal) {
+/** Makes a request with an API whose server gives this answer. */
+function run<Result>(answer: () => Promise<Response>, request: (api: Api) => Result) {
   const fetchMock = vi.fn<typeof fetch>(answer);
   vi.stubGlobal('fetch', fetchMock);
-  return { fetchMock, result: createApi('https://example.com').query(Query, { id: '1' }, signal) };
+  return { fetchMock, result: request(createApi('https://example.com')) };
+}
+
+function ask(answer: () => Promise<Response>, signal?: AbortSignal) {
+  return run(answer, (api) => api.query(Query, { id: '1' }, signal));
 }
 
 test('sends the query with its variables and returns the data', async () => {
@@ -74,12 +79,11 @@ test('passes on that a request was canceled', async () => {
 });
 
 /** Calls a plain address, and gives the request that `fetch` got. */
-function call(answer: Response | Error, run: (api: Api) => Promise<unknown>) {
-  const fetchMock = vi.fn<typeof fetch>(() =>
-    answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer),
+function call(answer: Response | Error, request: (api: Api) => Promise<unknown>) {
+  const { fetchMock, result } = run(
+    () => (answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer)),
+    request,
   );
-  vi.stubGlobal('fetch', fetchMock);
-  const result = run(createApi('https://example.com'));
   const [url, init] = fetchMock.mock.calls[0] ?? [];
   return { result, request: new Request(url ?? '', init) };
 }

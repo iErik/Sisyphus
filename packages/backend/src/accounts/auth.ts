@@ -1,4 +1,5 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
+import { ACCOUNT_LIMITS } from '@sisyphus/shared';
 import { betterAuth } from 'better-auth/minimal';
 import { bearer } from 'better-auth/plugins/bearer';
 import type { Config } from '../config/config.ts';
@@ -38,7 +39,11 @@ export function createAuth(
         rateLimit: addressAttempts,
       },
     }),
-    emailAndPassword: { enabled: true, minPasswordLength: 12, maxPasswordLength: 128 },
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: ACCOUNT_LIMITS.password.min,
+      maxPasswordLength: ACCOUNT_LIMITS.password.max,
+    },
     user: {
       additionalFields: {
         // `input: false` keeps people from choosing their own role.
