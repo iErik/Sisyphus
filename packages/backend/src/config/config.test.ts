@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { expect, test } from 'vitest';
 import { readConfig } from './config.ts';
 
@@ -72,6 +74,20 @@ test.each([
 test.each(['', 'only-31-characters-of-a-secret-'])('rejects %j as AUTH_SECRET without showing it', (invalid) => {
   const read = () => readConfig({ ...required, AUTH_SECRET: invalid });
   expect(read).toThrow(/^Invalid configuration: AUTH_SECRET must have at least 32 characters$/);
+});
+
+test('accepts the settings in .env.example only in development', () => {
+  const example = parseEnv(readFileSync(new URL('../../../../.env.example', import.meta.url), 'utf8'));
+  expect(readConfig({ ...example, NODE_ENV: 'development' }).authSecret).toBe(example.AUTH_SECRET);
+  for (const NODE_ENV of ['production', undefined]) {
+    const read = () => readConfig({ ...example, NODE_ENV });
+    expect(read).toThrow(/^Invalid configuration: AUTH_SECRET is the public one .* run: head -c 32/);
+    expect(read).not.toThrow(example.AUTH_SECRET);
+  }
+});
+
+test('reads where the built web UI is', () => {
+  expect(readConfig({ ...required, WEB_UI_FOLDER: '/web-ui' }).webUiFolder).toBe('/web-ui');
 });
 
 test.each([undefined, '', ' '])('trusts no proxies when TRUSTED_PROXIES is %j', (TRUSTED_PROXIES) => {
