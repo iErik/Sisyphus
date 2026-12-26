@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { startServer, type Server } from '../server.ts';
+import { AUTH_SETTINGS } from '../testing/auth-settings.ts';
 import { findFreePort } from '../testing/find-free-port.ts';
 import { createSampleSchema } from '../testing/sample-schema.ts';
 import { useTestDatabase } from '../testing/test-database.ts';
@@ -14,7 +15,7 @@ beforeEach(async () => {
   const sample = createSampleSchema();
   activity = sample.activity;
   server = await startServer(
-    { databaseUrl: url, port, publicUrl: 'http://localhost', isDevelopment: false },
+    { databaseUrl: url, port, ...AUTH_SETTINGS, isDevelopment: false },
     { schema: sample.schema },
   );
   endpoint = `http://127.0.0.1:${port.toString()}/graphql`;

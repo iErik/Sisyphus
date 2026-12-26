@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, expect, test, vi } from 'vitest';
 import { createApp } from '../app.ts';
 import { openDatabase } from '../database/database.ts';
+import { AUTH_SETTINGS } from '../testing/auth-settings.ts';
 import { createSampleSchema } from '../testing/sample-schema.ts';
 import { useTestDatabase } from '../testing/test-database.ts';
 import { browserOrigins, DESKTOP_ORIGINS } from './origins.ts';
@@ -29,6 +30,7 @@ function useApp({ isDevelopment }: { isDevelopment: boolean }) {
     queryEditor: isDevelopment,
     stopping: new AbortController().signal,
     browserOrigins: browserOrigins({ publicUrl: PUBLIC_URL, port: 3000, isDevelopment }),
+    auth: AUTH_SETTINGS,
   });
 }
 

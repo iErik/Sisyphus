@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { startServer } from './server.ts';
+import { AUTH_SETTINGS } from './testing/auth-settings.ts';
 import { findFreePort } from './testing/find-free-port.ts';
 import { useTestDatabase } from './testing/test-database.ts';
 
@@ -16,7 +17,7 @@ import { useTestDatabase } from './testing/test-database.ts';
 const growing = useTestDatabase();
 const failing = useTestDatabase();
 const stopping = useTestDatabase();
-const PUBLIC_URL = 'http://localhost';
+const ENVIRONMENT = { PUBLIC_URL: AUTH_SETTINGS.publicUrl, AUTH_SECRET: AUTH_SETTINGS.authSecret };
 let migrations: string;
 
 beforeEach(async () => {
@@ -71,7 +72,7 @@ async function runEntryPoint(environment: NodeJS.ProcessEnv) {
 test('applies new migrations at each start, and nothing twice', async () => {
   const port = await findFreePort();
   const start = async () => {
-    const server = await startServer({ databaseUrl: growing.url, port, publicUrl: PUBLIC_URL, isDevelopment: false }, { migrationsFolder: migrations });
+    const server = await startServer({ databaseUrl: growing.url, port, ...AUTH_SETTINGS, isDevelopment: false }, { migrationsFolder: migrations });
     const response = await fetch(`http://127.0.0.1:${port.toString()}/health`);
     expect(response.status).toBe(200);
     await server.close();
@@ -94,7 +95,7 @@ test("doesn't start when a migration fails", async () => {
   await writeMigrations(['create table half_done (id int);', 'not sql;']);
 
   await expect(
-    startServer({ databaseUrl: failing.url, port, publicUrl: PUBLIC_URL, isDevelopment: false }, { migrationsFolder: migrations }),
+    startServer({ databaseUrl: failing.url, port, ...AUTH_SETTINGS, isDevelopment: false }, { migrationsFolder: migrations }),
   ).rejects.toThrow(
     "Can't apply the database migrations",
   );
@@ -106,7 +107,7 @@ test('exits with an error when the configuration is invalid', async () => {
   const { errors, exitCode } = await runEntryPoint({ PORT: 'http' });
   expect(exitCode).toBe(1);
   expect(errors).toBe(
-    'Invalid configuration: DATABASE_URL is missing; PORT must be a port number; PUBLIC_URL is missing\n',
+    'Invalid configuration: DATABASE_URL is missing; PORT must be a port number; PUBLIC_URL is missing; AUTH_SECRET is missing\n',
   );
 });
 
@@ -114,7 +115,7 @@ test("exits with an error that hides the password when it can't reach the databa
   const port = await findFreePort();
   const { errors, exitCode } = await runEntryPoint({
     DATABASE_URL: `postgres://sisyphus:secret@127.0.0.1:${port.toString()}/sisyphus`,
-    PUBLIC_URL,
+    ...ENVIRONMENT,
   });
   expect(exitCode).toBe(1);
   expect(errors).toContain("Can't connect to the database in DATABASE_URL");
@@ -123,7 +124,7 @@ test("exits with an error that hides the password when it can't reach the databa
 
 test('stops cleanly on two signals, even with a request that never finishes', async () => {
   const port = await findFreePort();
-  const server = spawnEntryPoint({ DATABASE_URL: stopping.url, PORT: port.toString(), PUBLIC_URL });
+  const server = spawnEntryPoint({ DATABASE_URL: stopping.url, PORT: port.toString(), ...ENVIRONMENT });
   const errors = text(server.stderr);
   await once(server.stdout, 'data');
 

@@ -8,6 +8,7 @@ import { ExpectedError } from './errors.ts';
 /** The HTTP status for each code of an `ExpectedError`. Any other code gets a 400. */
 const STATUSES: Partial<Record<string, ContentfulStatusCode>> = {
   NOT_FOUND: 404,
+  SETUP_ALREADY_DONE: 409,
 };
 
 /** Answers a plain HTTP request that failed. GraphQL has its own way to do this. */
