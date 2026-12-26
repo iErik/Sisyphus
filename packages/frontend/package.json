@@ -5,9 +5,29 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "vite",
+    "build": "vite build",
+    "queries:generate": "graphql-codegen --config codegen.config.js",
     "typecheck": "tsc"
   },
   "dependencies": {
-    "@sisyphus/shared": "workspace:*"
+    "@fontsource-variable/host-grotesk": "^5.3.1",
+    "@graphql-typed-document-node/core": "^3.3.0",
+    "@sisyphus/shared": "workspace:*",
+    "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-router": "^1.172.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@graphql-codegen/cli": "^8.0.0",
+    "@graphql-codegen/client-preset": "^7.0.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "graphql": "^17.1.0",
+    "jsdom": "^31.3.0",
+    "tailwindcss": "^4.3.5"
   }
 }

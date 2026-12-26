@@ -1,0 +1,26 @@
+/* Look for class names in this folder only, not in the tests of the color rule next to it. */
+@import 'tailwindcss' source('.');
+@import '@fontsource-variable/host-grotesk/wght.css';
+
+@theme {
+  --font-sans: 'Host Grotesk Variable', sans-serif;
+  --text-sm--line-height: 1.4;
+
+  /*
+   * The only place for color values. Named by purpose, so that a light theme can replace them.
+   * The first line removes Tailwind's own colors.
+   */
+  --color-*: initial;
+  --color-page: #050507;
+  --color-primary: #f4f3f1;
+  --color-muted: #a09ea9;
+  --color-danger: #ff9c9c;
+  --color-action: #f4f3f1;
+  --color-on-action: #08080b;
+}
+
+@layer base {
+  body {
+    @apply bg-page font-sans text-sm text-primary;
+  }
+}

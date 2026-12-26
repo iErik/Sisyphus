@@ -58,7 +58,9 @@ pnpm db:start
 pnpm dev
 ```
 
-The server listens on http://localhost:3000. Check it at http://localhost:3000/health.
+Open http://localhost:5173 to use the app. The server listens on http://localhost:3000. Check it at http://localhost:3000/health.
+
+The app's address is fixed, so only one worktree can run it at a time. To move the server, change `PORT` in `.env` and restart `pnpm dev`: the app follows it.
 
 `pnpm db:start` runs PostgreSQL 18 on port 5433 and keeps its data between runs. To stop it, use `docker compose --file compose.dev.yml down`. Add `--volumes` to delete its data too.
 
@@ -88,6 +90,14 @@ Clients generate their types from `packages/backend/schema.graphql`. After chang
 
 ```bash
 pnpm schema:generate
+```
+
+### Change a GraphQL query in the frontend
+
+The types of the frontend's queries are generated too. After changing a query or the API, update them and commit the result:
+
+```bash
+pnpm queries:generate
 ```
 
 ### Change the database tables

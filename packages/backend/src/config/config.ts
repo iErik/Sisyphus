@@ -1,3 +1,4 @@
+import { DEFAULT_PORT } from '@sisyphus/shared';
 import { z } from 'zod';
 
 const variables = z.object({
@@ -10,7 +11,7 @@ const variables = z.object({
     .regex(/^\d+$/, 'must be a port number')
     .transform(Number)
     .refine((port) => port >= 1 && port <= 65_535, 'must be between 1 and 65535')
-    .default(3000),
+    .default(DEFAULT_PORT),
   NODE_ENV: z.string().optional(),
 });
 

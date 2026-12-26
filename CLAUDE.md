@@ -4,7 +4,7 @@ A self-hostable issue tracker, similar in scope to Linear, made up of a backend,
 
 ## Status
 
-Planning is done. The development environment, the monorepo and a backend connected to PostgreSQL exist, with no features yet. The decisions below are settled; ask before deciding anything significant that they don't cover. Update this file as decisions land.
+Planning is done. The development environment, the monorepo, a backend connected to PostgreSQL and a frontend that reads from it exist, with no features yet. The decisions below are settled; ask before deciding anything significant that they don't cover. Update this file as decisions land.
 
 - **Audience:** the maintainer first, then anyone who wants to self-host. A hosted version is possible later. No billing.
 - **Tenancy:** one workspace per installation. See ADR-0003.
@@ -17,7 +17,8 @@ Planning is done. The development environment, the monorepo and a backend connec
 - **Live updates:** GraphQL subscriptions over server-sent events. They say what changed, and the client refetches it.
 - **Development environment:** a Nix flake provides Node, pnpm, Rust and any other tool. Never install them on the machine or assume they're there. Run project commands inside the dev shell, through direnv or `nix develop -c <command>`. Docker is the exception: it runs PostgreSQL for development and tests, started with `pnpm db:start`. Self-hosters need only Docker, not Nix.
 - **Tooling:** pnpm workspaces, Vitest and ESLint. No Prettier.
-- **Frontend:** React with Vite, as a single-page app.
+- **Frontend:** React with Vite, as a single-page app. TanStack Router handles pages, with routes defined in code. GraphQL Code Generator types the queries: run `pnpm queries:generate` after changing a query or the schema. A small function of our own sends them, with no GraphQL client library.
+- **Server address:** the app takes it as a prop when it starts, never from a build-time variable. The web version passes the page's own origin, and the desktop app will pass the address the person chose.
 - **Desktop app:** Tauri, shipping its own copy of the web UI. App and server versions can differ, so the app checks compatibility on connect and says which one to update.
 - **MCP:** the backend includes an MCP server in v1, offering the same everyday actions as REST.
 - **Text:** descriptions and comments are stored as Markdown and edited in a rich editor.
@@ -58,7 +59,7 @@ The interface should help people focus on one project at a time. Prototypes: htt
 - **Status colors:** each status takes a color from a small set palette, with a default for each status category. No custom colors.
 - **Behavior:** Linear is the reference for density and keyboard-first use. Don't copy its logo, name or assets, and use the terms in `CONTEXT.md` rather than Linear's.
 
-Tailwind with Radix primitives and our own components on top. Dark theme only in v1, with colors defined so that a light theme can follow. Throwaway prototypes come before the real UI.
+Tailwind with Radix primitives and our own components on top. Radix gets installed with the first component that needs it. Dark theme only in v1, with colors defined so that a light theme can follow: `packages/frontend/src/styles.css` names them by purpose, and `pnpm lint` rejects color values in components. Throwaway prototypes come before the real UI.
 
 ## Agent skills
 
