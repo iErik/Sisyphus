@@ -67,7 +67,7 @@ export function useAccountsApp(schema = publicSchema) {
     const { token } = (await (await post('/auth/sign-in', ADA, origin)).json()) as { token: string };
     return { origin, authorization: `Bearer ${token}` };
   };
-  return { database, request, post, ask, signIn };
+  return { url, database, request, post, ask, signIn };
 }
 
 /** The headers that a browser sends after an answer that signed it in. */

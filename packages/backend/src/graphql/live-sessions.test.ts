@@ -1,16 +1,18 @@
 import { sql } from 'drizzle-orm';
+import { GraphQLError } from 'graphql';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { accounts, sessions } from '../accounts/accounts-tables.ts';
 import {
   ADA,
   captureLog,
   expectNoSecrets,
+  SIGN_IN_WAYS,
   useAccountsApp,
   type SignInWay,
 } from '../testing/accounts-app.ts';
 import { readStream } from '../testing/read-stream.ts';
 import { createSampleSchema } from '../testing/sample-schema.ts';
-import { SILENT_CHECK_MS } from './live-sessions.ts';
+import { createSessionGuard, SILENT_CHECK_MS } from './live-sessions.ts';
 
 const { schema, newsListeners } = createSampleSchema();
 const { database, request, post, signIn } = useAccountsApp(schema);
@@ -132,7 +134,12 @@ test("keeps the account's other sessions going, and checks them all with one que
   expect(queries).toHaveBeenCalledOnce();
   for (const stream of endedStreams) expect(stream.text()).not.toContain('"news"');
 
+  queries.mockClear();
   checkSilentStreams();
+  await vi.waitFor(() => {
+    expect(queries).toHaveBeenCalledOnce();
+  });
+  await queries.mock.results[0]?.value;
   expect(newsListeners.size).toBe(2);
   publish(2);
   await Promise.all(openStreams.map((stream) => expectNews(stream, 2)));
@@ -166,25 +173,53 @@ test('cleans up when the client leaves during a check', async () => {
   await unlock();
 });
 
+test('waits for the cleanup when the client leaves a subscription that is already ending', async () => {
+  let finishCleanup = () => {};
+  const source = {
+    [Symbol.asyncIterator]: () => source,
+    next: () => Promise.resolve({ done: false, value: { data: {} } }),
+    return: () =>
+      new Promise<{ done: true; value: undefined }>((resolve) => {
+        finishCleanup = () => {
+          resolve({ done: true, value: undefined });
+        };
+      }),
+  };
+  const guard = createSessionGuard(database, (error) => new GraphQLError(String(error)));
+  const guarded = guard(source, 'a session that has ended');
+  expect((await guarded.next()).value).toHaveProperty('errors');
+
+  const hasLeft = vi.fn();
+  const leaving = guarded.return?.().then(hasLeft);
+  await database.$client.query('select 1');
+  expect(hasLeft).not.toHaveBeenCalled();
+  finishCleanup();
+  await leaving;
+  expect(hasLeft).toHaveBeenCalled();
+});
+
 describe('renewing the session', () => {
   // The names are there to mislead a check that looks at the text.
   const query = 'query subscription { mine } subscription query { news }';
   const soon = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
   const findEnd = async () => (await database.select().from(sessions))[0]?.expiresAt;
 
-  test('never happens for a subscription', async () => {
-    const headers = await signIn('cookie');
+  test.each(SIGN_IN_WAYS)('never happens for a subscription with a %s, or its next one', async (way) => {
+    const headers = await signIn(way);
     await database.update(sessions).set({ expiresAt: soon });
-    const response = await openStream(query, headers, 'query');
-    const stream = readStream(response);
-    await vi.waitFor(() => {
-      expect(newsListeners.size).toBe(1);
-    });
-    publish(1);
-    await expectNews(stream, 1);
-    await stream.leave();
-    expect(response.headers.getSetCookie()).toEqual([]);
-    expect(await findEnd()).toEqual(soon);
+    for (const news of [1, 2]) {
+      const response = await openStream(query, headers, 'query');
+      const stream = readStream(response);
+      await vi.waitFor(() => {
+        expect(newsListeners.size).toBe(1);
+      });
+      publish(news);
+      await expectNews(stream, news);
+      await stream.leave();
+      await expectNothingLeft();
+      expect(response.headers.getSetCookie()).toEqual([]);
+      expect(await findEnd()).toEqual(soon);
+    }
   });
 
   test('still happens for a query in the same request', async () => {

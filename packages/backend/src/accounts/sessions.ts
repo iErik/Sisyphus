@@ -1,8 +1,7 @@
 import { isAPIError } from 'better-auth/api';
 import { eq } from 'drizzle-orm';
-import type pg from 'pg';
 import { z } from 'zod';
-import type { Database } from '../database/database.ts';
+import { queryWithTimeLimit, type Database } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
 import type { Account, Credentials, SignedIn } from './accounts.ts';
 import { roles, sessions } from './accounts-tables.ts';
@@ -15,9 +14,6 @@ import {
 } from './auth.ts';
 import { listClientAddresses, type ClientAddressSource } from './client-addresses.ts';
 import { deleteOldCounts, reserveFailure, tooManyAttempts } from './sign-in-limits.ts';
-
-/** The longest that a check of open sessions waits for the database. */
-const OPEN_SESSIONS_LIMIT_MS = 2000;
 
 export interface Session {
   id: string;
@@ -100,20 +96,18 @@ export async function findSession(
 
 /**
  * Tells which of these sessions are still open. Live updates wait for the answer, so it fails when
- * that takes too long, and closes the connection that it waited for.
+ * that takes too long.
  */
 export async function findOpenSessions(
   database: Database,
   ids: readonly string[],
 ): Promise<Set<string>> {
-  // The types leave out this option, which pg supports for single queries.
-  const query: pg.QueryConfig & { query_timeout: number } = {
-    text: 'select id from session where id = any($1) and expires_at > now()',
-    values: [ids],
-    query_timeout: OPEN_SESSIONS_LIMIT_MS,
-  };
-  const { rows } = await database.$client.query<{ id: string }>(query);
-  return new Set(rows.map(({ id }) => id));
+  const open = await queryWithTimeLimit<{ id: string }>(
+    database,
+    'select id from session where id = any($1) and expires_at > now()',
+    [ids],
+  );
+  return new Set(open.map(({ id }) => id));
 }
 
 /**

@@ -72,6 +72,13 @@ test("doesn't hold up a shutdown", async () => {
   expect(log).not.toHaveBeenCalled();
 });
 
+// A shutdown only ends event streams, so another format would hold it up.
+test.each(['multipart/mixed', 'application/json'])('offers no live updates as %s', async (accept) => {
+  const response = await fetch(`${endpoint}?query=subscription{pushes}`, { headers: { accept } });
+  expect(response.status).toBe(406);
+  expect(activity.opened).toBe(0);
+});
+
 test("doesn't ask people to sign in again when the server stops", async () => {
   const setup = await fetch(new URL('/auth/setup', endpoint), {
     method: 'POST',

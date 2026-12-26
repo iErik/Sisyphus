@@ -53,20 +53,20 @@ export function createSessionGuard(
   // Not a generator, because that couldn't end while it waits for the next update.
   return (results: AsyncIterable<ExecutionResult>, sessionId: string) => {
     const source = results[Symbol.asyncIterator]();
-    let isOver = false;
+    let ending: Promise<void> | undefined;
     let refusal: ExecutionResult | undefined;
     let stopWaiting = () => {};
 
-    const end = async () => {
-      if (isOver) return;
-      isOver = true;
+    const cleanUp = async () => {
       stopChecking(check);
       stopWaiting();
       await source.return?.();
     };
+    // Cleans up once, and everyone who asks waits for that.
+    const end = () => (ending ??= cleanUp());
     const check = async () => {
       const found = await refusals.load(sessionId);
-      if (!found || isOver) return;
+      if (!found || ending) return;
       refusal = found;
       // Doesn't wait, because a generator only ends at its next update.
       end().catch((error: unknown) => {
@@ -85,13 +85,13 @@ export function createSessionGuard(
       if (!update) return undefined;
       if (update.done) await end();
       else await check();
-      return isOver && !update.done ? undefined : update;
+      return ending && !update.done ? undefined : update;
     };
 
     const guarded: AsyncIterableIterator<ExecutionResult> = {
       [Symbol.asyncIterator]: () => guarded,
       next: async () => {
-        if (!isOver) {
+        if (!ending) {
           startChecking(check);
           try {
             const update = await waitForUpdate();

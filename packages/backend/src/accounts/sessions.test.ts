@@ -14,7 +14,7 @@ import { sessions } from './accounts-tables.ts';
 import { createAuth } from './auth.ts';
 import { findOpenSessions } from './sessions.ts';
 
-const { database, request, post } = useAccountsApp();
+const { url, database, request, post } = useAccountsApp();
 const DAY = 24 * 60 * 60 * 1000;
 const COOKIE = '__Secure-sisyphus.session_token';
 const [DESKTOP = ''] = DESKTOP_ORIGINS;
@@ -273,7 +273,7 @@ test("doesn't open any route of the library", async () => {
 });
 
 test('gives up on a database that hangs, and closes the connection', async () => {
-  const proxy = await startInterruptibleProxy(database.$client.options.connectionString ?? '');
+  const proxy = await startInterruptibleProxy(url);
   const hanging = openDatabase(proxy.url);
   expect(await findOpenSessions(hanging, ['unknown'])).toEqual(new Set());
   expect(hanging.$client.totalCount).toBe(1);
