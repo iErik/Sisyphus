@@ -40,6 +40,7 @@ Work in this repo is organized as Linear tickets (team prefix: `SIS`). Use the L
 - [ ] `pnpm lint` passes
 - [ ] `pnpm typecheck` passes
 - [ ] `pnpm test` passes
+- [ ] `pnpm test:browser` passes
 - [ ] No unrelated changes in the diff
 - [ ] The PR is within the [size limit](#pr-size)
 
@@ -109,11 +110,12 @@ Comment on the ticket with each PR's link (with "part N of M" if there's more th
 Run these inside the Nix dev shell, through direnv or `nix develop -c <command>`.
 
 - Install: `pnpm install`
-- Start PostgreSQL, which the dev server and the tests need: `pnpm db:start`
+- Start PostgreSQL, which the dev server and all tests need: `pnpm db:start`
 - Dev server: `pnpm dev`
 - Lint: `pnpm lint`
 - Typecheck: `pnpm typecheck`
 - Test: `pnpm test`
+- Test in a real browser: `pnpm test:browser`. The browser comes from the dev shell, so never install one with Playwright.
 - Check new migrations against `master`: `git fetch origin master`, then `pnpm db:check FETCH_HEAD`
 
 ## When a skill says "publish to the issue tracker"

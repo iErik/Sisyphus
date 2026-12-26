@@ -16,6 +16,20 @@
     {
       devShells = forEachSystem (pkgs: {
         default = pkgs.mkShell {
+          # The browser for `pnpm test:browser`, which reads these. The folder is read-only, so
+          # Playwright can't download others into it.
+          PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.selectBrowsers {
+            withChromium = false; # The full Chromium. The tests use the smaller one without windows.
+            withFirefox = false;
+            withWebkit = false;
+            withFfmpeg = false;
+          };
+          PLAYWRIGHT_BROWSERS_VERSION = pkgs.playwright-driver.version;
+          # On Linux, the browser crashes on machines without fonts. macOS always has them.
+          PLAYWRIGHT_FONTS = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux (
+            pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }
+          );
+
           packages = [
             pkgs.nodejs_24
             pkgs.pnpm

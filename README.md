@@ -103,9 +103,14 @@ The GraphQL API is at `/graphql`. In development, opening http://localhost:3000/
 pnpm lint
 pnpm typecheck
 pnpm test
+pnpm test:browser
 ```
 
 The tests need PostgreSQL, so run `pnpm db:start` first. They create temporary databases of their own and never touch your development data.
+
+`pnpm test:browser` builds the web UI and opens it in Chromium, without a window. Each test gets a database and server of its own on free ports, so `pnpm dev` can keep running. If a test fails, its screenshot and trace are in `browser-tests/test-results/`. To look through a trace, drop its `trace.zip` on https://trace.playwright.dev, which reads it in your browser without uploading it.
+
+The browser comes from the Nix shell, so never install one with Playwright. It only works with the same version of `@playwright/test`. If an update of Nix's packages changes the browser, the tests stop and name the version to set in `package.json`.
 
 ### Change the GraphQL API
 

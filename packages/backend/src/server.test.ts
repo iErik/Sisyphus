@@ -61,10 +61,9 @@ async function runEntryPoint(environment: NodeJS.ProcessEnv) {
 }
 
 test('applies new migrations at each start, and nothing twice', async () => {
-  const port = await findFreePort();
   const start = async () => {
-    const server = await startServer({ databaseUrl: growing.url, port, ...AUTH_SETTINGS, isDevelopment: false }, { migrationsFolder: migrations });
-    const response = await fetch(`http://127.0.0.1:${port.toString()}/health`);
+    const server = await startServer({ databaseUrl: growing.url, port: 0, ...AUTH_SETTINGS, isDevelopment: false }, { migrationsFolder: migrations });
+    const response = await fetch(`http://127.0.0.1:${server.port.toString()}/health`);
     expect(response.status).toBe(200);
     await server.close();
   };

@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { getRequestListener } from '@hono/node-server';
 import { createApp } from './app.ts';
@@ -14,6 +15,11 @@ const MIGRATIONS_FOLDER = fileURLToPath(new URL('../migrations', import.meta.url
 const SHUTDOWN_GRACE_MS = 3000;
 
 export interface Server {
+  /**
+   * Where it listens. With port 0 in the settings, the system picks a free one. Don't use 0 in
+   * development, where the server has to know its own address before it listens.
+   */
+  port: number;
   /** Stops accepting requests, then disconnects. Calling it again waits for the same shutdown. */
   close: () => Promise<void>;
 }
@@ -66,7 +72,8 @@ export async function startServer(
       await database.$client.end();
     };
     let closing: Promise<void> | undefined;
-    return { close: () => (closing ??= shutDown()) };
+    const { port } = server.address() as AddressInfo;
+    return { port, close: () => (closing ??= shutDown()) };
   } catch (error) {
     await database.$client.end();
     throw error;
