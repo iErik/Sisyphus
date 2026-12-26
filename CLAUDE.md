@@ -4,7 +4,7 @@ A self-hostable issue tracker, similar in scope to Linear, made up of a backend,
 
 ## Status
 
-Planning is done. The development environment, the monorepo and a backend connected to PostgreSQL exist, with no features yet. The decisions below are settled; ask before deciding anything significant that they don't cover. Update this file as decisions land.
+Planning is done. The development environment, the monorepo, a backend connected to PostgreSQL and a frontend that reads from it exist, with no features yet. The decisions below are settled; ask before deciding anything significant that they don't cover. Update this file as decisions land.
 
 - **Audience:** the maintainer first, then anyone who wants to self-host. A hosted version is possible later. No billing.
 - **Tenancy:** one workspace per installation. See ADR-0003.
@@ -18,7 +18,8 @@ Planning is done. The development environment, the monorepo and a backend connec
 - **Live updates:** GraphQL subscriptions over server-sent events. They say what changed, and the client refetches it.
 - **Development environment:** a Nix flake provides Node, pnpm, Rust and any other tool. Never install them on the machine or assume they're there. Run project commands inside the dev shell, through direnv or `nix develop -c <command>`. Docker is the exception: it runs PostgreSQL for development and tests, started with `pnpm db:start`. Self-hosters need only Docker, not Nix.
 - **Tooling:** pnpm workspaces, Vitest and ESLint. No Prettier.
-- **Frontend:** React with Vite, as a single-page app.
+- **Frontend:** React with Vite, as a single-page app. TanStack Router handles pages, with routes defined in code. GraphQL Code Generator types the queries: run `pnpm queries:generate` after changing a query or the schema. A small function of our own sends them, with no GraphQL client library.
+- **Server address:** the app takes it as a prop when it starts, never from a build-time variable. The web version passes the page's own origin, and the desktop app will pass the address the person chose.
 - **Desktop app:** Tauri, shipping its own copy of the web UI. App and server versions can differ, so the app checks compatibility on connect and says which one to update.
 - **MCP:** the backend includes an MCP server in v1, offering the same everyday actions as REST.
 - **Text:** descriptions and comments are stored as Markdown and edited in a rich editor.
@@ -49,6 +50,18 @@ Planning is done. The development environment, the monorepo and a backend connec
 - `packages/shared/`: types and validation used by the others. It has no build step: they import its TypeScript source.
 - `packages/app/`: Tauri desktop app. Planned, not created yet.
 
+### Frontend folders
+
+Follow this in every PR that touches `packages/frontend/`:
+
+- `src/pages/`: one folder per page, such as `pages/Home/`.
+- `src/components/`: one folder per component, such as `components/Sidebar/`. Components that only one page or feature uses go in a folder named after it: one that only the Project page uses goes in `components/Project/`, in its own folder. Move it out once something else needs it.
+- `src/utils/`: code that isn't a component, such as `utils/api.ts`, which talks to the backend.
+- `src/testing/`: helpers that several tests share.
+- `src/graphql/`: generated query code. Never edit it by hand.
+
+A page's or component's folder holds everything that belongs to it: the `.tsx` file, its test, and a `.scss` file if it needs one. Style with Tailwind classes, and use `.scss` only for what they can't do well. Folders and files are named after the component, as in `Sidebar/Sidebar.tsx` and `Sidebar/Sidebar.test.tsx`. Name a folder after what it holds, so that nobody has to open it to find out.
+
 ## UI direction
 
 The interface should help people focus on one project at a time. Prototypes: https://claude.ai/artifact/SEz8hgp6Zj2QXRTFxqR6u4 (round 2 is the chosen direction), also in Figma: https://www.figma.com/design/e3t7OAup2FuoePbQTQHmiQ/Sisyphus.
@@ -59,7 +72,7 @@ The interface should help people focus on one project at a time. Prototypes: htt
 - **Status colors:** each status takes a color from a small set palette, with a default for each status category. No custom colors.
 - **Behavior:** Linear is the reference for density and keyboard-first use. Don't copy its logo, name or assets, and use the terms in `CONTEXT.md` rather than Linear's.
 
-Tailwind with Radix primitives and our own components on top. Dark theme only in v1, with colors defined so that a light theme can follow. Throwaway prototypes come before the real UI.
+Tailwind with Radix primitives and our own components on top. Radix gets installed with the first component that needs it. Dark theme only in v1, with colors defined so that a light theme can follow: `packages/frontend/src/styles.css` names them by purpose. Components never use color values directly. Throwaway prototypes come before the real UI.
 
 ## Agent skills
 
