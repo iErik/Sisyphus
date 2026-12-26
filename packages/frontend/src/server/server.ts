@@ -106,7 +106,8 @@ interface GraphqlResult {
 function parseResult(body: string): GraphqlResult | undefined {
   try {
     const value = JSON.parse(body) as GraphqlResult | null;
-    const hasData = (value?.data ?? null) !== null;
+    const data = value?.data ?? undefined;
+    const hasData = typeof data === 'object' && !Array.isArray(data);
     const hasError = typeof value?.errors?.[0]?.message === 'string';
     return value && (hasData || hasError) ? value : undefined;
   } catch {

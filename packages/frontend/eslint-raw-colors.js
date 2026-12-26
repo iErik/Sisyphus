@@ -1,21 +1,25 @@
 const message = 'Use a named color from styles.css, such as text-muted, not a color value.';
 
-// #fff, rgb(…) and other color functions, anywhere in a string.
-const VALUE = String.raw`#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?![\da-z-])|(?<![a-z-])(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(`;
+// Every color name in CSS, on its own rather than inside a longer word, a variable or an address.
+const NAMES =
+  'aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|black|blanchedalmond|blue|blueviolet|brown|burlywood|cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|cyan|(dark|light)?(blue|cyan|goldenrod|gr[ae]y|green|salmon|seagreen|slategr[ae]y)|dark(khaki|magenta|olivegreen|orange|orchid|red|slateblue|turquoise|violet)|deeppink|deepskyblue|dimgr[ae]y|dodgerblue|firebrick|floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|greenyellow|honeydew|hotpink|indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|light(coral|goldenrodyellow|pink|skyblue|steelblue|yellow)|lime|limegreen|linen|magenta|maroon|medium(aquamarine|blue|orchid|purple|seagreen|slateblue|springgreen|turquoise|violetred)|midnightblue|mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orange|orangered|orchid|pale(goldenrod|green|turquoise|violetred)|papayawhip|peachpuff|peru|pink|plum|powderblue|purple|rebeccapurple|red|rosybrown|royalblue|saddlebrown|sandybrown|seashell|sienna|silver|skyblue|slateblue|snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen';
+const NAMED = String.raw`(?<![^\[(,:_\s])(${NAMES})(?![^\]),_\s])`;
 
-// Tailwind's bg-[red] and [color:red]. Sizes and variables, such as text-[13px], are fine.
+// #fff, rgb(…) and other color functions, anywhere in a string. url(#fade) is a link, not a color.
+const VALUE = String.raw`(?<!url\(['"]?)#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?![\da-z-])|(?<![a-z-])(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(`;
+
+// Color names in Tailwind's brackets, such as bg-[red] and [color:red].
 const UTILITIES =
   'bg|text|border(-[xytrblse])?|outline|ring|ring-offset|inset-ring|shadow|inset-shadow|drop-shadow|text-shadow|fill|stroke|accent|caret|decoration|divide|placeholder|from|via|to';
-const ARBITRARY = String.raw`\b(${UTILITIES})-\[(color:)?(?!var|--|length:|calc|url|image:)[a-z]|\[[a-z-]*(color|background|fill|stroke):(?!var)`;
+const ARBITRARY = String.raw`(\b(${UTILITIES})-\[|\[[a-z-]*(color|background|fill|stroke):)[^\]\s]*${NAMED}`;
 
-// Any fixed color in a style or an SVG attribute, such as color: 'red' or fill="red".
-const NAMES = '/^(color|fill|stroke|background|.*Color)$/';
-const FIXED = String.raw`/^(?!var\(|none$|transparent$|inherit$|currentColor$)./`;
+// Color names in a style or an SVG attribute, such as color: 'red' or fill="red".
+const PROPERTIES = '/^(color|fill|stroke|background|.*Color)$/';
 
 /** Options for `no-restricted-syntax` that reject color values outside the theme. */
 export const rawColors = [
   `Literal[value=/${VALUE}|${ARBITRARY}/i]`,
   `TemplateElement[value.raw=/${VALUE}|${ARBITRARY}/i]`,
-  `Property[key.name=${NAMES}] > Literal[value=${FIXED}]`,
-  `JSXAttribute[name.name=${NAMES}] > Literal[value=${FIXED}]`,
+  `Property[key.name=${PROPERTIES}] > Literal[value=/${NAMED}/i]`,
+  `JSXAttribute[name.name=${PROPERTIES}] > Literal[value=/${NAMED}/i]`,
 ].map((selector) => ({ selector, message }));

@@ -33,6 +33,8 @@ test('keeps the code of a GraphQL error, whatever the HTTP status', async () => 
 test.each([
   ['a web page', () => new Response('<h1>Welcome</h1>')],
   ['other JSON', () => Response.json({ status: 'ok' })],
+  ['data that is text', () => Response.json({ data: 'ok' })],
+  ['data that is a list', () => Response.json({ data: [] })],
   ['nothing', () => new Response(null, { status: 500 })],
 ])('recognizes an answer that is not GraphQL: %s', async (_, response) => {
   const { result } = ask(() => Promise.resolve(response()));

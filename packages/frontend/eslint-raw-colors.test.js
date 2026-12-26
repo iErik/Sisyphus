@@ -23,6 +23,8 @@ test.each([
   "<p style={{ color: 'red' }} />",
   "<p style={{ boxShadow: '0 0 2px #000' }} />",
   "<p style={{ background: `rgb(${r} 0 0)` }} />",
+  "<p style={{ background: 'url(/hill.svg) Red' }} />",
+  '<p className="bg-[linear-gradient(var(--color-page),red)]" />',
   '<svg fill="red" />',
   "const accent = 'oklch(0.7 0.1 200)';",
 ])('rejects %s', (code) => {
@@ -34,6 +36,11 @@ test.each([
   '<p className="grid-cols-[auto_1fr] bg-[var(--glow)] bg-(--glow) border-[3px]" />',
   "<p style={{ color: 'var(--color-muted)', width: '10px' }} />",
   '<svg fill="none" stroke="currentColor" />',
+  '<p className="text-[clamp(1rem,2vw,2rem)] bg-[url(/red.svg)]" />',
+  '<p className="bg-[linear-gradient(to_right,var(--color-page),var(--color-primary))]" />',
+  "<p style={{ background: 'url(/hill.svg)' }} />",
+  "<p style={{ background: 'linear-gradient(var(--color-page), transparent)' }} />",
+  '<svg fill="url(#gradient)" stroke="url(#fade)" />',
   '<a href="#add-issue">SIS-12, the color (red)</a>',
 ])('allows %s', (code) => {
   expect(problems(code)).toBe(0);
