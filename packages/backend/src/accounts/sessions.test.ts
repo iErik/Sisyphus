@@ -91,7 +91,9 @@ describe('signing in', () => {
       }),
     );
     expect(answers[0]?.[0]).toBe(401);
-    expect(answers[0]?.[2]).toContain('"WRONG_CREDENTIALS"');
+    expect(answers[0]?.[2]).toBe(
+      '{"error":{"code":"WRONG_CREDENTIALS","message":"Wrong email or password."}}',
+    );
     expect(answers[1]).toEqual(answers[0]);
     expect(answers[2]).toEqual(answers[0]);
     expect(await database.$count(sessions)).toBe(0);

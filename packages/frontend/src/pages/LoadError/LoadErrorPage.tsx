@@ -1,8 +1,8 @@
 import { useRouter, type ErrorComponentProps } from '@tanstack/react-router';
 import { useState } from 'react';
 import { CardLayout } from '../../components/CardLayout/CardLayout.tsx';
+import { Notice } from '../../components/Notice/Notice.tsx';
 import { PrimaryButton } from '../../components/PrimaryButton/PrimaryButton.tsx';
-import { ErrorNotice } from '../../components/ErrorNotice/ErrorNotice.tsx';
 
 /** Takes the place of a page that can't open, such as when the server is unreachable. */
 export function LoadErrorPage({ error }: ErrorComponentProps) {
@@ -18,7 +18,10 @@ export function LoadErrorPage({ error }: ErrorComponentProps) {
     <CardLayout title="Sisyphus can’t open">
       <div className="grid gap-5">
         {!isBusy && (
-          <ErrorNotice message={error instanceof Error ? error.message : 'Something went wrong.'} />
+          <Notice
+            kind="error"
+            message={error instanceof Error ? error.message : 'Something went wrong.'}
+          />
         )}
         <PrimaryButton type="button" isBusy={isBusy} busyLabel="Trying again…" onClick={() => void tryAgain()}>
           Try again

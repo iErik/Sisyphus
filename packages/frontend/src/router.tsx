@@ -11,22 +11,41 @@ import { HomePage } from './pages/Home/HomePage.tsx';
 import { LoadErrorPage } from './pages/LoadError/LoadErrorPage.tsx';
 import { NotFoundPage } from './pages/NotFound/NotFoundPage.tsx';
 import { SetupPage } from './pages/Setup/SetupPage.tsx';
+import { SignInPage } from './pages/SignIn/SignInPage.tsx';
 import type { Api } from './utils/api.ts';
+import { readReturnAddress } from './utils/return-address.ts';
+import { sessionQuery } from './utils/session.ts';
 import { setupQuery } from './utils/setup.ts';
 
 interface RouterContext {
   api: Api;
   queryClient: QueryClient;
+  /** Whether someone's session ended while they had the app open. */
+  hasSessionEnded: boolean;
 }
 
-/** Opens another page instead. `redirect` throws here, which its type doesn't say. */
-function goTo(to: '/' | '/setup'): never {
-  return redirect({ to, replace: true, throw: true }) as never;
+/** Where someone belongs: setting up a new server, signing in, or in the app. */
+type Place = { name: 'setup'; publicUrl: string } | { name: 'sign-in' } | { name: 'app' };
+
+async function findPlace({ api, queryClient }: RouterContext): Promise<Place> {
+  const { account } = await queryClient.query(sessionQuery(api));
+  if (account) return { name: 'app' };
+  const setup = await queryClient.query(setupQuery(api));
+  return setup.needed ? { name: 'setup', publicUrl: setup.publicUrl } : { name: 'sign-in' };
+}
+
+/**
+ * Opens another page instead, so that Back skips this one. `redirect` throws here, which its type
+ * doesn't say.
+ */
+function goTo(href: string): never {
+  return redirect({ href, throw: true }) as never;
 }
 
 const rootRoute = createRootRouteWithContext<RouterContext>()();
 
-// Everything with the top bar. The router waits for `beforeLoad`, so no wrong page shows up first.
+// Everything that needs an account, with the top bar. The router waits for `beforeLoad`, so no wrong
+// page shows up first.
 const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'app',
@@ -38,9 +57,15 @@ const appRoute = createRoute({
       </main>
     </>
   ),
-  beforeLoad: async ({ context: { api, queryClient } }) => {
-    const { needed } = await queryClient.query(setupQuery(api));
-    if (needed) goTo('/setup');
+  beforeLoad: async ({ context, location }) => {
+    const place = await findPlace(context);
+    if (place.name === 'setup') goTo('/setup');
+    if (place.name === 'sign-in') {
+      // This leaves out what's after the `#`, which can be a secret: the server gets to see the
+      // address of the sign-in page.
+      const wanted = readReturnAddress(location.href);
+      goTo(wanted === '/' ? '/sign-in' : `/sign-in?return=${encodeURIComponent(wanted)}`);
+    }
   },
 });
 
@@ -56,16 +81,30 @@ const setupRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/setup',
   component: SetupPage,
-  beforeLoad: async ({ context: { api, queryClient } }) => {
-    const setup = await queryClient.query(setupQuery(api));
-    if (!setup.needed) goTo('/');
-    return { publicUrl: setup.publicUrl };
+  beforeLoad: async ({ context }) => {
+    const place = await findPlace(context);
+    if (place.name !== 'setup') goTo('/');
+    return { publicUrl: place.publicUrl };
+  },
+});
+
+const signInRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/sign-in',
+  component: SignInPage,
+  validateSearch: (search: { return?: unknown }) =>
+    search.return === undefined ? {} : { return: readReturnAddress(search.return) },
+  beforeLoad: async ({ context, search }) => {
+    const place = await findPlace(context);
+    if (place.name === 'setup') goTo('/setup');
+    if (place.name === 'app') goTo(search.return ?? '/');
   },
 });
 
 const routeTree = rootRoute.addChildren([
   appRoute.addChildren([homeRoute, unknownRoute]),
   setupRoute,
+  signInRoute,
 ]);
 
 export function createAppRouter(context: RouterContext) {

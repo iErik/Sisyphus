@@ -1,37 +1,44 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { useState } from 'react';
 import { createAppRouter } from './router.tsx';
-import { createApi, ApiContext } from './utils/api.ts';
+import { createApi, ApiContext, useApi } from './utils/api.ts';
+import { createQueryClient } from './utils/query-client.ts';
 
 interface AppProps {
   /** Where the Sisyphus server is, such as https://sisyphus.example.com. */
   serverAddress: string;
 }
 
-function createQueryClient(): QueryClient {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        // Show errors at once, with a way to try again, rather than after several silent attempts.
-        retry: false,
-        // The server can be on this computer or network, so ask it even without internet access.
-        networkMode: 'always',
-      },
-      mutations: { networkMode: 'always' },
-    },
-  });
-}
-
 export function App({ serverAddress }: AppProps) {
   const [api] = useState(() => createApi(serverAddress));
-  const [queryClient] = useState(createQueryClient);
-  const [router] = useState(() => createAppRouter({ api, queryClient }));
+  const [endedSessions, setEndedSessions] = useState(0);
   return (
     <ApiContext value={api}>
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
+      {/* A new key throws away every page and the cache, so nobody sees someone else's data. */}
+      <Pages
+        key={endedSessions}
+        hasSessionEnded={endedSessions > 0}
+        onSessionEnd={() => {
+          setEndedSessions((count) => count + 1);
+        }}
+      />
     </ApiContext>
+  );
+}
+
+interface PagesProps {
+  hasSessionEnded: boolean;
+  onSessionEnd: () => void;
+}
+
+function Pages({ hasSessionEnded, onSessionEnd }: PagesProps) {
+  const api = useApi();
+  const [queryClient] = useState(() => createQueryClient(api, onSessionEnd));
+  const [router] = useState(() => createAppRouter({ api, queryClient, hasSessionEnded }));
+  return (
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   );
 }

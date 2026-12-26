@@ -20,3 +20,10 @@ export async function createAccount(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.waitForURL('/');
 }
+
+/** Fills in the sign-in page and sends it. */
+export async function signIn(page: Page, { password = ADA.password } = {}): Promise<void> {
+  await page.getByLabel('Email').fill(ADA.email);
+  await page.getByRole('textbox', { name: 'Password' }).fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}
