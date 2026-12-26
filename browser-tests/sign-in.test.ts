@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
-import { ADA, createAccount } from './accounts.ts';
+import { ADA, createAccount, signIn } from './accounts.ts';
 import { test } from './installation.ts';
 
 test('signs in with the keyboard alone, and opens the page someone wanted', async ({ page, context }) => {
@@ -33,6 +33,41 @@ test('signs in with the keyboard alone, and opens the page someone wanted', asyn
   await expect(page).toHaveURL('about:blank');
 });
 
+test('ignores a link that leads to another website after signing in', async ({ page, context }) => {
+  await createAccount(page);
+  await context.clearCookies();
+  await page.goto('/sign-in?return=%2F%2Fevil.example%2Fprojects');
+  await signIn(page);
+  await expect(page.getByText(/^Connected to Sisyphus/)).toBeVisible();
+  await expect(page).toHaveURL('/');
+});
+
+test('says when there were too many attempts', async ({ page, context }) => {
+  await createAccount(page);
+  await context.clearCookies();
+  await page.goto('/sign-in');
+  // The server allows 5 a minute.
+  for (const status of [401, 401, 401, 401, 401, 429]) {
+    const answer = page.waitForResponse('**/auth/sign-in');
+    await signIn(page, { password: 'wrong' });
+    expect((await answer).status()).toBe(status);
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+  }
+  await expect(page.getByRole('alert')).toHaveText('Too many attempts. Wait 15 minutes, then try again.');
+});
+
+test('keeps what was typed when the server is unreachable', async ({ page, context }) => {
+  await createAccount(page);
+  await context.clearCookies();
+  await page.goto('/sign-in');
+  await page.route('**/auth/sign-in', (route) => route.abort('connectionrefused'));
+  await signIn(page);
+  await expect(page.getByRole('alert')).toContainText('Can’t reach the server');
+  await page.unroute('**/auth/sign-in');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText(/^Connected to Sisyphus/)).toBeVisible();
+});
+
 test('leads to sign-in and back when the session ends while someone works', async ({ page, context }) => {
   await createAccount(page);
   await page.goto('/?view=board');
@@ -48,9 +83,7 @@ test('leads to sign-in and back when the session ends while someone works', asyn
   await expectAccessible(page);
 
   await page.unroute('**/graphql');
-  await page.getByLabel('Email').fill(ADA.email);
-  await page.getByRole('textbox', { name: 'Password' }).fill(ADA.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await signIn(page);
   await expect(page.getByText(/^Connected to Sisyphus/)).toBeVisible();
   await expect(page).toHaveURL('/?view=board');
 });
