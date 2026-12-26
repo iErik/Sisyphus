@@ -26,6 +26,8 @@ test.each([
   "<p style={{ background: 'url(/hill.svg) Red' }} />",
   '<p className="bg-[linear-gradient(var(--color-page),red)]" />',
   '<svg fill="red" />',
+  "<svg fill={'red'} stroke={`red`} />",
+  "<p style={{ 'color': on ? `red` : 'inherit' }} />",
   "const accent = 'oklch(0.7 0.1 200)';",
 ])('rejects %s', (code) => {
   expect(problems(code)).toBeGreaterThan(0);

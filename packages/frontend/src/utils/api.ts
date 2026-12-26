@@ -108,8 +108,12 @@ function parseResult(body: string): GraphqlResult | undefined {
     const value = JSON.parse(body) as GraphqlResult | null;
     const data = value?.data ?? undefined;
     const hasData = typeof data === 'object' && !Array.isArray(data);
-    const hasError = typeof value?.errors?.[0]?.message === 'string';
-    return value && (hasData || hasError) ? value : undefined;
+    const errors = value?.errors;
+    // An answer with errors must explain them, or the page would show an empty message.
+    const isValid = errors
+      ? Array.isArray(errors) && typeof errors[0]?.message === 'string'
+      : hasData;
+    return value && isValid ? value : undefined;
   } catch {
     return undefined;
   }

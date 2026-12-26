@@ -14,12 +14,13 @@ const UTILITIES =
 const ARBITRARY = String.raw`(\b(${UTILITIES})-\[|\[[a-z-]*(color|background|fill|stroke):)[^\]\s]*${NAMED}`;
 
 // Color names in a style or an SVG attribute, such as color: 'red' or fill="red".
-const PROPERTIES = '/^(color|fill|stroke|background|.*Color)$/';
+const KEY = '/^(color|fill|stroke|background|.*Color)$/';
+const PROPERTIES = `:matches(Property[key.name=${KEY}], Property[key.value=${KEY}], JSXAttribute[name.name=${KEY}])`;
 
 /** Options for `no-restricted-syntax` that reject color values outside the theme. */
 export const rawColors = [
   `Literal[value=/${VALUE}|${ARBITRARY}/i]`,
   `TemplateElement[value.raw=/${VALUE}|${ARBITRARY}/i]`,
-  `Property[key.name=${PROPERTIES}] > Literal[value=/${NAMED}/i]`,
-  `JSXAttribute[name.name=${PROPERTIES}] > Literal[value=/${NAMED}/i]`,
+  `${PROPERTIES} Literal[value=/${NAMED}/i]`,
+  `${PROPERTIES} TemplateElement[value.raw=/${NAMED}/i]`,
 ].map((selector) => ({ selector, message }));
