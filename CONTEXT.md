@@ -39,6 +39,10 @@ A reusable starting point for new issues, defined in a project.
 A person's way into the workspace: their name, email and password. No two accounts share an email, even one written with different capitals.
 _Avoid_: User, member (a role)
 
+**Invite**:
+Lets one person create an account with a given role, through a link that an admin shares. It works once, until it expires or an admin revokes it.
+_Avoid_: Invitation, sign-up link
+
 **Role**:
-What an account may do: admin or member. The first account is an admin, and nobody can choose their own role.
+What an account may do: admin or member. The first account is an admin, and nobody can choose their own role: it comes from the invite.
 _Avoid_: Permission, group

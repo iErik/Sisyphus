@@ -1,5 +1,6 @@
 // The small version of Zod, because the web UI downloads this too.
 import { z } from 'zod/mini';
+import { ONE_LINE } from './one-line.ts';
 
 /** How many characters each field may have. The library that keeps the passwords uses these too. */
 export const ACCOUNT_LIMITS = {
@@ -11,8 +12,7 @@ const { name, email, password } = ACCOUNT_LIMITS;
 
 /** The rules for a new account. Forms check them first, and the server always checks them again. */
 export const accountDetails = z.object({
-  // PostgreSQL can't store some control characters, and the others don't belong in a name.
-  name: z.string().check(z.trim(), z.minLength(1), z.maxLength(name.max), z.regex(/^\P{Cc}*$/u)),
+  name: z.string().check(z.trim(), z.minLength(1), z.maxLength(name.max), z.regex(ONE_LINE)),
   email: z.email().check(z.maxLength(email.max), z.toLowerCase()),
   password: z.string().check(z.minLength(password.min), z.maxLength(password.max)),
 });
