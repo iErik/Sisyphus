@@ -1,3 +1,4 @@
+import { accountDetails, type AccountDetails } from '@sisyphus/shared';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database, Transaction } from '../database/database.ts';
@@ -10,14 +11,6 @@ export type Account = Pick<typeof accounts.$inferSelect, 'id' | 'name' | 'email'
 export interface SignedIn extends SessionCookie {
   account: Account;
 }
-
-const accountDetails = z.object({
-  // PostgreSQL can't store some control characters, and the others don't belong in a name.
-  name: z.string().trim().min(1).max(100).regex(/^\P{Cc}*$/u),
-  email: z.email().max(254).toLowerCase(),
-  password: z.string().min(12).max(128),
-});
-export type AccountDetails = z.infer<typeof accountDetails>;
 
 const ACCOUNT_RULES = {
   name: 'The name must have 1 to 100 characters, on one line.',
@@ -48,8 +41,8 @@ export function readCredentials(input: unknown): Credentials {
 }
 
 /** Reads the input, or explains the rule of every field that breaks one. */
-function readInput<T>(schema: z.ZodType<T>, rules: Record<string, string>, input: unknown): T {
-  const result = schema.safeParse(input);
+function readInput<T>(schema: z.core.$ZodType<T>, rules: Record<string, string>, input: unknown): T {
+  const result = z.safeParse(schema, input);
   if (result.success) return result.data;
   const wrong = new Set(result.error.issues.map(({ path }) => path[0]));
   const broken = Object.entries(rules).filter(([field]) => wrong.has(undefined) || wrong.has(field));

@@ -25,9 +25,11 @@ export function accountsRoutes(database: Database, settings: AuthSettings): Hono
     context.header('cache-control', 'no-store');
   });
   routes.use('/auth/*', bodyLimit({ maxSize: MAX_BODY_BYTES }));
-  routes.get('/auth/setup', async (context) =>
-    context.json({ needed: await isSetupNeeded(database) }),
-  );
+  routes.get('/auth/setup', async (context) => {
+    // Whoever sets up the server checks its public address. After that, it's nobody else's business.
+    const needed = await isSetupNeeded(database);
+    return context.json(needed ? { needed, publicUrl: settings.publicUrl } : { needed });
+  });
   routes.post('/auth/setup', async (context) => {
     const details = readAccountDetails(await readBody(context));
     return answerSignedIn(context, await createFirstAccount(database, settings, details));
