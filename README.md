@@ -118,4 +118,38 @@ Edit the tables in `packages/backend`, then create the migration and commit it:
 pnpm db:generate
 ```
 
-The server applies new migrations when it starts. It skips any that are dated earlier than the last one it applied. If another branch's migration is merged before yours, delete yours and generate it again.
+The server applies new migrations when it starts. Drizzle, which applies them, skips any that aren't dated later than the last one a database has. Two checks catch those:
+
+- **On pull requests**, new migrations must be dated later than those on the base branch and listed after them, and not in the future. Migrations that are already there can't be changed or deleted, and every SQL file must be in Drizzle's index, `meta/_journal.json`.
+- **When the server starts**, it stops if the database would never get one of the migrations. It names them and changes nothing.
+
+To run the first check yourself, pass it the commit to compare with:
+
+```bash
+git fetch origin master
+pnpm db:check FETCH_HEAD
+```
+
+If another branch's migration is merged before yours, generate yours again:
+
+1. Merge `master`. Git reports conflicts in the migrations if both branches added one.
+
+   ```bash
+   git fetch origin master
+   git merge FETCH_HEAD
+   ```
+
+2. Resolve any conflicts outside `packages/backend/migrations`.
+3. Replace the migrations with those on `master`, which removes yours. If you wrote any SQL in yours by hand, copy it first.
+
+   ```bash
+   git restore --source FETCH_HEAD --staged --worktree packages/backend/migrations
+   ```
+
+4. Generate yours again, then commit the result:
+
+   ```bash
+   pnpm db:generate
+   ```
+
+If your development database already has the old version of your migration, the server can't start with it anymore. Delete that database and create it again, or use another one, as described in [Run Sisyphus](#run-sisyphus).

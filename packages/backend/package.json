@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "NODE_ENV=development node --watch --env-file-if-exists=../../.env src/index.ts",
     "db:generate": "drizzle-kit generate",
+    "db:check": "node src/database/check-migrations.ts",
     "schema:generate": "node src/graphql/write-schema-file.ts",
     "typecheck": "tsc"
   },

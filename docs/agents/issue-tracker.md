@@ -114,6 +114,7 @@ Run these inside the Nix dev shell, through direnv or `nix develop -c <command>`
 - Lint: `pnpm lint`
 - Typecheck: `pnpm typecheck`
 - Test: `pnpm test`
+- Check new migrations against `master`: `git fetch origin master`, then `pnpm db:check FETCH_HEAD`
 
 ## When a skill says "publish to the issue tracker"
 

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { startServer } from './server.ts';
 import { AUTH_SETTINGS } from './testing/auth-settings.ts';
 import { findFreePort } from './testing/find-free-port.ts';
+import { writeMigrations } from './testing/sample-migrations.ts';
 import { useTestDatabase } from './testing/test-database.ts';
 
 // One each, because a database remembers which migrations it has.
@@ -28,23 +29,12 @@ afterEach(async () => {
   await rm(migrations, { recursive: true });
 });
 
-/** Writes sample migrations in the layout that Drizzle generates. */
-async function writeMigrations(statements: string[]): Promise<void> {
-  const entries = statements.map((_, idx) => ({
-    idx,
-    version: '7',
-    when: idx + 1,
-    tag: `sample_${idx.toString()}`,
-    breakpoints: true,
-  }));
-  await mkdir(join(migrations, 'meta'), { recursive: true });
-  await writeFile(
-    join(migrations, 'meta/_journal.json'),
-    JSON.stringify({ version: '7', dialect: 'postgresql', entries }),
+/** Writes one sample migration for each statement. */
+function writeStatements(statements: string[]): Promise<void> {
+  return writeMigrations(
+    migrations,
+    statements.map((sql, idx) => ({ tag: `sample_${idx.toString()}`, when: idx + 1, sql })),
   );
-  for (const [idx, statement] of statements.entries()) {
-    await writeFile(join(migrations, `sample_${idx.toString()}.sql`), statement);
-  }
 }
 
 async function query(url: string, statement: string): Promise<unknown[]> {
@@ -80,19 +70,19 @@ test('applies new migrations at each start, and nothing twice', async () => {
   const first = 'create table boulder (id int); insert into boulder values (1);';
   const second = 'insert into boulder values (2);';
 
-  await writeMigrations([first]);
+  await writeStatements([first]);
   await start();
   await start();
   expect(await query(growing.url, 'select id from boulder')).toEqual([{ id: 1 }]);
 
-  await writeMigrations([first, second]);
+  await writeStatements([first, second]);
   await start();
   expect(await query(growing.url, 'select id from boulder order by id')).toEqual([{ id: 1 }, { id: 2 }]);
 });
 
 test("doesn't start when a migration fails", async () => {
   const port = await findFreePort();
-  await writeMigrations(['create table half_done (id int);', 'not sql;']);
+  await writeStatements(['create table half_done (id int);', 'not sql;']);
 
   await expect(
     startServer({ databaseUrl: failing.url, port, ...AUTH_SETTINGS, isDevelopment: false }, { migrationsFolder: migrations }),
