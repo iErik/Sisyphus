@@ -1,14 +1,51 @@
 import { focusManager, onlineManager } from '@tanstack/react-query';
-import { act, screen } from '@testing-library/react';
-import { afterEach, expect, test } from 'vitest';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { openAvatarMenu } from './testing/avatar-menu.ts';
 import { sendForm } from './testing/forms.ts';
 import { ADA, errorResponse, mockFetch, openApp, server, VERSION } from './testing/open-app.tsx';
+import { listenToOtherTabs, tellOtherTabs } from './utils/other-tabs.ts';
+
+const GRACE = { ...ADA, id: '2', name: 'Grace' };
+const ENDED = 'Your session has ended. Sign in to continue.';
+const REFUSED = () => errorResponse(401, 'NOT_SIGNED_IN', 'Sign in first.');
 
 const fetchMock = mockFetch();
 afterEach(() => {
   onlineManager.setOnline(true);
   focusManager.setFocused(undefined);
 });
+
+/** Coming back to the window refreshes the data. */
+function refresh() {
+  act(() => {
+    focusManager.setFocused(true);
+  });
+}
+
+function signInAsGrace() {
+  sendForm({ Email: 'grace@example.com', Password: 'push the boulder up' }, 'Sign in');
+}
+
+/** An answer of the server that arrives when the test says so. */
+function answerLater() {
+  let answer!: (response: Response) => void;
+  fetchMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  return async (response: Response) => {
+    await act(async () => {
+      answer(response);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  };
+}
+
+/** Signs out, and waits for the sign-in page. */
+async function signOut() {
+  server.account = null;
+  fetchMock.mockResolvedValueOnce(Response.json({ account: null }));
+  fireEvent.click(await openAvatarMenu());
+  await screen.findByRole('heading', { name: 'Sign in' });
+}
 
 test('sends its queries to the address it was started with', async () => {
   fetchMock.mockResolvedValue(Response.json(VERSION));
@@ -33,16 +70,95 @@ test('leads to sign-in when the session ended, and back without the old data', a
   await screen.findByText('Connected to Sisyphus for Ada');
 
   server.account = null;
-  fetchMock.mockResolvedValueOnce(errorResponse(401, 'NOT_SIGNED_IN', 'Sign in first.'));
-  act(() => {
-    // Coming back to the window refreshes the data.
-    focusManager.setFocused(true);
-  });
-  await screen.findByText('Your session has ended. Sign in to continue.');
+  fetchMock.mockResolvedValueOnce(REFUSED());
+  refresh();
+  await screen.findByText(ENDED);
 
-  fetchMock.mockResolvedValueOnce(Response.json({ account: { ...ADA, id: '2' } }));
+  fetchMock.mockResolvedValueOnce(Response.json({ account: GRACE }));
   fetchMock.mockReturnValueOnce(new Promise(() => undefined));
-  sendForm({ Email: 'grace@example.com', Password: 'push the boulder up' }, 'Sign in');
+  signInAsGrace();
   expect(await screen.findByText('Connecting to the server…')).toBeDefined();
   expect(window.location.search).toBe('?from=here');
+});
+
+test.each([
+  ['with data', () => Response.json({ data: { server: { version: 'for Ada' } } })],
+  ['with a refusal', REFUSED],
+])('ignores an answer %s that arrives after signing out', async (_, response) => {
+  const answerAda = answerLater();
+  openApp('/?from=here');
+  await signOut();
+  expect(window.location.pathname + window.location.search).toBe('/sign-in');
+
+  fetchMock.mockResolvedValueOnce(Response.json({ account: GRACE }));
+  const answerGrace = answerLater();
+  signInAsGrace();
+  await screen.findByText('Connecting to the server…');
+  await answerAda(response());
+  expect(screen.getByRole('status').textContent).toBe('Connecting to the server…');
+  expect(window.location.pathname + window.location.search).toBe('/');
+  await answerGrace(Response.json(VERSION));
+  await screen.findByText('Connected to Sisyphus 1.2.3');
+});
+
+test("doesn't say that the session ended when someone signs out, also after one did", async () => {
+  fetchMock.mockResolvedValueOnce(Response.json(VERSION));
+  openApp();
+  await screen.findByText('Connected to Sisyphus 1.2.3');
+  server.account = null;
+  fetchMock.mockResolvedValueOnce(REFUSED());
+  refresh();
+  await screen.findByText(ENDED);
+
+  fetchMock.mockResolvedValueOnce(Response.json({ account: GRACE }));
+  fetchMock.mockResolvedValueOnce(Response.json(VERSION));
+  signInAsGrace();
+  await screen.findByText('Connected to Sisyphus 1.2.3');
+  await signOut();
+  expect(screen.queryByText(ENDED)).toBeNull();
+});
+
+test("doesn't say so when a request is refused while signing out", async () => {
+  const answerPage = answerLater();
+  openApp();
+  const signOutItem = await openAvatarMenu();
+  const answerSignOut = answerLater();
+  server.account = null;
+  fireEvent.click(signOutItem);
+  await screen.findByText('Signing out…');
+  await answerPage(REFUSED());
+  await answerSignOut(Response.json({ account: null }));
+  await screen.findByRole('heading', { name: 'Sign in' });
+  expect(screen.queryByText(ENDED)).toBeNull();
+});
+
+test('drops the data of someone when another tab signs in as someone else', async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({ data: { server: { version: 'for Ada' } } }));
+  openApp();
+  await screen.findByText('Connected to Sisyphus for Ada');
+
+  // Hearing about the same person changes nothing. Messages arrive in order.
+  tellOtherTabs(ADA.id);
+  server.account = GRACE;
+  fetchMock.mockResolvedValueOnce(Response.json(VERSION));
+  tellOtherTabs(GRACE.id);
+  await screen.findByRole('button', { name: /Grace/ });
+  await screen.findByText('Connected to Sisyphus 1.2.3');
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test('tells the other tabs who signed in or out', async () => {
+  const heard = vi.fn();
+  const stop = listenToOtherTabs(heard);
+  server.account = null;
+  openApp('/sign-in');
+  await screen.findByRole('heading', { name: 'Sign in' });
+  fetchMock.mockResolvedValueOnce(Response.json({ account: GRACE }));
+  fetchMock.mockResolvedValueOnce(Response.json(VERSION));
+  signInAsGrace();
+  await signOut();
+  await waitFor(() => {
+    expect(heard.mock.calls).toEqual([[GRACE.id], [null]]);
+  });
+  stop();
 });

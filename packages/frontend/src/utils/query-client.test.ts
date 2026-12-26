@@ -23,15 +23,10 @@ function startSession() {
   return { get, onSessionEnd, client, refuse };
 }
 
-test('reports once that the session ended, also when answers arrive late', async () => {
+test('reports that the session ended', async () => {
   const { get, onSessionEnd, refuse } = startSession();
-  get.mockResolvedValueOnce(NOBODY);
-  await Promise.all([refuse('a'), refuse('b'), refuse('c')]);
-  expect(onSessionEnd).toHaveBeenCalledOnce();
-
-  // Someone has signed in since.
-  get.mockResolvedValue(GRACE);
-  await refuse('late');
+  get.mockResolvedValue(NOBODY);
+  await refuse('a');
   expect(onSessionEnd).toHaveBeenCalledOnce();
 });
 
