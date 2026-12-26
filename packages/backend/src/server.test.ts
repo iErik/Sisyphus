@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { connect, createServer, type AddressInfo } from 'node:net';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { startServer } from './server.ts';
+import { findFreePort } from './testing/find-free-port.ts';
 import { useTestDatabase } from './testing/test-database.ts';
 
 // One each, because a database remembers which migrations it has.
@@ -54,15 +55,6 @@ async function query(url: string, statement: string): Promise<unknown[]> {
   }
 }
 
-async function findFreePort(): Promise<number> {
-  const server = createServer().listen(0);
-  await once(server, 'listening');
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, 'close');
-  return port;
-}
-
 /** Runs the real entry point, for what only shows from outside the process. */
 function spawnEntryPoint(environment: NodeJS.ProcessEnv) {
   const file = fileURLToPath(new URL('index.ts', import.meta.url));
@@ -78,7 +70,7 @@ async function runEntryPoint(environment: NodeJS.ProcessEnv) {
 test('applies new migrations at each start, and nothing twice', async () => {
   const port = await findFreePort();
   const start = async () => {
-    const server = await startServer({ databaseUrl: growing.url, port }, migrations);
+    const server = await startServer({ databaseUrl: growing.url, port, isDevelopment: false }, { migrationsFolder: migrations });
     const response = await fetch(`http://127.0.0.1:${port.toString()}/health`);
     expect(response.status).toBe(200);
     await server.close();
@@ -100,7 +92,9 @@ test("doesn't start when a migration fails", async () => {
   const port = await findFreePort();
   await writeMigrations(['create table half_done (id int);', 'not sql;']);
 
-  await expect(startServer({ databaseUrl: failing.url, port }, migrations)).rejects.toThrow(
+  await expect(
+    startServer({ databaseUrl: failing.url, port, isDevelopment: false }, { migrationsFolder: migrations }),
+  ).rejects.toThrow(
     "Can't apply the database migrations",
   );
   await expect(fetch(`http://127.0.0.1:${port.toString()}/health`)).rejects.toThrow();

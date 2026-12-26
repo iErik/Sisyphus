@@ -15,6 +15,7 @@
     "dev": "pnpm --recursive --parallel dev",
     "db:start": "docker compose --file compose.dev.yml up --detach --wait",
     "db:generate": "pnpm --filter @sisyphus/backend db:generate",
+    "schema:generate": "pnpm --filter @sisyphus/backend schema:generate",
     "lint": "eslint .",
     "typecheck": "pnpm --recursive typecheck",
     "test": "vitest run"

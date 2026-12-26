@@ -1,0 +1,9 @@
+type Query {
+  server: Server!
+}
+
+"""The Sisyphus server that answers."""
+type Server {
+  """Its version, for checking whether a client can work with it."""
+  version: String!
+}

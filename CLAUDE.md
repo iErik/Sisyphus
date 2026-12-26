@@ -10,7 +10,9 @@ Planning is done. The development environment, the monorepo and a backend connec
 - **Tenancy:** one workspace per installation. See ADR-0003.
 - **Language:** TypeScript throughout, except for the small Rust layer that Tauri needs.
 - **API:** GraphQL is the complete public API, and the frontend uses it with no private endpoints. REST covers only everyday issue actions for scripts. See ADR-0001.
-- **GraphQL stack:** GraphQL Yoga, with Pothos defining the schema and its data loader plugin batching lookups. Don't use Pothos's Drizzle plugin while it requires a pre-release `drizzle-orm`.
+- **GraphQL stack:** GraphQL Yoga, with Pothos defining the schema and its data loader plugin batching lookups. Don't use Pothos's Drizzle plugin while it requires a pre-release `drizzle-orm`. Fields are non-null unless they say otherwise. Run `pnpm schema:generate` after changing the schema.
+- **Errors:** feature code throws `ExpectedError` with a stable code for problems a client can act on. GraphQL sends the code in `extensions.code`. Any other error is logged, and clients get a generic message.
+- **Query limits:** a depth of 10 and a cost of 1,000, fixed in the code. They're starting values, to adjust once real screens exist.
 - **Backend:** Node with Hono, Zod for validation and Drizzle for PostgreSQL. Organized by feature, with logic kept separate from the HTTP layer: `packages/backend/src/health` is the example to follow. Migrations run when the server starts.
 - **Live updates:** GraphQL subscriptions over server-sent events. They say what changed, and the client refetches it.
 - **Development environment:** a Nix flake provides Node, pnpm, Rust and any other tool. Never install them on the machine or assume they're there. Run project commands inside the dev shell, through direnv or `nix develop -c <command>`. Docker is the exception: it runs PostgreSQL for development and tests, started with `pnpm db:start`. Self-hosters need only Docker, not Nix.

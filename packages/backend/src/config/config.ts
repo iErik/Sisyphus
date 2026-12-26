@@ -11,11 +11,14 @@ const variables = z.object({
     .transform(Number)
     .refine((port) => port >= 1 && port <= 65_535, 'must be between 1 and 65535')
     .default(3000),
+  NODE_ENV: z.string().optional(),
 });
 
 export interface Config {
   databaseUrl: string;
   port: number;
+  /** Turns on tools that only developers need. */
+  isDevelopment: boolean;
 }
 
 /** Reads the settings from environment variables. Its errors name the variables, never their values. */
@@ -28,5 +31,9 @@ export function readConfig(environment: NodeJS.ProcessEnv): Config {
     });
     throw new Error(`Invalid configuration: ${problems.join('; ')}`);
   }
-  return { databaseUrl: result.data.DATABASE_URL, port: result.data.PORT };
+  return {
+    databaseUrl: result.data.DATABASE_URL,
+    port: result.data.PORT,
+    isDevelopment: result.data.NODE_ENV === 'development',
+  };
 }
