@@ -25,7 +25,10 @@ export function createApp(options: AppOptions): Hono {
   app.route('/', healthRoutes(options.database));
   app.route('/', accountsRoutes(options.database, options.auth));
   app.route('/', graphqlRoutes(options));
-  // It comes last, because it has to know every other route.
-  if (options.webUiFolder) app.route('/', webUiRoutes(options.webUiFolder, app));
+  if (options.webUiFolder) {
+    // It comes last, because it has to know the paths of every other route.
+    const apiPaths = app.routes.map(({ path }) => path);
+    app.route('/', webUiRoutes(options.webUiFolder, apiPaths));
+  }
   return app;
 }

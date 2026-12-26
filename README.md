@@ -25,7 +25,7 @@ Keep `.env`: the database only accepts the password it was created with.
 Only your own machine can reach Sisyphus at first, because whoever opens a new server first becomes its admin. To open it to your network, change `.env` and run the second command again:
 
 - `LISTEN_ADDRESS=0.0.0.0` makes it reachable from other machines.
-- `PUBLIC_URL` has to be the address where people open it, such as `http://192.168.1.20:3000`. The server refuses changes from any other address.
+- `PUBLIC_URL` has to be the address where people open it, such as `http://192.168.1.20:3000`. The server refuses requests from any other address.
 - `LISTEN_PORT` changes the port, which is 3000 by default. Change it in `PUBLIC_URL` too.
 
 [Run Sisyphus](#run-sisyphus) explains `TRUSTED_PROXIES`, for servers behind a reverse proxy.

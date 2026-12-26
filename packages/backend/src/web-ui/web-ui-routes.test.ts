@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, request as send, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { getRequestListener } from '@hono/node-server';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -55,6 +55,13 @@ test.each(['/', '/projects/SIS/issues', '/authors', '/index.html'])('opens the p
   expect(await response.text()).toBe(PAGE);
   expect(response.headers.get('content-type')).toContain('text/html');
   expect(response.headers.get('cache-control')).toBe('no-cache');
+});
+
+test('also finds the web UI when the folder is relative', async () => {
+  const path = relative('.', folder);
+  expect(path).toMatch(/^\.\./);
+  expect(await (await open('/projects', {}, path)).text()).toBe(PAGE);
+  expect(await (await open('/icon.svg', {}, path)).text()).toBe('<svg/>');
 });
 
 test.each([

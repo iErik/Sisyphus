@@ -28,10 +28,10 @@ export function checkWebUi(folder: string): void {
 
 /**
  * Serves the built web UI. The app decides what to show for an address, so every address gets the same
- * page, except those that belong to the API. `api` must already have all its routes.
+ * page, except those that start like one of `apiPaths`.
  */
-export function webUiRoutes(folder: string, api: Hono): Hono {
-  const apiNames = new Set(api.routes.map(({ path }) => firstPart(path)).filter((name) => name !== '*'));
+export function webUiRoutes(folder: string, apiPaths: string[]): Hono {
+  const apiNames = new Set(apiPaths.map(firstPart).filter((name) => name !== '*'));
   const files = serveStatic({
     root: folder,
     onFound: (_, context) => {

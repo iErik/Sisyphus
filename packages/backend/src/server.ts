@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import type { AddressInfo, Server as Socket } from 'node:net';
+import type { AddressInfo, Server as NetServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { getRequestListener } from '@hono/node-server';
 import type { GraphQLSchema } from 'graphql';
@@ -30,13 +30,13 @@ interface ServerOptions {
   migrationsFolder?: string;
   schema?: GraphQLSchema;
   /** Something that already listens, to take over instead of opening the port in the settings. */
-  socket?: Socket;
+  listener?: NetServer;
 }
 
 /** Prepares the database, then starts accepting requests. */
 export async function startServer(
   config: Config,
-  { migrationsFolder = MIGRATIONS_FOLDER, schema = publicSchema, socket }: ServerOptions = {},
+  { migrationsFolder = MIGRATIONS_FOLDER, schema = publicSchema, listener }: ServerOptions = {},
 ): Promise<Server> {
   if (config.webUiFolder) checkWebUi(config.webUiFolder);
   const database = openDatabase(config.databaseUrl);
@@ -62,9 +62,9 @@ export async function startServer(
         trustedProxies: config.trustedProxies,
       },
     });
-    const listener = getRequestListener(app.fetch);
-    const server = createServer((request, response) => void listener(request, response));
-    server.listen(socket ?? config.port);
+    const handleRequest = getRequestListener(app.fetch);
+    const server = createServer((request, response) => void handleRequest(request, response));
+    server.listen(listener ?? config.port);
     await once(server, 'listening');
 
     const shutDown = async () => {

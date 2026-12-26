@@ -20,10 +20,10 @@ export const test = base.extend({
 
     // The server has to know its address before it starts. Finding a free port and opening it later
     // would let another program take it in between, so this keeps it open and hands it over.
-    const socket = createServer().listen(0);
-    cleanup.defer(() => void socket.close());
-    await once(socket, 'listening');
-    const address = `http://127.0.0.1:${(socket.address() as AddressInfo).port.toString()}`;
+    const listener = createServer().listen(0);
+    cleanup.defer(() => void listener.close());
+    await once(listener, 'listening');
+    const address = `http://127.0.0.1:${(listener.address() as AddressInfo).port.toString()}`;
 
     const config = readConfig({
       DATABASE_URL: database.url,
@@ -31,7 +31,7 @@ export const test = base.extend({
       AUTH_SECRET: AUTH_SETTINGS.authSecret,
       WEB_UI_FOLDER: WEB_UI_DIR,
     });
-    const server = await startServer(config, { socket });
+    const server = await startServer(config, { listener });
     cleanup.defer(server.close);
 
     await use(address);
