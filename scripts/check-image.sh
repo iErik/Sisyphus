@@ -7,7 +7,11 @@ cd "$(dirname "$0")/.."
 
 # The shell's own settings would win over those in the .env file.
 unset PUBLIC_URL DATABASE_PASSWORD AUTH_SECRET TRUSTED_PROXIES LISTEN_ADDRESS
-export LISTEN_PORT=0 # Docker picks a free one.
+# Below the ports that systems hand out, so that nothing takes it in the meantime. Docker's own choice
+# (port 0) doesn't work: if macOS already uses it, the container runs without any port.
+export LISTEN_PORT=$((20000 + RANDOM % 10000))
+while (: <>"/dev/tcp/127.0.0.1/$LISTEN_PORT") 2>/dev/null; do LISTEN_PORT=$((LISTEN_PORT + 1)); done
+address=127.0.0.1:$LISTEN_PORT
 project=sisyphus-check-$$-$RANDOM
 work=$(mktemp -d)
 
@@ -44,7 +48,8 @@ in_app() { compose exec -T app "$@"; }
 status_of() { curl --silent --max-time 10 --output /dev/null --write-out '%{http_code}' "$@" || true; }
 start() {
   compose "${start_command[@]}" || fail "it doesn't start"
-  address=$(compose port app 3000)
+  # By default, other machines can't reach it.
+  equal 'its address' "$(compose port app 3000)" "$address"
 }
 write_settings() { (cd "$work" && bash -c "$settings_command"); }
 
@@ -68,7 +73,6 @@ echo "$settings" >"$work/.env"
 echo '== Start'
 touch "$work/started"
 start
-[[ $address == 127.0.0.1:* ]] || fail "other machines can reach it, at $address"
 equal 'ports of the database' "$(docker inspect --format '{{.HostConfig.PortBindings}}' "$(compose ps --quiet database)")" 'map[]'
 equal 'a page' "$(status_of --header 'accept: text/html' "http://$address/any/page")" 200
 equal 'an unknown API path' "$(status_of --header 'accept: text/html' "http://$address/auth/nothing")" 404
