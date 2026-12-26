@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
+import { field, noteOf, refuse, sendForm } from '../../testing/forms.ts';
 import { mockFetch, openApp, VERSION } from '../../testing/open-app.tsx';
 
 const post = mockFetch({ needed: true, publicUrl: 'https://public.example.com' });
@@ -9,16 +10,7 @@ const DETAILS = { Name: 'Ada', Email: 'ada@example.com', Password: 'push the bou
 async function send(changes: Partial<typeof DETAILS> = {}) {
   openApp();
   await screen.findByRole('heading', { name: 'Create the admin account' });
-  for (const [label, value] of Object.entries({ ...DETAILS, ...changes })) {
-    fireEvent.change(field(label), { target: { value } });
-  }
-  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
-}
-
-const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
-
-function noteOf(label: string) {
-  return document.getElementById(field(label).getAttribute('aria-describedby') ?? '')?.textContent;
+  sendForm({ ...DETAILS, ...changes }, 'Create account');
 }
 
 test('shows the public address, and tells password managers what the fields are for', async () => {
@@ -72,8 +64,6 @@ test('sends the details once, however often someone clicks, and opens the app', 
   expect(window.location.pathname).toBe('/');
 });
 
-const refuse = (status: number, code: string, message: string) =>
-  Response.json({ error: { code, message } }, { status });
 const KEPT = ' What you typed is still here.';
 
 test.each([
