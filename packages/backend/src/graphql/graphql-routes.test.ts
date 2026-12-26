@@ -150,7 +150,21 @@ test.each([
   });
   expect(JSON.stringify(answer)).not.toContain('hunter2');
   expect(log).toHaveBeenCalledOnce();
-  expect(log.mock.lastCall?.[1]).toMatchObject({ message: 'The password is hunter2' });
+  // The message and the stack, to find the mistake with.
+  expect(log.mock.lastCall?.[1]).toMatch(/Error: The password is hunter2\n +at .*sample-schema\.ts/);
+});
+
+test("logs which field's database query failed, without its values", async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const { answer } = await send(sample, '{ boulder: failedQuery }');
+  expect(answer.errors?.[0]?.extensions?.code).toBe('INTERNAL_SERVER_ERROR');
+  expect(JSON.stringify(answer)).not.toContain('hunter2');
+  expect(log.mock.calls).toEqual([
+    [
+      'Unexpected error in a GraphQL request at boulder:',
+      'A query failed: relation "missing" does not exist',
+    ],
+  ]);
 });
 
 test("doesn't let other websites read answers", async () => {
