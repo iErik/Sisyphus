@@ -1,12 +1,15 @@
 import SchemaBuilder from '@pothos/core';
 import ComplexityPlugin from '@pothos/plugin-complexity';
 import DataloaderPlugin from '@pothos/plugin-dataloader';
+import type { Account } from '../accounts/accounts.ts';
 import type { Database } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
 
 /** What every resolver gets, besides its arguments. */
 export interface Context {
   database: Database;
+  /** Who sent the request. Not looked up when everything in the request is public. */
+  account: Account | undefined;
 }
 
 /**

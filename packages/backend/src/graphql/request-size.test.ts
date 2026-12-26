@@ -3,11 +3,15 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { startServer, type Server } from '../server.ts';
 import { AUTH_SETTINGS } from '../testing/auth-settings.ts';
 import { useTestDatabase } from '../testing/test-database.ts';
+import { FOR_ANYONE } from './access.ts';
 
 const LIMIT = 1_000_000;
 const run = vi.fn(() => 1);
 const schema = new GraphQLSchema({
-  query: new GraphQLObjectType({ name: 'Query', fields: { run: { type: GraphQLInt, resolve: run } } }),
+  query: new GraphQLObjectType({
+    name: 'Query',
+    fields: { run: { type: GraphQLInt, resolve: run, extensions: FOR_ANYONE } },
+  }),
 });
 
 const { url } = useTestDatabase();

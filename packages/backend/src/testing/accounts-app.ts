@@ -4,7 +4,7 @@ import { accounts, addressAttempts, failedSignIns } from '../accounts/accounts-t
 import type { AuthSettings } from '../accounts/auth.ts';
 import { createApp } from '../app.ts';
 import { applyMigrations, openDatabase } from '../database/database.ts';
-import { schema } from '../graphql/schema.ts';
+import { schema as publicSchema } from '../graphql/schema.ts';
 import { AUTH_SETTINGS } from './auth-settings.ts';
 import { useTestDatabase } from './test-database.ts';
 
@@ -12,7 +12,7 @@ export const PASSWORD = 'push the boulder up';
 export const ADA = { name: 'Ada', email: 'ada@example.com', password: PASSWORD };
 
 /** Gives a test file the whole server, and deletes every account and count before each test. */
-export function useAccountsApp() {
+export function useAccountsApp(schema = publicSchema) {
   const { url } = useTestDatabase();
   const database = openDatabase(url);
   beforeAll(() =>
@@ -46,7 +46,20 @@ export function useAccountsApp() {
     const text = typeof body === 'string' ? body : JSON.stringify(body);
     return request(path, { method: 'POST', headers: { origin }, body: text }, auth);
   };
-  return { database, request, post };
+  /** Sends a GraphQL query. */
+  const ask = (query: string, headers: Record<string, string> = {}) =>
+    request('/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ query }),
+    });
+  return { database, request, post, ask };
+}
+
+/** The headers that a browser sends after an answer that signed it in. */
+export function browserHeaders(answer: Response): Record<string, string> {
+  const cookie = answer.headers.getSetCookie()[0]?.split(';')[0] ?? '';
+  return { origin: AUTH_SETTINGS.publicUrl, cookie };
 }
 
 /** Keeps the log out of the test's output, and gives everything written to it. */

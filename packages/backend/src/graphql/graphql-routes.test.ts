@@ -1,6 +1,7 @@
 import { getIntrospectionQuery, type GraphQLSchema } from 'graphql';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { openDatabase, type Database } from '../database/database.ts';
+import { AUTH_SETTINGS } from '../testing/auth-settings.ts';
 import { createSampleSchema, SAMPLE_TABLES } from '../testing/sample-schema.ts';
 import { useTestDatabase } from '../testing/test-database.ts';
 import { graphqlRoutes } from './graphql-routes.ts';
@@ -25,7 +26,7 @@ function createRoutes(
   schema: GraphQLSchema,
   { queryEditor = false, stopping = new AbortController().signal } = {},
 ) {
-  return graphqlRoutes({ database, schema, queryEditor, stopping });
+  return graphqlRoutes({ database, schema, queryEditor, stopping, auth: AUTH_SETTINGS });
 }
 
 interface Answer {

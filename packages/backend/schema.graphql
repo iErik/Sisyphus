@@ -1,5 +1,20 @@
+"""A person's way into the workspace."""
+type Account {
+  email: String!
+  name: String!
+  role: Role!
+}
+
 type Query {
+  """Everyone with an account, ordered by name."""
+  accounts: [Account!]!
   server: Server!
+}
+
+"""What an account may do."""
+enum Role {
+  ADMIN
+  MEMBER
 }
 
 """The Sisyphus server that answers."""
