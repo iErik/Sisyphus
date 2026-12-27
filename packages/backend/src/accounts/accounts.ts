@@ -140,9 +140,12 @@ export async function explainEmailInUse<T>(
   } catch (error) {
     if (!isAPIError(error)) throw error;
     if ((await database.$count(accounts, eq(accounts.email, email))) === 0) throw error;
-    throw new ExpectedError('EMAIL_IN_USE', 'This email already has an account.');
+    throw emailInUse();
   }
 }
+
+export const emailInUse = () =>
+  new ExpectedError('EMAIL_IN_USE', 'This email already has an account.');
 
 async function refuseUnlessNeeded(database: Database | Transaction): Promise<void> {
   if (await isSetupNeeded(database)) return;

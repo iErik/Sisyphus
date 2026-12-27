@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ACCOUNT_LIMITS } from '@sisyphus/shared';
+import { hashPassword } from 'better-auth/crypto';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { accounts, failedSignIns, sessions } from '../accounts/accounts-tables.ts';
@@ -203,6 +204,17 @@ describe('at the same moment', () => {
   ])('refuses a change that another one overtakes: %s', async (_, other, code, failures) => {
     expect(await changeWhileWaiting(other, () => changePassword())).toBe(code);
     expect(await countFailures()).toBe(failures);
+  });
+
+  test.each([
+    ['password', () => changePassword()],
+    ['email', () => changeEmail('new@example.com')],
+  ])('counts no failure when a reset ends the session just before a change of the %s', async (_, change) => {
+    const reset = `update credential set password = '${await hashPassword(NEW_PASSWORD)}'; delete from session`;
+    // The request has checked its session by then, and waits to read the password.
+    const lock = 'lock table credential';
+    expect(await changeWhileWaiting(lock, change, reset)).toBe('NOT_SIGNED_IN');
+    expect(await countFailures()).toBe(0);
   });
 
   test('refuses a change that a reset overtakes', async () => {

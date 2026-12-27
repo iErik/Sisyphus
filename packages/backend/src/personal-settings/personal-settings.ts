@@ -4,9 +4,9 @@ import { and, eq, ne } from 'drizzle-orm';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import pg from 'pg';
 import { z } from 'zod';
-import { accountColumns, ACCOUNT_RULES, type Account } from '../accounts/accounts.ts';
+import { accountColumns, ACCOUNT_RULES, emailInUse, type Account } from '../accounts/accounts.ts';
 import { accounts, credentials, sessions } from '../accounts/accounts-tables.ts';
-import { notSignedIn } from '../accounts/permissions.ts';
+import { notSignedIn, requireAccount, requireSession } from '../accounts/permissions.ts';
 import type { Session } from '../accounts/sessions.ts';
 import { reserveFailure } from '../accounts/sign-in-limits.ts';
 import type { Database, Transaction } from '../database/database.ts';
@@ -31,21 +31,21 @@ const RULES = {
 
 export async function changeName(
   database: Database,
-  asker: Session | undefined,
+  asker: Account | undefined,
   input: z.input<typeof nameChange>,
 ): Promise<Account> {
-  if (!asker) throw notSignedIn();
-  return updateAccount(database, asker.account.id, readInput(nameChange, RULES, input));
+  const { id } = requireAccount(asker);
+  return updateAccount(database, id, readInput(nameChange, RULES, input));
 }
 
 /** Changes the email that someone signs in with. The new one works at once, and the old one stops. */
 export async function changeEmail(
   database: Database,
   authSecret: string,
-  asker: Session | undefined,
+  session: Session | undefined,
   input: z.input<typeof emailChange>,
 ): Promise<Account> {
-  if (!asker) throw notSignedIn();
+  const asker = requireSession(session);
   const { email, currentPassword } = readInput(emailChange, RULES, input);
   return withPassword(database, authSecret, asker, currentPassword, async (checkedHash) => {
     try {
@@ -66,10 +66,10 @@ export async function changeEmail(
 export async function changePassword(
   database: Database,
   authSecret: string,
-  asker: Session | undefined,
+  session: Session | undefined,
   input: z.input<typeof passwordChange>,
 ): Promise<Account> {
-  if (!asker) throw notSignedIn();
+  const asker = requireSession(session);
   const { newPassword, currentPassword } = readInput(passwordChange, RULES, input);
   return withPassword(database, authSecret, asker, currentPassword, async (checkedHash) => {
     // Takes a while, so it happens before anything is locked.
@@ -104,7 +104,9 @@ async function withPassword(
     .select({ email: accounts.email, hash: credentials.password })
     .from(accounts)
     .innerJoin(credentials, eq(credentials.userId, accounts.id))
-    .where(eq(accounts.id, asker.account.id));
+    // Whoever ended the session may have changed the password too. The old one isn't a wrong guess then.
+    .innerJoin(sessions, eq(sessions.userId, accounts.id))
+    .where(eq(sessions.id, asker.id));
   if (!stored?.hash) throw notSignedIn();
   const takeBack = await reserveFailure(database, authSecret, stored.email);
   let isFailure = false;
@@ -173,7 +175,6 @@ async function updateAccount(
 
 const WRONG_PASSWORD = 'WRONG_PASSWORD';
 const wrongPassword = () => new ExpectedError(WRONG_PASSWORD, 'The current password is wrong.');
-const emailInUse = () => new ExpectedError('EMAIL_IN_USE', 'This email already has an account.');
 
 /** Whether PostgreSQL refused something because it already exists. */
 function isDuplicate(error: unknown): boolean {

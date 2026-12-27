@@ -11,7 +11,7 @@ builder.mutationFields((t) => {
       description: 'Changes the name of your own account.',
       type: Account,
       args: { name: t.arg.string({ required: true }) },
-      resolve: (_, args, { database, session }) => feature.changeName(database, session, args),
+      resolve: (_, args, { database, account }) => feature.changeName(database, account, args),
     }),
     changeMyEmail: t.field({
       extensions: FOR_ACCOUNTS,
