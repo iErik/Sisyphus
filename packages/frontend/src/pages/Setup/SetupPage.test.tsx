@@ -1,7 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { field, noteOf, sendForm } from '../../testing/forms.ts';
-import { ADA, errorResponse, mockFetch, openApp, VERSION } from '../../testing/open-app.tsx';
+import { ADA, errorResponse, mockFetch, openApp } from '../../testing/open-app.tsx';
 
 const post = mockFetch({
   setup: { needed: true, publicUrl: 'https://public.example.com' },
@@ -49,7 +49,7 @@ test('goes to the first of several wrong fields, and keeps what was typed', asyn
   expect(field('Name').value).toBe('Ada');
 });
 
-test('sends the details once, however often someone clicks, and opens the app', async () => {
+test('sends the details once, however often someone clicks, and says that Sisyphus is ready', async () => {
   let answer!: (response: Response) => void;
   post.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
   await send();
@@ -61,10 +61,9 @@ test('sends the details once, however often someone clicks, and opens the app', 
     '{"name":"Ada","email":"ada@example.com","password":"push the boulder up"}',
   );
 
-  post.mockResolvedValue(Response.json(VERSION));
   answer(Response.json({ account: ADA }));
-  expect(await screen.findByText('Connected to Sisyphus 1.2.3')).toBeDefined();
-  expect(window.location.pathname).toBe('/');
+  await screen.findByRole('heading', { name: 'Sisyphus is ready' });
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Invite people' }));
 });
 
 const KEPT = ' What you typed is still here.';
@@ -82,9 +81,9 @@ test.each([
   expect(Object.keys(DETAILS).map((label) => field(label).value)).toEqual(Object.values(DETAILS));
 
   // It can be sent again.
-  post.mockResolvedValueOnce(Response.json({ account: ADA })).mockResolvedValue(Response.json(VERSION));
+  post.mockResolvedValueOnce(Response.json({ account: ADA }));
   fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
-  expect(await screen.findByText('Connected to Sisyphus 1.2.3')).toBeDefined();
+  await screen.findByRole('heading', { name: 'Sisyphus is ready' });
 });
 
 test('offers to sign in after someone else finished the setup', async () => {

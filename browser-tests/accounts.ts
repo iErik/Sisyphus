@@ -24,7 +24,8 @@ export async function fillInSetup(page: Page): Promise<void> {
 export async function createAccount(page: Page): Promise<void> {
   await fillInSetup(page);
   await page.getByRole('button', { name: 'Create account' }).click();
-  await page.waitForURL('/');
+  await page.getByRole('heading', { name: 'Sisyphus is ready' }).waitFor();
+  await page.goto('/');
 }
 
 /** Sends what a page of the app would send, and returns the answer. */

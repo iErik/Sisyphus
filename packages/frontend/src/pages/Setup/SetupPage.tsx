@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouteContext } from '@tanstack/react-router';
 import { AccountForm, type FieldErrors } from '../../components/AccountForm/AccountForm.tsx';
 import { CardLayout } from '../../components/CardLayout/CardLayout.tsx';
+import { PrimaryButton } from '../../components/PrimaryButton/PrimaryButton.tsx';
 import { TextField } from '../../components/TextField/TextField.tsx';
 import { RequestError, useApi } from '../../utils/api.ts';
 import { findEmailError } from '../../utils/find-email-error.ts';
@@ -14,7 +15,7 @@ const ALREADY_DONE = 'SETUP_ALREADY_DONE';
 
 const { name: nameLimits, password: passwordLimits } = ACCOUNT_LIMITS;
 
-/** Creates the first account of a new server, then opens the app. */
+/** Creates the first account of a new server, then offers to invite people. */
 export function SetupPage() {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -29,13 +30,27 @@ export function SetupPage() {
     onSuccess: ({ account }) => {
       rememberSetupIsDone();
       startSession(queryClient, api, account);
-      return navigate({ to: '/', replace: true });
     },
     onError: (error) => {
       if (isAlreadyDone(error)) rememberSetupIsDone();
     },
   });
 
+  if (create.isSuccess) {
+    return (
+      <CardLayout
+        title="Sisyphus is ready"
+        description="Your admin account is set up. Invite people by sending each of them a link."
+      >
+        <PrimaryButton
+          autoFocus
+          onClick={() => void navigate({ to: '/members', search: { invite: true }, replace: true })}
+        >
+          Invite people
+        </PrimaryButton>
+      </CardLayout>
+    );
+  }
   return (
     <CardLayout
       title="Create the admin account"
