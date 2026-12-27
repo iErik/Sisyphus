@@ -173,6 +173,37 @@ test('drops the data of someone when another tab signs in as someone else', asyn
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
+test('follows another tab that signs in or out before this one is signed in', async () => {
+  fetchMock.mockImplementation(() => Promise.resolve(Response.json(VERSION)));
+  const answerNow = fetch;
+  const askedWhoIsSignedIn = vi.fn();
+  // The first answer about the session never arrives.
+  vi.stubGlobal('fetch', (url: URL, init?: RequestInit) => {
+    if (url.pathname !== '/auth/session') return answerNow(url, init);
+    askedWhoIsSignedIn();
+    vi.stubGlobal('fetch', answerNow);
+    return new Promise(() => undefined);
+  });
+  openApp('/?from=here');
+  await waitFor(() => {
+    expect(askedWhoIsSignedIn).toHaveBeenCalled();
+  });
+  server.account = null;
+  tellOtherTabs(null);
+  await screen.findByRole('heading', { name: 'Sign in' });
+
+  // Hearing again that nobody is signed in keeps what someone typed.
+  const email = screen.getByLabelText('Email');
+  tellOtherTabs(null);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.getByLabelText('Email')).toBe(email);
+
+  server.account = GRACE;
+  tellOtherTabs(GRACE.id);
+  await screen.findByRole('button', { name: /Grace/ });
+  expect(window.location.search).toBe('?from=here');
+});
+
 test('tells the other tabs who signed in or out', async () => {
   const heard = vi.fn();
   const stop = listenToOtherTabs(heard);

@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { DropdownMenu } from 'radix-ui';
+import { useState } from 'react';
 import { useApi } from '../../utils/api.ts';
-import { tellOtherTabs } from '../../utils/other-tabs.ts';
-import { SIGN_OUT_KEY, type Account } from '../../utils/session.ts';
+import { endSession, isSigningOut, SIGN_OUT_KEY, type Account } from '../../utils/session.ts';
 import { Icon } from '../Icon/Icon.tsx';
 
 interface AvatarMenuProps {
@@ -16,21 +16,23 @@ interface AvatarMenuProps {
 export function AvatarMenu({ account, onSignOut }: AvatarMenuProps) {
   const api = useApi();
   const queryClient = useQueryClient();
+  const [isOpen, setIsOpen] = useState(false);
   const signOut = useMutation({
     mutationKey: SIGN_OUT_KEY,
-    mutationFn: () => api.post('/auth/sign-out'),
-    onSuccess: () => {
-      tellOtherTabs(null);
-      onSignOut();
-    },
+    mutationFn: () => endSession(api),
+    onSuccess: onSignOut,
   });
   const initials = findInitials(account.name);
   return (
     // Radix keeps the page still behind a modal menu with a style that the server's security policy blocks.
     <DropdownMenu.Root
       modal={false}
-      onOpenChange={(isOpen) => {
-        if (!isOpen && signOut.isError) signOut.reset();
+      open={isOpen}
+      onOpenChange={(shouldOpen) => {
+        // Stays open until the server answers, so that it can say why signing out failed.
+        if (signOut.isPending) return;
+        setIsOpen(shouldOpen);
+        if (!shouldOpen) signOut.reset();
       }}
     >
       <DropdownMenu.Trigger
@@ -56,7 +58,7 @@ export function AvatarMenu({ account, onSignOut }: AvatarMenuProps) {
           onSelect={(event) => {
             // Keeps the menu open, so that it can say why it failed.
             event.preventDefault();
-            if (queryClient.isMutating({ mutationKey: SIGN_OUT_KEY }) === 0) signOut.mutate();
+            if (!isSigningOut(queryClient)) signOut.mutate();
           }}
         >
           <Icon name="sign-out" />
@@ -73,7 +75,13 @@ export function AvatarMenu({ account, onSignOut }: AvatarMenuProps) {
   );
 }
 
+const characters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
 /** The first letter of the name, and of its last word if there are more. */
 function findInitials(name: string): string {
-  return (name.match(/^\S|(?<=\s)\S(?=\S*$)/gu) ?? []).join('').toUpperCase();
+  const words = name.split(/\s+/);
+  const initialWords = words.length > 1 ? [words[0], words.at(-1)] : words;
+  // Unlike `[...word]`, this keeps a letter together with its accent, and an emoji whole.
+  const initials = initialWords.map((word = '') => characters.segment(word).containing(0)?.segment);
+  return initials.join('').toUpperCase();
 }

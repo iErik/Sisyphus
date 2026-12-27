@@ -21,6 +21,9 @@ test.each([
   ['Ada Lovelace', 'AL'],
   ['Ada King of Lovelace', 'AL'],
   ['🪨 Émile', '🪨É'],
+  // Letters and flags that are made of several parts.
+  ['e\u0301mile 🇯🇵', 'E\u0301🇯🇵'],
+  ['👩‍🚀 Ada', '👩‍🚀A'],
 ])('shortens %s to %s', async (name, initials) => {
   server.account = { ...ADA, name };
   openApp('/nowhere');
@@ -38,9 +41,14 @@ test('signs out once, however often someone clicks', async () => {
   expect(post.mock.calls.map(([url]) => (url as URL).pathname)).toEqual(['/auth/sign-out']);
 });
 
-test('stays open and says why when signing out fails, until it is closed', async () => {
-  post.mockResolvedValue(errorResponse(500, 'INTERNAL_ERROR', 'Something went wrong.'));
+test('stays open while signing out, and says why it failed, until it is closed', async () => {
+  let fail!: () => void;
+  const error = errorResponse(500, 'INTERNAL_ERROR', 'Something went wrong.');
+  post.mockReturnValue(new Promise((resolve) => (fail = () => { resolve(error); })));
   fireEvent.click(await open());
+  await screen.findByText('Signing out…');
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+  fail();
   expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong.');
   expect(screen.getByRole('menuitem').textContent).toContain('Sign out');
 

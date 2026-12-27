@@ -20,6 +20,16 @@ export type LastSession = 'none' | 'ended' | 'signed-out';
 /** Marks the request that signs out. */
 export const SIGN_OUT_KEY = ['sign-out'];
 
+export function isSigningOut(queryClient: QueryClient): boolean {
+  return queryClient.isMutating({ mutationKey: SIGN_OUT_KEY }) > 0;
+}
+
+/** Signs out on the server, which every tab of this browser shares, and tells the other tabs. */
+export async function endSession(api: Api): Promise<void> {
+  await api.post('/auth/sign-out');
+  tellOtherTabs(null);
+}
+
 /** Remembers who just signed in, here and in the other tabs. */
 export function startSession(queryClient: QueryClient, api: Api, account: Account): void {
   queryClient.setQueryData(sessionQuery(api).queryKey, { account });

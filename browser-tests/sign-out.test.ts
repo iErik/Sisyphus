@@ -69,6 +69,10 @@ test('shows the same person in every tab when someone else signs in', async ({ p
   await inviteGrace(page);
   const otherTab = await context.newPage();
   await otherTab.goto('/sign-in');
+  const waitingTab = await context.newPage();
+  await waitingTab.goto('/sign-in');
   await signIn(otherTab, GRACE);
-  await expect(page.getByRole('button', { name: `GH, account menu for ${GRACE.name}` })).toBeVisible();
+  for (const tab of [page, waitingTab]) {
+    await expect(tab.getByRole('button', { name: `GH, account menu for ${GRACE.name}` })).toBeVisible();
+  }
 });

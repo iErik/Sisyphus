@@ -41,7 +41,7 @@ interface Visit {
 interface PagesProps {
   lastSession: LastSession;
   /** Says how the session of this visit stopped. */
-  onSessionStop: (how: 'ended' | 'signed-out') => void;
+  onSessionStop: (lastSession: LastSession) => void;
 }
 
 function Pages({ lastSession, onSessionStop }: PagesProps) {
@@ -61,14 +61,17 @@ function Pages({ lastSession, onSessionStop }: PagesProps) {
       },
     }),
   );
-  // All tabs share one session. Someone who signs out in one tab is signed out in this one too.
+  // All tabs share one session. Whoever signs in or out in one tab does so in this one too.
   useEffect(
     () =>
       listenToOtherTabs((accountId) => {
-        const account = queryClient.getQueryData(sessionQuery(api).queryKey)?.account;
-        if (account && account.id !== accountId) onSessionStop('signed-out');
+        const session = queryClient.getQueryData(sessionQuery(api).queryKey);
+        if (session && (session.account?.id ?? null) === accountId) return;
+        // Without an account here, this tab starts again where it is: it was at sign-in, or still
+        // waiting to hear who is signed in, and that answer can be out of date.
+        onSessionStop(session?.account ? 'signed-out' : lastSession);
       }),
-    [api, queryClient, onSessionStop],
+    [api, queryClient, lastSession, onSessionStop],
   );
   return (
     <QueryClientProvider client={queryClient}>
