@@ -1,5 +1,6 @@
 import { DEFAULT_PORT } from '@sisyphus/shared';
 import { z } from 'zod';
+import { findMissing, mailVariables, readMailSettings, type MailSettings } from '../email/mail-settings.ts';
 
 // The one in .env.example. Everyone can read it, so they could sign in as anyone.
 const PUBLIC_SECRET = 'not-a-secret-for-development-only';
@@ -38,6 +39,13 @@ const variables = z.object({
     ),
   WEB_UI_FOLDER: z.string().optional(),
   NODE_ENV: z.string().optional(),
+  ...mailVariables,
+});
+
+const checkedVariables = variables.superRefine((values, context) => {
+  for (const name of findMissing(values)) {
+    context.addIssue({ code: 'custom', path: [name], message: 'is empty, but the other SMTP settings need it' });
+  }
 });
 
 /** IPv4 written as IPv6. A range of those would never match, and would be ignored without a word. */
@@ -56,13 +64,15 @@ export interface Config {
   trustedProxies: string[];
   /** The built web UI to serve. In development there is none, because Vite serves it. */
   webUiFolder?: string | undefined;
+  /** Missing when Sisyphus can't send email. */
+  mail?: MailSettings | undefined;
   /** Turns on tools that only developers need. */
   isDevelopment: boolean;
 }
 
 /** Reads the settings from environment variables. Its errors name the variables, never their values. */
 export function readConfig(environment: NodeJS.ProcessEnv): Config {
-  const result = variables.safeParse(environment);
+  const result = checkedVariables.safeParse(environment);
   if (!result.success) {
     const problems = result.error.issues.map((issue) => {
       const name = issue.path.join('.');
@@ -84,6 +94,7 @@ export function readConfig(environment: NodeJS.ProcessEnv): Config {
     authSecret: result.data.AUTH_SECRET,
     trustedProxies: result.data.TRUSTED_PROXIES,
     webUiFolder: result.data.WEB_UI_FOLDER,
+    mail: readMailSettings(result.data),
     isDevelopment,
   };
 }

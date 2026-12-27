@@ -19,6 +19,44 @@ test('reads the settings', () => {
   });
 });
 
+const MAIL = { SMTP_HOST: 'smtp.example.com', SMTP_FROM: 'sisyphus@example.com' };
+const NO_MAIL = { SMTP_HOST: '', SMTP_PORT: '', SMTP_USER: '', SMTP_PASSWORD: '', SMTP_FROM: '', SMTP_ENCRYPTION: '' };
+
+test('reads the settings for email, and counts empty ones as not set', () => {
+  expect(readConfig(required).mail).toBeUndefined();
+  expect(readConfig({ ...required, ...NO_MAIL }).mail).toBeUndefined();
+  const basic = { host: 'smtp.example.com', port: 587, from: 'sisyphus@example.com', encrypted: true };
+  expect(readConfig({ ...required, ...NO_MAIL, ...MAIL }).mail).toEqual(basic);
+  const others = { SMTP_PORT: '465', SMTP_USER: 'ada', SMTP_PASSWORD: 'secret', SMTP_ENCRYPTION: 'off' };
+  const login = { user: 'ada', password: 'secret' };
+  expect(readConfig({ ...required, ...MAIL, ...others }).mail).toEqual({ ...basic, port: 465, login, encrypted: false });
+  expect(readConfig({ ...required, ...MAIL, SMTP_HOST: '::1', SMTP_ENCRYPTION: 'on' }).mail).toEqual({ ...basic, host: '::1' });
+});
+
+test.each([
+  [{ SMTP_HOST: 'secret' }, 'SMTP_FROM is missing'],
+  [{ SMTP_FROM: 'secret@example.com' }, 'SMTP_HOST is missing'],
+  [{ SMTP_PORT: '2525' }, 'SMTP_HOST is missing; SMTP_FROM is missing'],
+  [{ SMTP_ENCRYPTION: 'off' }, 'SMTP_HOST is missing; SMTP_FROM is missing'],
+  [{ SMTP_USER: 'secret' }, 'SMTP_HOST is missing; SMTP_FROM is missing; SMTP_PASSWORD is missing'],
+  [{ ...MAIL, SMTP_USER: 'secret' }, 'SMTP_PASSWORD is missing'],
+  [{ ...MAIL, SMTP_PASSWORD: 'secret' }, 'SMTP_USER is missing'],
+  [{ ...NO_MAIL, ...MAIL, SMTP_PASSWORD: 'secret' }, 'SMTP_USER is empty, but the other SMTP settings need it'],
+  [{ ...MAIL, SMTP_HOST: 'secret:25' }, 'SMTP_HOST must be'],
+  [{ ...MAIL, SMTP_HOST: 'smtp://secret' }, 'SMTP_HOST must be'],
+  [{ ...MAIL, SMTP_PORT: '0' }, 'SMTP_PORT must be'],
+  [{ ...MAIL, SMTP_PORT: '65536' }, 'SMTP_PORT must be'],
+  [{ ...MAIL, SMTP_FROM: 'Secret <secret@example.com>' }, 'SMTP_FROM must be'],
+  [{ ...MAIL, SMTP_FROM: 'secret@example.com, b@example.com' }, 'SMTP_FROM must be'],
+  [{ ...MAIL, SMTP_FROM: 'sécret@example.com' }, 'SMTP_FROM must be'],
+  [{ ...MAIL, SMTP_FROM: 'secret@exämple.com' }, 'SMTP_FROM must be'],
+  [{ ...MAIL, SMTP_ENCRYPTION: 'secret' }, 'SMTP_ENCRYPTION must be'],
+])('refuses the email settings %j without showing them', (settings, message) => {
+  const read = () => readConfig({ ...required, ...settings });
+  expect(read).toThrow(message);
+  expect(read).not.toThrow(/s[eé]cret|2525/i);
+});
+
 test('uses port 3000 by default', () => {
   expect(readConfig(required).port).toBe(3000);
 });

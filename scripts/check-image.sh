@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 
 # The shell's own settings would win over those in the .env file.
 unset PUBLIC_URL DATABASE_PASSWORD AUTH_SECRET TRUSTED_PROXIES LISTEN_ADDRESS
+unset SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD SMTP_FROM SMTP_ENCRYPTION
 # Below the ports that systems hand out, so that nothing takes it in the meantime. Docker's own choice
 # (port 0) doesn't work: if macOS already uses it, the container runs without any port.
 export LISTEN_PORT=$((20000 + RANDOM % 10000))
@@ -86,7 +87,7 @@ unwanted=$(in_app sh -c '
   true')
 equal 'private files in the image' "$unwanted" ''
 packages=$(in_app ls node_modules/.pnpm) || fail "can't list the packages"
-if grep -E '^(@playwright|drizzle-kit|eslint|typescript|vite|vitest)[@+]' <<<"$packages"; then
+if grep -E '^(@playwright|drizzle-kit|eslint|smtp-server|typescript|vite|vitest)[@+]' <<<"$packages"; then
   fail 'it has development packages'
 fi
 if in_app sh -c 'command -v npm || command -v pnpm'; then fail 'it has a package manager'; fi
@@ -124,5 +125,14 @@ public_secret=$(grep '^AUTH_SECRET=' .env.example) || fail '.env.example has no 
 # With a time limit, because a server that accepts it would keep running.
 message=$(compose run --rm --no-deps --env "$public_secret" app timeout 10 node packages/backend/src/index.ts 2>&1) || true
 [[ $message == *'AUTH_SECRET is the public one'* ]] || fail "with the public secret, it only says: $message"
+
+echo '== Email settings'
+# One that needs others. The error shows that the settings in .env reach the server.
+for setting in SMTP_HOST=mail SMTP_PORT=25 SMTP_USER=ada SMTP_PASSWORD=x SMTP_FROM=ada@example.com SMTP_ENCRYPTION=off; do
+  echo "$settings" >"$work/.env"
+  echo "$setting" >>"$work/.env"
+  message=$(compose run --rm --no-deps app timeout 10 node packages/backend/src/index.ts 2>&1) || true
+  [[ $message == *'the other SMTP settings need it'* ]] || fail "with only ${setting%=*}, it says: $message"
+done
 
 echo 'The image works'

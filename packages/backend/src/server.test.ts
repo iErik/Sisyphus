@@ -7,10 +7,11 @@ import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { startServer } from './server.ts';
 import { AUTH_SETTINGS } from './testing/auth-settings.ts';
 import { findFreePort } from './testing/find-free-port.ts';
+import { startRawServer } from './testing/mail-server.ts';
 import { writeMigrations } from './testing/sample-migrations.ts';
 import { useTestDatabase } from './testing/test-database.ts';
 
@@ -144,6 +145,43 @@ test('stops cleanly on two signals, even with a request that never finishes', as
   } finally {
     client.destroy();
     server.kill('SIGKILL');
+  }
+}, 15_000);
+
+const MAIL = { SMTP_HOST: 'localhost', SMTP_FROM: 'sisyphus@example.com', SMTP_ENCRYPTION: 'off' };
+
+test('starts without a working mail server, and warns about it', async () => {
+  const [port, closedPort] = [await findFreePort(), await findFreePort()];
+  const environment = { DATABASE_URL: stopping.url, PORT: port.toString(), ...ENVIRONMENT };
+  const server = spawnEntryPoint({ ...environment, ...MAIL, SMTP_PORT: closedPort.toString() });
+  try {
+    await once(server.stdout, 'data');
+    const [warning] = (await once(server.stderr, 'data')) as [Buffer];
+    expect(warning.toString()).toMatch(/^Can't send email: ECONNREFUSED.*\n$/);
+    expect((await fetch(`http://127.0.0.1:${port.toString()}/health`)).status).toBe(200);
+  } finally {
+    server.kill('SIGKILL');
+  }
+}, 15_000);
+
+test("stops at once while the mail server hasn't answered yet", async () => {
+  const port = await findFreePort();
+  const mailServer = await startRawServer(() => undefined);
+  const environment = { DATABASE_URL: stopping.url, PORT: port.toString(), ...ENVIRONMENT };
+  const server = spawnEntryPoint({ ...environment, ...MAIL, SMTP_PORT: mailServer.port.toString() });
+  const errors = text(server.stderr);
+  try {
+    await once(server.stdout, 'data');
+    await vi.waitFor(() => {
+      expect(mailServer.sockets).toHaveLength(1);
+    });
+    const exited = once(server, 'exit', { signal: AbortSignal.timeout(1500) });
+    server.kill('SIGTERM');
+    await exited;
+    expect([server.exitCode, await errors]).toEqual([0, '']);
+  } finally {
+    server.kill('SIGKILL');
+    await mailServer.close();
   }
 }, 15_000);
 
