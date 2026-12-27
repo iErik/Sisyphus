@@ -62,11 +62,11 @@ export function useAccountsApp(schema = publicSchema) {
     return request(path, { method: 'POST', headers: { origin }, body: text }, auth, from);
   };
   /** Sends a GraphQL query. */
-  const ask = (query: string, headers: Record<string, string> = {}) =>
+  const ask = (query: string, headers: Record<string, string> = {}, variables = {}) =>
     request('/graphql', {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...headers },
-      body: JSON.stringify({ query }),
+      body: JSON.stringify({ query, variables }),
     });
   /** Signs in, and gives the headers that a browser or the desktop app then sends. */
   const signIn = async (way: SignInWay): Promise<Record<string, string>> => {

@@ -4,6 +4,7 @@ import { builder } from './builder.ts';
 // Each feature adds its types and fields when it's imported.
 import '../accounts/accounts-schema.ts';
 import '../invites/invites-schema.ts';
+import '../personal-settings/personal-settings-schema.ts';
 import '../reset-links/reset-links-schema.ts';
 import '../server-info/server-info-schema.ts';
 

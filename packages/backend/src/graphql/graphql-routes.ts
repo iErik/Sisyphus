@@ -52,6 +52,7 @@ function checkAccess(database: Database, auth: Auth): Plugin {
     const context = args.contextValue as YogaInitialContext & Context & RenewalListener;
     const session = await findSession(auth, context.request.headers, options);
     context.account = requireAccount(session?.account);
+    context.session = session;
     if (session?.renewedCookie) context.onRenewed(session.renewedCookie);
     return session;
   };
@@ -77,7 +78,13 @@ export function graphqlRoutes(options: GraphqlOptions): Hono {
   const auth = createAuth(database, options.auth);
   const yoga = createYoga<RenewalListener>({
     schema,
-    context: () => ({ database, publicUrl: options.auth.publicUrl, account: undefined }),
+    context: () => ({
+      database,
+      publicUrl: options.auth.publicUrl,
+      authSecret: options.auth.authSecret,
+      account: undefined,
+      session: undefined,
+    }),
     // By default, Yoga lets every website read the answers.
     cors: false,
     graphiql: queryEditor,

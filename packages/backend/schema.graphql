@@ -36,6 +36,19 @@ type Invite {
 }
 
 type Mutation {
+  """
+  Changes the email you sign in with, and cancels a reset link for your account.
+  """
+  changeMyEmail(currentPassword: String!, email: String!): Account!
+
+  """Changes the name of your own account."""
+  changeMyName(name: String!): Account!
+
+  """
+  Changes your password, ends your other sessions and cancels a reset link for your account.
+  """
+  changeMyPassword(currentPassword: String!, newPassword: String!): Account!
+
   """Creates an invite. Only for admins."""
   createInvite(
     """At most 30 days away. 7 days if left out."""

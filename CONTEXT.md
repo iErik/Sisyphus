@@ -44,7 +44,7 @@ Lets one person create an account with a given role, through a link that an admi
 _Avoid_: Invitation, sign-up link
 
 **Reset link**:
-Lets one person set a new password for their account, without knowing the old one. An admin shares it, or whoever runs the server. It works once, until it expires, an admin revokes it, or a newer one for the same account replaces it.
+Lets one person set a new password for their account, without knowing the old one. An admin shares it, or whoever runs the server. It works once, until it expires, an admin revokes it, a newer one for the same account replaces it, or the person changes their email or password.
 _Avoid_: Recovery link, password link
 
 **Role**:
