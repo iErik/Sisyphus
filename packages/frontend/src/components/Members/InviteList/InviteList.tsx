@@ -2,8 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useApi } from '../../../utils/api.ts';
-import { formatDaysFromNow } from '../../../utils/dates.ts';
-import { invitesQuery, type Invite } from '../../../utils/invites.ts';
+import { formatDaysLeft } from '../../../utils/dates.ts';
+import { invitesQuery, isInviteListed, type Invite } from '../../../utils/invites.ts';
 import { ROLE_NAMES } from '../../../utils/role-names.ts';
 import { LoadStatus } from '../../LoadStatus/LoadStatus.tsx';
 import { MembersSection } from '../MembersSection/MembersSection.tsx';
@@ -11,9 +11,8 @@ import { RevokeInviteWindow } from '../RevokeInviteWindow/RevokeInviteWindow.tsx
 
 /** The invites that still work. Only for admins. */
 export function InviteList() {
-  const query = invitesQuery(useApi());
   const queryClient = useQueryClient();
-  const invites = useQuery(query);
+  const invites = useQuery(invitesQuery(useApi()));
   const [revoking, setRevoking] = useState<Invite>();
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -23,8 +22,7 @@ export function InviteList() {
     flushSync(() => {
       setRevoking(undefined);
     });
-    const open = queryClient.getQueryData(query.queryKey)?.invites ?? [];
-    if (!open.some(({ id }) => id === revoking?.id)) titleRef.current?.focus();
+    if (revoking && !isInviteListed(queryClient, revoking.id)) titleRef.current?.focus();
   };
 
   return (
@@ -67,7 +65,7 @@ function InviteRow({ invite, onRevoke }: { invite: Invite; onRevoke: () => void 
           {invite.note ?? 'No note'}
         </p>
         <div className="flex shrink-0 flex-wrap gap-x-4">
-          <p>Expires {formatDaysFromNow(new Date(invite.expiresAt))}</p>
+          <p>Expires {formatDaysLeft(new Date(invite.expiresAt))}</p>
           <p className="sm:w-16 sm:text-right">{ROLE_NAMES[invite.role]}</p>
         </div>
       </div>

@@ -5,6 +5,7 @@ import { test } from './installation.ts';
 
 test('shows everyone to admins and members, opened with the keyboard alone', async ({ page }) => {
   await createAccount(page);
+  await createInvite(page, 'Contractor');
   await inviteGrace(page);
 
   for (const you of [ADA, GRACE]) {
@@ -18,8 +19,9 @@ test('shows everyone to admins and members, opened with the keyboard alone', asy
 
     await expect(page).toHaveURL('/members');
     const label = (person: typeof ADA) => person.name + (person === you ? ' (you)' : '') + person.email;
-    await expect(page.getByRole('listitem')).toHaveText([`AL${label(ADA)}Admin`, `GH${label(GRACE)}Member`]);
+    await expect(page.getByRole('list').first().getByRole('listitem')).toHaveText([`AL${label(ADA)}Admin`, `GH${label(GRACE)}Member`]);
     await expect(page.getByRole('heading', { name: 'Open invites' })).toHaveCount(you === ADA ? 1 : 0);
+    await expect(page.getByText('Contractor')).toHaveCount(you === ADA ? 1 : 0);
     await expectAccessible(page);
   }
 });
@@ -48,15 +50,23 @@ test('revokes an invite with the keyboard alone, and keeps the focus where someo
 
   // The server takes its time, and then the connection breaks.
   let fail!: () => void;
-  const isTime = new Promise<void>((resolve) => (fail = resolve));
+  const failure = new Promise<void>((resolve) => (fail = resolve));
   await page.route('**/graphql', async (route) => {
-    await isTime;
+    await failure;
     await route.abort('connectionrefused');
   });
   for (const key of ['Enter', 'Tab', 'Enter']) await keyboard.press(key);
   await expect(focused).toHaveText('Revoking…');
   // Chromium lets a page refuse only the first Escape, unless the dialog says otherwise.
   for (let press = 0; press < 3; press++) await keyboard.press('Escape');
+  await expect(focused).toHaveText('Revoking…');
+  // Browsers that don't know that attribute close it, and the page opens it again.
+  await dialog.evaluate((element) => {
+    element.removeAttribute('closedby');
+    element.addEventListener('close', () => (element.dataset.closed = 'yes'));
+  });
+  for (let press = 0; press < 3; press++) await keyboard.press('Escape');
+  await expect(dialog).toHaveAttribute('data-closed', 'yes');
   await expect(focused).toHaveText('Revoking…');
   fail();
   await expect(dialog.getByRole('alert')).toContainText('Can’t reach the server');

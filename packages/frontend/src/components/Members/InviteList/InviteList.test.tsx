@@ -13,16 +13,20 @@ const refusal = (code: string, message: string) => ({ errors: [{ message, extens
 
 type Answer = object | Promise<Response>;
 
+const NEVER = new Promise<Response>(() => undefined);
+const send = (answer: Answer) =>
+  answer instanceof Promise ? answer : Promise.resolve(Response.json(answer));
+
 /** Answers the questions of the page. `invites` are the answers to its first, second… time asking. */
-function answer({ invites, revoke = REVOKED }: { invites: object[]; revoke?: Answer }) {
+function answer({ invites, revoke = REVOKED }: { invites: [Answer, ...Answer[]]; revoke?: Answer }) {
   const asked: string[] = [];
-  const [last] = invites.slice(-1);
+  const answers = [...invites];
   fetchMock.mockImplementation((_, init) => {
     const name = /(query|mutation) (\w+)/.exec(init?.body as string)?.[2] ?? '';
     asked.push(name);
     if (name === 'Accounts') return Promise.resolve(Response.json({ data: { accounts: [] } }));
-    if (name === 'Invites') return Promise.resolve(Response.json(invites.shift() ?? last));
-    return revoke instanceof Promise ? revoke : Promise.resolve(Response.json(revoke));
+    if (name !== 'Invites') return send(revoke);
+    return send((answers.length > 1 ? answers.shift() : answers[0]) ?? {});
   });
   return { timesAsked: (name: string) => asked.filter((other) => other === name).length };
 }
@@ -119,6 +123,17 @@ test('counts an invite that was revoked already as done', async () => {
   confirm();
   await screen.findByText(/^No open invites/);
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test.each(['INVITE_USED', 'INVITE_EXPIRED'])('never gives the focus to a row that is about to go: %s', async (code) => {
+  // The list is still being refreshed when someone closes the window.
+  answer({ invites: [list(ANA), NEVER], revoke: refusal(code, 'Too late.') });
+  await openWindow();
+  confirm();
+  await screen.findByText('Too late.');
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(document.activeElement?.textContent).toBe('Open invites');
+  expect(screen.queryByText('Ana, design')).toBeNull();
 });
 
 test('says why an invite can’t be revoked, and refreshes the list', async () => {

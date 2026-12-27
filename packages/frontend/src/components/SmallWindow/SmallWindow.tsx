@@ -18,6 +18,8 @@ interface SmallWindowProps {
 export function SmallWindow({ title, description, isBusy, onClose, children }: SmallWindowProps) {
   const id = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  /** What has the focus in the window, or had it last. */
+  const focusedRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     dialog?.showModal();
@@ -30,6 +32,9 @@ export function SmallWindow({ title, description, isBusy, onClose, children }: S
       aria-describedby={`${id}-description`}
       closedby={isBusy ? 'none' : 'closerequest'}
       className="m-auto w-120 max-w-[calc(100vw-2rem)] rounded-[32px] border border-menu-line bg-card px-7 pt-7 pb-6 text-primary shadow-window backdrop:bg-page/72"
+      onFocus={({ target }) => {
+        focusedRef.current = target;
+      }}
       onCancel={(event) => {
         if (isBusy) event.preventDefault();
       }}
@@ -37,8 +42,14 @@ export function SmallWindow({ title, description, isBusy, onClose, children }: S
         // React's development mode closes it and opens it again.
         if (dialog.open) return;
         // Browsers that don't know `closedby` close it at a second Escape, whatever `onCancel` does.
-        if (isBusy) dialog.showModal();
-        else onClose();
+        if (!isBusy) {
+          onClose();
+          return;
+        }
+        // Opening it moves the focus to the first button.
+        const focused = focusedRef.current;
+        dialog.showModal();
+        focused?.focus();
       }}
     >
       <h2 id={`${id}-title`} className="text-[28px]/[34px] font-medium tracking-[-0.02em]">

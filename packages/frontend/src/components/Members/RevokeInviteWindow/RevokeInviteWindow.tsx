@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { graphql } from '../../../graphql/index.ts';
 import { RequestError, useApi } from '../../../utils/api.ts';
-import { formatDaysFromNow } from '../../../utils/dates.ts';
-import { invitesQuery, type Invite } from '../../../utils/invites.ts';
+import { formatDaysLeft } from '../../../utils/dates.ts';
+import { refreshInvites, unlistInvite, type Invite } from '../../../utils/invites.ts';
 import { ROLE_NAMES } from '../../../utils/role-names.ts';
 import { Button } from '../../Button/Button.tsx';
 import { Notice } from '../../Notice/Notice.tsx';
@@ -17,6 +17,8 @@ const RevokeInvite = graphql(`
 `);
 
 const REVOKE_KEY = ['revoke-invite'];
+/** The server's errors for an invite that doesn't work anymore. */
+const GONE = ['INVITE_REVOKED', 'INVITE_USED', 'INVITE_EXPIRED', 'INVITE_UNKNOWN'];
 
 interface RevokeInviteWindowProps {
   invite: Invite;
@@ -28,26 +30,25 @@ interface RevokeInviteWindowProps {
 export function RevokeInviteWindow({ invite, onClose }: RevokeInviteWindowProps) {
   const api = useApi();
   const queryClient = useQueryClient();
-  const { queryKey } = invitesQuery(api);
   const revoke = useMutation({
     mutationKey: REVOKE_KEY,
     mutationFn: async () => {
       try {
         await api.query(RevokeInvite, { id: invite.id });
       } catch (error) {
+        const code = error instanceof RequestError ? error.code : undefined;
+        if (!code || !GONE.includes(code)) throw error;
+        // Even when this window still has to say why, so that the focus never returns to its row.
+        unlistInvite(queryClient, invite.id);
         // Another admin was first, or the answer to an earlier try got lost.
-        if (!(error instanceof RequestError) || error.code !== 'INVITE_REVOKED') throw error;
+        if (code !== 'INVITE_REVOKED') throw error;
       }
     },
     onSuccess: () => {
-      queryClient.setQueryData(
-        queryKey,
-        (old) => old && { invites: old.invites.filter(({ id }) => id !== invite.id) },
-      );
+      unlistInvite(queryClient, invite.id);
     },
     onSettled: () => {
-      // Also after a failure, because someone can have used the invite in the meantime.
-      void queryClient.invalidateQueries({ queryKey });
+      void refreshInvites(queryClient);
     },
   });
   const isRevoking = () => queryClient.isMutating({ mutationKey: REVOKE_KEY }) > 0;
@@ -66,7 +67,7 @@ export function RevokeInviteWindow({ invite, onClose }: RevokeInviteWindowProps)
       )}
       <div className="mt-7 flex justify-end gap-2">
         <Button
-          look="second"
+          look="secondary"
           isBusy={revoke.isPending}
           onClick={() => {
             if (!isRevoking()) onClose();
@@ -91,5 +92,5 @@ export function RevokeInviteWindow({ invite, onClose }: RevokeInviteWindowProps)
 
 function describeLink({ note, role, expiresAt }: Invite): string {
   if (note) return `The link for “${note}”`;
-  return `The ${ROLE_NAMES[role].toLowerCase()} link that expires ${formatDaysFromNow(new Date(expiresAt))}`;
+  return `The ${ROLE_NAMES[role].toLowerCase()} link that expires ${formatDaysLeft(new Date(expiresAt))}`;
 }

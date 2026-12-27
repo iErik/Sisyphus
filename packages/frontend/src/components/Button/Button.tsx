@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 
 const LOOKS = {
   main: 'border-line bg-action font-semibold text-on-action',
-  second: 'border-line bg-field',
+  secondary: 'border-line bg-field',
   danger: 'border-danger-button-line bg-danger-button font-semibold text-danger',
 };
 
