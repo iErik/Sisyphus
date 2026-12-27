@@ -1,5 +1,4 @@
-import crypto, { createHash } from 'node:crypto';
-import { syncBuiltinESMExports } from 'node:module';
+import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { accounts, credentials, sessions } from '../accounts/accounts-tables.ts';
@@ -8,15 +7,17 @@ import {
   ADA,
   browserHeaders,
   captureLog,
+  countHashes,
   expectNoSecrets,
   PASSWORD,
+  refusalOf,
   useAccountsApp,
 } from '../testing/accounts-app.ts';
 import { AUTH_SETTINGS } from '../testing/auth-settings.ts';
 import { invites } from './invites-tables.ts';
 import { createInvite, listOpenInvites, revokeInvite } from './invites.ts';
 
-const { database, request, post, ask } = useAccountsApp();
+const { database, request, post, ask, changeWhileWaiting } = useAccountsApp();
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
 const NOW = Date.now();
@@ -169,30 +170,10 @@ describe('revoking an invite', () => {
     ['someone accepts it', 'used_at = now()', 'INVITE_USED'],
   ])('is refused when %s at the same time', async (_, change, code) => {
     const { invite } = await create();
-    const answer = await changeWhileWaiting(change, () => sendRevoke(invite.id));
+    const answer = await changeWhileWaiting(`update invite set ${change}`, () => sendRevoke(invite.id));
     expect(codeOf(answer)).toBe(code);
   });
 });
-
-/** Changes every invite at the moment when `work` waits to change one. */
-async function changeWhileWaiting<T>(change: string, work: () => Promise<T>): Promise<T> {
-  const other = await database.$client.connect();
-  try {
-    await other.query(`begin; update invite set ${change}`);
-    const working = work();
-    await vi.waitFor(async () => {
-      const { rowCount } = await database.$client.query(
-        "select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
-      );
-      expect(rowCount).toBe(1);
-    });
-    await other.query('commit');
-    return await working;
-  } finally {
-    // Closes the connection, which undoes everything if the test failed halfway.
-    other.release(true);
-  }
-}
 
 test.each([
   ['a member', 'NOT_ALLOWED'],
@@ -226,18 +207,6 @@ const GRACE = { name: 'Grace', email: 'grace@example.com', password: PASSWORD };
 const check = (token: unknown) => post('/auth/invite/check', { token });
 const accept = (token: unknown, details: object = {}, origin?: string) =>
   post('/auth/invite/accept', { ...GRACE, ...details, token }, origin);
-const refusalOf = async (response: Response) => {
-  const { error } = (await response.json()) as { error: { code: string } };
-  return [response.status, error.code];
-};
-
-/** Counts the passwords that get hashed from now on. */
-function countHashes(): () => number {
-  const spy = vi.spyOn(crypto, 'scrypt');
-  // Makes the library, which imported it by name, use the spy too.
-  syncBuiltinESMExports();
-  return () => spy.mock.calls.length;
-}
 
 describe('accepting an invite', () => {
   test.each(['admin', 'member'])('creates an account with the role %s, and signs it in', async (role) => {
@@ -351,7 +320,7 @@ describe('accepting an invite', () => {
     ['expired', "expires_at = '2020-01-01'", 'INVITE_EXPIRED'],
   ])('refuses an invite that is %s while it waits', async (_, change, code) => {
     const token = tokenOf(await create());
-    const response = await changeWhileWaiting(change, () => accept(token));
+    const response = await changeWhileWaiting(`update invite set ${change}`, () => accept(token));
     expect(await refusalOf(response)).toEqual([410, code]);
     expect(await database.$count(accounts)).toBe(1);
   });

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { accountsRoutes } from './accounts/accounts-routes.ts';
+import { authRules } from './accounts/auth-http.ts';
 import { answerError, answerNotFound } from './error-answers.ts';
 import { graphqlRoutes, type GraphqlOptions } from './graphql/graphql-routes.ts';
 import { healthRoutes } from './health/health-routes.ts';
@@ -22,6 +23,7 @@ export function createApp(options: AppOptions): Hono {
   // It comes first, so that it covers every route.
   app.route('/', originCheck(options.browserOrigins));
   app.route('/', healthRoutes(options.database));
+  app.route('/', authRules());
   app.route('/', accountsRoutes(options.database, options.auth));
   app.route('/', invitesRoutes(options.database, options.auth));
   app.route('/', graphqlRoutes(options));
