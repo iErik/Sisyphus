@@ -2,7 +2,7 @@
 import { z } from 'zod/mini';
 import { ONE_LINE } from './one-line.ts';
 
-/** How many characters each field may have. The library that keeps the passwords uses these too. */
+/** How many characters each field may have, counted as `countCharacters` does. */
 export const ACCOUNT_LIMITS = {
   name: { max: 100 },
   email: { max: 254 },

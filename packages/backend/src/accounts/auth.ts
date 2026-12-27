@@ -42,7 +42,9 @@ export function createAuth(
     emailAndPassword: {
       enabled: true,
       minPasswordLength: ACCOUNT_LIMITS.password.min,
-      maxPasswordLength: ACCOUNT_LIMITS.password.max,
+      // Our own rules check passwords first. The library counts an emoji such as 🪨 as 2 characters and
+      // our rules count it as 1, so its limit has to be twice as high to never refuse what they allow.
+      maxPasswordLength: 2 * ACCOUNT_LIMITS.password.max,
     },
     user: {
       additionalFields: {
