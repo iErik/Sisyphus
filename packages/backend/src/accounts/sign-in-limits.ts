@@ -80,6 +80,7 @@ function hashEmail(authSecret: string, email: string): string {
  */
 export async function deleteOldCounts(database: Database): Promise<void> {
   const now = Date.now();
+  const addressWindow = Math.max(ADDRESS_LIMIT.window, RESET_ADDRESS_LIMIT.window);
   // Skipping locked rows keeps deletions that run at once from waiting for each other.
   const oldFailures = database
     .select({ emailHash: failedSignIns.emailHash })
@@ -89,7 +90,7 @@ export async function deleteOldCounts(database: Database): Promise<void> {
   const oldAddresses = database
     .select({ id: addressAttempts.id })
     .from(addressAttempts)
-    .where(lte(addressAttempts.lastRequest, now - ADDRESS_LIMIT.window * 1000))
+    .where(lte(addressAttempts.lastRequest, now - addressWindow * 1000))
     .for('update', { skipLocked: true });
   await database.delete(failedSignIns).where(inArray(failedSignIns.emailHash, oldFailures));
   await database.delete(addressAttempts).where(inArray(addressAttempts.id, oldAddresses));

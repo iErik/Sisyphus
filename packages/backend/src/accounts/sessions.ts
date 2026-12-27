@@ -56,6 +56,10 @@ export async function signIn(
     if (after?.hash !== before?.hash) {
       isFailure = true;
       await database.delete(sessions).where(eq(sessions.token, token));
+      // A reset also forgets failures, including the one that this attempt counted in advance. Taking it
+      // back first keeps it from counting twice when it's still there.
+      await takeBack();
+      await reserveFailure(database, settings.authSecret, credentials.email);
       throw wrongCredentials();
     }
     return { account: user, ...readSessionCookie(response.headers) };

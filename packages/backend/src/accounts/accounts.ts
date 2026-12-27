@@ -33,7 +33,7 @@ const newPassword = z.object({ password: accountDetails.shape.password });
 
 /** Checks what someone sent as their new password. */
 export function readNewPassword(input: unknown): string {
-  return readInput(newPassword, ACCOUNT_RULES, input).password;
+  return readInput(newPassword, { password: ACCOUNT_RULES.password }, input).password;
 }
 
 const credentials = z.object({

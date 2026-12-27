@@ -89,9 +89,12 @@ test('lets in someone who was locked out by failed sign-ins', async () => {
   expect(await signInWith(NEW_PASSWORD)).toBe(200);
 });
 
-test('refuses a sign-in with the old password that a reset overtakes, and counts it', async () => {
-  const reset = "update credential set password = 'new'; delete from session";
-  expect(await changeWhileWaiting(reset, () => signInWith(PASSWORD))).toBe(401);
+test.each([
+  ['keeps', ''],
+  ['forgets', 'delete from failed_sign_in'],
+])('refuses and counts a sign-in that a new password overtakes, which %s failures', async (_, last) => {
+  const change = "update credential set password = 'new'; delete from session";
+  expect(await changeWhileWaiting(change, () => signInWith(PASSWORD), last)).toBe(401);
   expect(await database.$count(sessions)).toBe(0);
   expect(await database.select().from(failedSignIns)).toMatchObject([{ count: 1 }]);
 });
@@ -135,6 +138,8 @@ test('refuses a password that breaks the rules, and accepts the longest one of e
   for (const password of ['too short', `${longest}🪨`, undefined]) {
     expect(await refusalOf(await use({ password }))).toEqual([400, 'INVALID_INPUT']);
   }
+  const { error } = (await (await send('/auth/reset-link/use', null)).json()) as { error: { message: string } };
+  expect(error.message).toMatch(/^The password must have [^.]+\.$/);
   expect((await use({ password: longest })).status).toBe(200);
   expect(await signInWith(longest)).toBe(200);
 });

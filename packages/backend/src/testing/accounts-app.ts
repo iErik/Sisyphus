@@ -76,7 +76,11 @@ export function useAccountsApp(schema = publicSchema) {
     return { origin, authorization: `Bearer ${token}` };
   };
   /** Saves other changes, given as SQL, at the moment when `work` waits for what they lock. */
-  const changeWhileWaiting = async <T>(changes: string, work: () => Promise<T>): Promise<T> => {
+  const changeWhileWaiting = async <T>(
+    changes: string,
+    work: () => Promise<T>,
+    lastChanges = '',
+  ): Promise<T> => {
     const other = await database.$client.connect();
     try {
       await other.query(`begin; ${changes}`);
@@ -87,7 +91,7 @@ export function useAccountsApp(schema = publicSchema) {
         );
         expect(rowCount).toBe(1);
       });
-      await other.query('commit');
+      await other.query(`${lastChanges}; commit`);
       return await working;
     } finally {
       // Closes the connection, which undoes everything if the test failed halfway.
