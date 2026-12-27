@@ -1,6 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import { RequestError, type Api } from './api.ts';
-import { isSigningOut, sessionQuery, type Session } from './session.ts';
+import { isSigningOut, sessionCheckQuery, sessionQuery } from './session.ts';
 
 /**
  * A cache for one session. When the server refuses a request because nobody is signed in, this asks
@@ -10,12 +10,7 @@ import { isSigningOut, sessionQuery, type Session } from './session.ts';
 export function createQueryClient(api: Api, onSessionEnd: () => void): QueryClient {
   const checkSession = async () => {
     const before = queryClient.getQueryData(sessionQuery(api).queryKey);
-    // Keeps this answer apart. If signing out then fails, the page still belongs to the same person,
-    // and the next refused request has to notice that they aren't signed in.
-    const now = await queryClient.query({
-      queryKey: ['session-check'],
-      queryFn: () => api.get<Session>('/auth/session'),
-    });
+    const now = await queryClient.query(sessionCheckQuery(api));
     if (now.account?.id === before?.account?.id) return;
     if (!isSigningOut(queryClient)) onSessionEnd();
   };

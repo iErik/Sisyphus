@@ -39,6 +39,16 @@ function answerLater() {
   };
 }
 
+/** Lets the test answer the next question about who is signed in, instead of `server`. */
+function holdNextSessionCheck() {
+  const answerNow = fetch;
+  vi.stubGlobal('fetch', (url: URL, init?: RequestInit) => {
+    if (url.pathname !== '/auth/session') return answerNow(url, init);
+    vi.stubGlobal('fetch', answerNow);
+    return fetchMock(url, init);
+  });
+}
+
 /** Signs out, and waits for the sign-in page. */
 async function signOut() {
   server.account = null;
@@ -135,13 +145,7 @@ test("doesn't reload the page of the next person when an old check of the sessio
   await screen.findByText('Connected to Sisyphus 1.2.3');
   fetchMock.mockResolvedValueOnce(REFUSED());
   const answerCheck = answerLater();
-  // Only the next check of the session waits for the test.
-  const answerNow = fetch;
-  vi.stubGlobal('fetch', (url: URL, init?: RequestInit) => {
-    if (url.pathname !== '/auth/session') return answerNow(url, init);
-    vi.stubGlobal('fetch', answerNow);
-    return fetchMock(url, init);
-  });
+  holdNextSessionCheck();
   refresh();
   await waitFor(() => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -175,18 +179,12 @@ test('drops the data of someone when another tab signs in as someone else', asyn
 
 test('follows another tab that signs in or out before this one is signed in', async () => {
   fetchMock.mockImplementation(() => Promise.resolve(Response.json(VERSION)));
-  const answerNow = fetch;
-  const askedWhoIsSignedIn = vi.fn();
   // The first answer about the session never arrives.
-  vi.stubGlobal('fetch', (url: URL, init?: RequestInit) => {
-    if (url.pathname !== '/auth/session') return answerNow(url, init);
-    askedWhoIsSignedIn();
-    vi.stubGlobal('fetch', answerNow);
-    return new Promise(() => undefined);
-  });
+  fetchMock.mockReturnValueOnce(new Promise(() => undefined));
+  holdNextSessionCheck();
   openApp('/?from=here');
   await waitFor(() => {
-    expect(askedWhoIsSignedIn).toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
   server.account = null;
   tellOtherTabs(null);

@@ -47,3 +47,11 @@ export function sessionQuery(api: Api) {
     gcTime: Infinity,
   });
 }
+
+/**
+ * Asks again who is signed in, and keeps the answer apart. If signing out then fails, the page still
+ * belongs to the same person, and the next refused request has to notice that they aren't signed in.
+ */
+export function sessionCheckQuery(api: Api) {
+  return { ...sessionQuery(api), queryKey: ['session-check'], staleTime: 0 };
+}

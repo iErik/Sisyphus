@@ -21,7 +21,7 @@ export function App({ serverAddress }: AppProps) {
       <Pages
         key={visit.number}
         lastSession={visit.lastSession}
-        onSessionStop={(lastSession) => {
+        onNewVisit={(lastSession) => {
           // An answer that arrives late can't reload the page of the next person.
           setVisit((current) =>
             current === visit ? { number: visit.number + 1, lastSession } : current,
@@ -40,15 +40,15 @@ interface Visit {
 
 interface PagesProps {
   lastSession: LastSession;
-  /** Says how the session of this visit stopped. */
-  onSessionStop: (lastSession: LastSession) => void;
+  /** Starts a new visit, and tells it how the last session in this tab stopped. */
+  onNewVisit: (lastSession: LastSession) => void;
 }
 
-function Pages({ lastSession, onSessionStop }: PagesProps) {
+function Pages({ lastSession, onNewVisit }: PagesProps) {
   const api = useApi();
   const [queryClient] = useState(() =>
     createQueryClient(api, () => {
-      onSessionStop('ended');
+      onNewVisit('ended');
     }),
   );
   const [router] = useState(() =>
@@ -57,7 +57,7 @@ function Pages({ lastSession, onSessionStop }: PagesProps) {
       queryClient,
       lastSession,
       onSignOut: () => {
-        onSessionStop('signed-out');
+        onNewVisit('signed-out');
       },
     }),
   );
@@ -69,9 +69,9 @@ function Pages({ lastSession, onSessionStop }: PagesProps) {
         if (session && (session.account?.id ?? null) === accountId) return;
         // Without an account here, this tab starts again where it is: it was at sign-in, or still
         // waiting to hear who is signed in, and that answer can be out of date.
-        onSessionStop(session?.account ? 'signed-out' : lastSession);
+        onNewVisit(session?.account ? 'signed-out' : lastSession);
       }),
-    [api, queryClient, lastSession, onSessionStop],
+    [api, queryClient, lastSession, onNewVisit],
   );
   return (
     <QueryClientProvider client={queryClient}>
