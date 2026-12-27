@@ -225,12 +225,15 @@ describe('while someone changes how they sign in', () => {
     for (let i = 0; i < 12; i++) {
       const [account] = await database.select().from(accounts);
       const token = await createReset(account?.email);
-      const changing = run(`mutation { ${change(i)} { email } }`);
-      // Spread over the whole change, which spends most of its time on the password.
-      const sending = Array.from({ length: 6 }, async (__, step) => {
-        await new Promise((resolve) => setTimeout(resolve, step * 25));
-        return sendReset(token);
-      });
+      const changed = new AbortController();
+      const changing = run(`mutation { ${change(i)} { email } }`).finally(() => { changed.abort(); });
+      const sending: Promise<string>[] = [];
+      // Spread over the whole change, however long the password takes here, and once after it.
+      while (!changed.signal.aborted) {
+        sending.push(sendReset(token));
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      sending.push(sendReset(token));
       expect((await changing).code).toBe('ok');
       for (const code of await Promise.all(sending)) outcomes.add(code);
       const links = await database.select().from(resetLinks).where(eq(resetLinks.accountId, account?.id ?? ''));
