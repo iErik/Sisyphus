@@ -18,6 +18,12 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:?run the command under "Run your own server" in README.md}
       AUTH_SECRET: ${AUTH_SECRET:?run the command under "Run your own server" in README.md}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_ENCRYPTION: ${SMTP_ENCRYPTION:-}
     ports:
       # Only this machine by default, because whoever opens a new server first becomes its admin.
       - ${LISTEN_ADDRESS:-127.0.0.1}:${LISTEN_PORT:-3000}:3000

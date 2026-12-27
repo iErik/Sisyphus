@@ -7,6 +7,8 @@ import type { GraphQLSchema } from 'graphql';
 import { createApp } from './app.ts';
 import type { Config } from './config/config.ts';
 import { applyMigrations, openDatabase, requireConnection } from './database/database.ts';
+import { describeError } from './database/describe-error.ts';
+import { createMailer } from './email/mailer.ts';
 import { schema as publicSchema } from './graphql/schema.ts';
 import { browserOrigins } from './origins/origins.ts';
 import { checkWebUi } from './web-ui/web-ui-routes.ts';
@@ -65,6 +67,13 @@ export async function startServer(
     server.listen(listener ?? config.port);
     await once(server, 'listening');
 
+    const mailer = config.mail && createMailer(config.mail);
+    // Nothing waits for this, because Sisyphus works without email.
+    void mailer?.check().catch((error: unknown) => {
+      if (stopping.signal.aborted) return;
+      console.warn(`Can't send email: ${error instanceof Error ? error.message : describeError(error)}`);
+    });
+
     const shutDown = async () => {
       const cutOff = setTimeout(() => {
         server.closeAllConnections();
@@ -75,6 +84,7 @@ export async function startServer(
       }, 50);
       server.close();
       stopping.abort();
+      mailer?.stop();
       await once(server, 'close');
       clearTimeout(cutOff);
       clearInterval(closeIdle);
