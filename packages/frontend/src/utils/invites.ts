@@ -32,14 +32,11 @@ export function isInviteListed(queryClient: QueryClient, id: string): boolean {
   return listed.some((invite) => invite.id === id);
 }
 
-/** Takes an invite that stopped working off the list, without waiting for the server. */
+/** Takes an invite that stopped working off the list right away, and refreshes the rest. */
 export function unlistInvite(queryClient: QueryClient, id: string): void {
   queryClient.setQueryData<InvitesQuery>(
     KEY,
     (old) => old && { invites: old.invites.filter((invite) => invite.id !== id) },
   );
-}
-
-export function refreshInvites(queryClient: QueryClient): Promise<void> {
-  return queryClient.invalidateQueries({ queryKey: KEY });
+  void queryClient.invalidateQueries({ queryKey: KEY });
 }

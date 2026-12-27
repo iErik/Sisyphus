@@ -125,23 +125,14 @@ test('counts an invite that was revoked already as done', async () => {
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-test.each(['INVITE_USED', 'INVITE_EXPIRED'])('never gives the focus to a row that is about to go: %s', async (code) => {
+test.each(['INVITE_USED', 'INVITE_EXPIRED'])('says why an invite can’t be revoked: %s', async (code) => {
   // The list is still being refreshed when someone closes the window.
-  answer({ invites: [list(ANA), NEVER], revoke: refusal(code, 'Too late.') });
+  const { timesAsked } = answer({ invites: [list(ANA), NEVER], revoke: refusal(code, 'Too late.') });
   await openWindow();
   confirm();
-  await screen.findByText('Too late.');
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect(document.activeElement?.textContent).toBe('Open invites');
+  expect((await screen.findByRole('alert')).textContent).toBe('Too late.');
+  expect(timesAsked('Invites')).toBe(2);
   expect(screen.queryByText('Ana, design')).toBeNull();
-});
-
-test('says why an invite can’t be revoked, and refreshes the list', async () => {
-  answer({ invites: [list(ANA), list()], revoke: refusal('INVITE_USED', 'This invite has already been used.') });
-  await openWindow();
-  confirm();
-  expect((await screen.findByRole('alert')).textContent).toBe('This invite has already been used.');
-  await screen.findByText(/^No open invites/);
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(document.activeElement?.textContent).toBe('Open invites');
 });

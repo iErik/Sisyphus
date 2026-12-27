@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { graphql } from '../../../graphql/index.ts';
 import { RequestError, useApi } from '../../../utils/api.ts';
 import { formatDaysLeft } from '../../../utils/dates.ts';
-import { refreshInvites, unlistInvite, type Invite } from '../../../utils/invites.ts';
+import { unlistInvite, type Invite } from '../../../utils/invites.ts';
 import { ROLE_NAMES } from '../../../utils/role-names.ts';
 import { Button } from '../../Button/Button.tsx';
 import { Notice } from '../../Notice/Notice.tsx';
@@ -17,8 +17,9 @@ const RevokeInvite = graphql(`
 `);
 
 const REVOKE_KEY = ['revoke-invite'];
-/** The server's errors for an invite that doesn't work anymore. */
-const GONE = ['INVITE_REVOKED', 'INVITE_USED', 'INVITE_EXPIRED', 'INVITE_UNKNOWN'];
+/** The server's other errors for an invite that doesn't work anymore. */
+const GONE = ['INVITE_USED', 'INVITE_EXPIRED', 'INVITE_UNKNOWN'];
+const findCode = (error: unknown) => (error instanceof RequestError && error.code) || '';
 
 interface RevokeInviteWindowProps {
   invite: Invite;
@@ -36,19 +37,13 @@ export function RevokeInviteWindow({ invite, onClose }: RevokeInviteWindowProps)
       try {
         await api.query(RevokeInvite, { id: invite.id });
       } catch (error) {
-        const code = error instanceof RequestError ? error.code : undefined;
-        if (!code || !GONE.includes(code)) throw error;
-        // Even when this window still has to say why, so that the focus never returns to its row.
-        unlistInvite(queryClient, invite.id);
         // Another admin was first, or the answer to an earlier try got lost.
-        if (code !== 'INVITE_REVOKED') throw error;
+        if (findCode(error) !== 'INVITE_REVOKED') throw error;
       }
     },
-    onSuccess: () => {
-      unlistInvite(queryClient, invite.id);
-    },
-    onSettled: () => {
-      void refreshInvites(queryClient);
+    onSettled: (_, error) => {
+      // Even when this window still has to say why, so that the focus never returns to its row.
+      if (!error || GONE.includes(findCode(error))) unlistInvite(queryClient, invite.id);
     },
   });
   const isRevoking = () => queryClient.isMutating({ mutationKey: REVOKE_KEY }) > 0;
