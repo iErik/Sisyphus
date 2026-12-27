@@ -105,8 +105,20 @@ compose down
 start
 check_data 'new containers'
 
+echo '== Reset link'
+# Shows neither the link nor the rest of the output, because the link would let anyone in.
+create_link=(node packages/backend/src/reset-links/create-reset-link.ts)
+has_link() { grep -qE '^http://localhost:3000/reset#[A-Za-z0-9_-]{43}$'; }
+in_app "${create_link[@]}" ada@example.com | has_link || fail 'the command prints no link while the server runs'
+if message=$(in_app "${create_link[@]}" nobody@example.com 2>&1); then fail 'it accepts an unknown email'; fi
+[[ $message == *'no account with this email'* ]] || fail "with an unknown email, it only says: $message"
+log=$(compose logs app)
+if [[ $log == *'/reset#'* ]]; then fail "the link is in the server's log"; fi
+
 echo '== Stop'
-compose stop app
+# Also the database, which the command then has to start.
+compose stop
+compose run --rm -T app "${create_link[@]}" ada@example.com | has_link || fail 'the command prints no link while everything is stopped'
 equal 'exit code' "$(docker inspect --format '{{.State.ExitCode}}' "$(compose ps --all --quiet app)")" 0
 public_secret=$(grep '^AUTH_SECRET=' .env.example) || fail '.env.example has no AUTH_SECRET'
 # With a time limit, because a server that accepts it would keep running.

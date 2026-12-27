@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { ExpectedError } from '../errors.ts';
 
 /**
  * Makes a link with a secret token that lets someone in. Store only the hash, so that nobody can build
@@ -13,4 +14,25 @@ export function createSecretLink(publicUrl: string, path: string): { link: strin
 /** A fast hash is enough: unlike a password, the token is far too random to guess. */
 export function hashLinkToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
+}
+
+interface StoredLink {
+  usedAt: Date | null;
+  revokedAt: Date | null;
+  expiresAt: Date;
+}
+
+/** Gives a link if it still works. Otherwise says why not, with a code such as `INVITE_USED`. */
+export function requireOpenLink<Link extends StoredLink>(
+  link: Link | undefined,
+  kind: 'INVITE' | 'RESET_LINK',
+  messages: Record<'UNKNOWN' | 'USED' | 'REVOKED' | 'EXPIRED', string>,
+): Link {
+  const refusal = (reason: keyof typeof messages) =>
+    new ExpectedError(`${kind}_${reason}`, messages[reason]);
+  if (!link) throw refusal('UNKNOWN');
+  if (link.usedAt) throw refusal('USED');
+  if (link.revokedAt) throw refusal('REVOKED');
+  if (link.expiresAt <= new Date()) throw refusal('EXPIRED');
+  return link;
 }

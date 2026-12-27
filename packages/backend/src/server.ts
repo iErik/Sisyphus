@@ -6,7 +6,7 @@ import { getRequestListener } from '@hono/node-server';
 import type { GraphQLSchema } from 'graphql';
 import { createApp } from './app.ts';
 import type { Config } from './config/config.ts';
-import { applyMigrations, openDatabase, pingDatabase } from './database/database.ts';
+import { applyMigrations, openDatabase, requireConnection } from './database/database.ts';
 import { schema as publicSchema } from './graphql/schema.ts';
 import { browserOrigins } from './origins/origins.ts';
 import { checkWebUi } from './web-ui/web-ui-routes.ts';
@@ -41,9 +41,7 @@ export async function startServer(
   if (config.webUiFolder) checkWebUi(config.webUiFolder);
   const database = openDatabase(config.databaseUrl);
   try {
-    await pingDatabase(database).catch((error: unknown) => {
-      throw new Error("Can't connect to the database in DATABASE_URL", { cause: error });
-    });
+    await requireConnection(database);
     await applyMigrations(database, migrationsFolder).catch((error: unknown) => {
       throw new Error("Can't apply the database migrations", { cause: error });
     });
