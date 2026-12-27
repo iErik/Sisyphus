@@ -1,5 +1,5 @@
 export { ACCOUNT_LIMITS, accountDetails, countCharacters, type AccountDetails } from './account-details.ts';
-export { INVITE_LIMITS } from './invite-limits.ts';
+export { INVITE_LIMITS, inviteNote } from './invite-limits.ts';
 export { isIssuePrefix } from './issue-prefix.ts';
 export { ONE_LINE } from './one-line.ts';
 

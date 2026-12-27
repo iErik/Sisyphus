@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { INVITE_LIMITS, ONE_LINE, type AccountDetails } from '@sisyphus/shared';
+import { INVITE_LIMITS, inviteNote, type AccountDetails } from '@sisyphus/shared';
 import { and, desc, eq, gt, isNull, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { createAccount, explainEmailInUse, type Account, type SignedIn } from '../accounts/accounts.ts';
@@ -24,7 +24,7 @@ const CLOCK_DIFFERENCE = 5 * 60 * 1000;
 
 const inviteDetails = z.object({
   expiresAt: z.date().refine(isAllowedExpiry).nullish(),
-  note: z.string().trim().max(INVITE_LIMITS.note.max).regex(ONE_LINE).nullish(),
+  note: z.nullish(inviteNote),
 });
 
 const INVITE_RULES = {

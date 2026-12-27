@@ -1,4 +1,4 @@
-import { countCharacters, INVITE_LIMITS, ONE_LINE } from '@sisyphus/shared';
+import { INVITE_LIMITS, inviteNote } from '@sisyphus/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type SubmitEvent } from 'react';
 import { flushSync } from 'react-dom';
@@ -72,14 +72,13 @@ export function InviteWindow({ onClose }: { onClose: () => void }) {
     event.preventDefault();
     if (isCreating()) return;
     const field = event.currentTarget.elements.namedItem('note') as HTMLInputElement;
-    const note = field.value.trim();
-    const isAllowed = countCharacters(note) <= noteLimits.max && ONE_LINE.test(note);
+    const note = inviteNote.safeParse(field.value);
     create.reset();
     // Shows the error first, so that a screen reader finds it when it gets to the field.
     flushSync(() => {
-      setNoteError(isAllowed ? undefined : `Use up to ${noteLimits.max.toString()} characters, on one line`);
+      setNoteError(note.success ? undefined : `Use up to ${noteLimits.max.toString()} characters, on one line`);
     });
-    if (isAllowed) create.mutate(note);
+    if (note.success) create.mutate(note.data);
     else field.focus();
   };
 

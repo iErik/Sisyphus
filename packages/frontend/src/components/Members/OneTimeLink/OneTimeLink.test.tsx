@@ -25,8 +25,12 @@ test('closes at Escape only once the whole link is copied, also by hand', () => 
   expect(onClose).toHaveBeenCalledOnce();
 });
 
-test('says so when the browser refuses to copy, and leaves the link selected', async () => {
-  Object.assign(document, { execCommand: () => false });
+test.each([
+  ['refuses to copy', () => false],
+  ['fails to copy', () => { throw new Error('no'); }],
+  ['has no way to copy', undefined],
+])('says so when the browser %s, and leaves the link selected', async (_, execCommand) => {
+  Object.assign(document, { execCommand });
   const { onClose, field } = open();
   fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
   expect((await screen.findByText(/^Your browser didn’t copy it/)).closest('[role=alert]')).not.toBeNull();

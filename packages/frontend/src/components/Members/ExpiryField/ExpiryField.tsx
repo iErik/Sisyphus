@@ -1,9 +1,11 @@
+import { INVITE_LIMITS } from '@sisyphus/shared';
 import { DropdownMenu } from 'radix-ui';
 import { useId } from 'react';
 import { addDays, formatDay } from '../../../utils/dates.ts';
 import { Icon } from '../../Icon/Icon.tsx';
 
-const CHOICES = [1, 7, 14, 30];
+const { days: limits } = INVITE_LIMITS;
+const CHOICES = [1, limits.default, 14, limits.max];
 
 interface ExpiryFieldProps {
   days: number;

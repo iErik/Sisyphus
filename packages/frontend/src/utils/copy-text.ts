@@ -13,8 +13,13 @@ export async function copyText(field: HTMLInputElement): Promise<boolean> {
   const focused = document.activeElement;
   field.focus();
   field.select();
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- The only way on plain HTTP pages.
-  const isCopied = document.execCommand('copy');
-  if (isCopied && focused instanceof HTMLElement) focused.focus();
-  return isCopied;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- The only way on plain HTTP pages.
+    if (!document.execCommand('copy')) return false;
+  } catch {
+    // Browsers may remove it one day.
+    return false;
+  }
+  if (focused instanceof HTMLElement) focused.focus();
+  return true;
 }

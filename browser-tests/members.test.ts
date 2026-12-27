@@ -164,6 +164,8 @@ for (const hostname of ['127.0.0.1', 'sisyphus.test']) {
       await page.getByRole('button', { name: 'Copy' }).click();
       await expect(page.locator(':focus')).toHaveText('Copied');
       await page.getByRole('button', { name: 'Done' }).click();
+      await expect(page.getByRole('dialog')).toBeHidden();
+      expect(page.url() + (await page.content())).not.toContain(link.split('#')[1] ?? link);
 
       // Pasting shows what was really copied.
       await page.getByRole('button', { name: 'Invite people' }).click();

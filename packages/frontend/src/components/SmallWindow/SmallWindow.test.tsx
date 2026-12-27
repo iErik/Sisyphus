@@ -8,10 +8,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(isBusy: boolean) {
+function open(staysOpen: boolean) {
   const onClose = vi.fn();
   render(
-    <SmallWindow title="Sure?" description="It can’t be undone." staysOpen={isBusy} onClose={onClose}>
+    <SmallWindow title="Sure?" description="It can’t be undone." staysOpen={staysOpen} onClose={onClose}>
       <button type="button">Yes</button>
     </SmallWindow>,
   );
