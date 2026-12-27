@@ -29,6 +29,7 @@ Planning is done. The development environment, the monorepo, a backend connected
 - **MCP:** the backend includes an MCP server in v1, offering the same everyday actions as REST.
 - **Text:** descriptions and comments are stored as Markdown and edited in a rich editor.
 - **Visibility:** every member sees every project.
+- **Members page:** opened from the avatar menu, at `/members`. Everyone sees each person's name, email and role. The color of someone's initials comes from their email, so it's the same everywhere: use `Avatar`.
 - **Project settings:** one scrolling page, without tabs. Only admins create projects and change their settings. The issue prefix locks once the project has issues. Projects can be archived but not deleted. Labels belong to a project, and can also be created from the label picker.
 - **License:** AGPL-3.0-only.
 - **Offline:** the client keeps a local cache and shows edits instantly, but saving needs a connection to the server. No offline editing. TanStack Query holds the cache. See ADR-0002.

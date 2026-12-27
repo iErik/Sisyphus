@@ -10,6 +10,7 @@ import {
 import { TopBar } from './components/TopBar/TopBar.tsx';
 import { HomePage } from './pages/Home/HomePage.tsx';
 import { LoadErrorPage } from './pages/LoadError/LoadErrorPage.tsx';
+import { MembersPage } from './pages/Members/MembersPage.tsx';
 import { NotFoundPage } from './pages/NotFound/NotFoundPage.tsx';
 import { SetupPage } from './pages/Setup/SetupPage.tsx';
 import { SignInPage } from './pages/SignIn/SignInPage.tsx';
@@ -80,6 +81,12 @@ function AppLayout() {
 
 const homeRoute = createRoute({ getParentRoute: () => appRoute, path: '/', component: HomePage });
 
+const membersRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/members',
+  component: MembersPage,
+});
+
 const unknownRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '$',
@@ -111,7 +118,7 @@ const signInRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  appRoute.addChildren([homeRoute, unknownRoute]),
+  appRoute.addChildren([homeRoute, membersRoute, unknownRoute]),
   setupRoute,
   signInRoute,
 ]);
