@@ -11,7 +11,7 @@ afterEach(() => {
 function open(isBusy: boolean) {
   const onClose = vi.fn();
   render(
-    <SmallWindow title="Sure?" description="It can’t be undone." isBusy={isBusy} onClose={onClose}>
+    <SmallWindow title="Sure?" description="It can’t be undone." staysOpen={isBusy} onClose={onClose}>
       <button type="button">Yes</button>
     </SmallWindow>,
   );

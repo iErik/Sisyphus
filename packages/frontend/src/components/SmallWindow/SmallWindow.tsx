@@ -3,8 +3,8 @@ import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 interface SmallWindowProps {
   title: string;
   description: string;
-  /** Keeps the window open at Escape, because it still has to show how something ended. */
-  isBusy: boolean;
+  /** Keeps the window open at Escape, because someone still has to see or do something in it. */
+  staysOpen: boolean;
   /** Runs at Escape. */
   onClose: () => void;
   children: ReactNode;
@@ -15,7 +15,7 @@ interface SmallWindowProps {
  * dialog, which keeps the focus inside and then gives it back. Radix's adds a style that the server's
  * security policy blocks.
  */
-export function SmallWindow({ title, description, isBusy, onClose, children }: SmallWindowProps) {
+export function SmallWindow({ title, description, staysOpen, onClose, children }: SmallWindowProps) {
   const id = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   /** What has the focus in the window, or had it last. */
@@ -30,19 +30,19 @@ export function SmallWindow({ title, description, isBusy, onClose, children }: S
       ref={dialogRef}
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-description`}
-      closedby={isBusy ? 'none' : 'closerequest'}
+      closedby={staysOpen ? 'none' : 'closerequest'}
       className="m-auto w-120 max-w-[calc(100vw-2rem)] rounded-[32px] border border-menu-line bg-card px-7 pt-7 pb-6 text-primary shadow-window backdrop:bg-page/72"
       onFocus={({ target }) => {
         focusedRef.current = target;
       }}
       onCancel={(event) => {
-        if (isBusy) event.preventDefault();
+        if (staysOpen) event.preventDefault();
       }}
       onClose={({ currentTarget: dialog }) => {
         // React's development mode closes it and opens it again.
         if (dialog.open) return;
         // Browsers that don't know `closedby` close it at a second Escape, whatever `onCancel` does.
-        if (!isBusy) {
+        if (!staysOpen) {
           onClose();
           return;
         }

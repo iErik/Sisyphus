@@ -9,6 +9,15 @@ export type Role =
   | 'ADMIN'
   | 'MEMBER';
 
+export type CreateInviteMutationVariables = Exact<{
+  role: Role;
+  expiresAt: string;
+  note: string;
+}>;
+
+
+export type CreateInviteMutation = { createInvite: { link: string, invite: { id: string, note: string | null, role: Role, expiresAt: string } } };
+
 export type AccountsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -50,6 +59,19 @@ export class TypedDocumentString<TResult, TVariables>
   }
 }
 
+export const CreateInviteDocument = new TypedDocumentString(`
+    mutation CreateInvite($role: Role!, $expiresAt: DateTime!, $note: String!) {
+  createInvite(role: $role, expiresAt: $expiresAt, note: $note) {
+    link
+    invite {
+      id
+      note
+      role
+      expiresAt
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<CreateInviteMutation, CreateInviteMutationVariables>;
 export const AccountsDocument = new TypedDocumentString(`
     query Accounts {
   accounts {

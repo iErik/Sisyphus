@@ -8,9 +8,10 @@ import { newTestDatabase } from '../packages/backend/src/testing/new-test-databa
 import { WEB_UI_DIR } from './global-setup.ts';
 
 /** Gives every test a new Sisyphus: an empty database, and a server with the built web UI. */
-export const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern -- Playwright refuses anything but braces here.
-  baseURL: async ({}, use) => {
+export const test = base.extend<{ hostname: string }>({
+  /** The name in the server's address. Without HTTPS, browsers trust only names such as `127.0.0.1`. */
+  hostname: ['127.0.0.1', { option: true }],
+  baseURL: async ({ hostname }, use) => {
     // Undoes everything in reverse order, also when a later step fails.
     await using cleanup = new AsyncDisposableStack();
 
@@ -23,7 +24,7 @@ export const test = base.extend({
     const listener = createServer().listen(0);
     cleanup.defer(() => void listener.close());
     await once(listener, 'listening');
-    const address = `http://127.0.0.1:${(listener.address() as AddressInfo).port.toString()}`;
+    const address = `http://${hostname}:${(listener.address() as AddressInfo).port.toString()}`;
 
     const config = readConfig({
       DATABASE_URL: database.url,

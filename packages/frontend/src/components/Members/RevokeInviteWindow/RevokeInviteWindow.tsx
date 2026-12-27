@@ -52,7 +52,7 @@ export function RevokeInviteWindow({ invite, onClose }: RevokeInviteWindowProps)
     <SmallWindow
       title="Revoke this invite?"
       description={`${describeLink(invite)} stops working right away. If they still need an account, create a new invite.`}
-      isBusy={revoke.isPending}
+      staysOpen={revoke.isPending}
       onClose={onClose}
     >
       {revoke.error && (

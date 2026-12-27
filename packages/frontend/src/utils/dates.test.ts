@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { formatDaysLeft } from './dates.ts';
+import { addDays, formatDay, formatDaysLeft } from './dates.ts';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -14,4 +14,9 @@ test.each([
 ])('counts days of the calendar until %s', (_, date, text) => {
   vi.setSystemTime(new Date(2027, 0, 1, 23, 50));
   expect(formatDaysLeft(date)).toBe(text);
+});
+
+test('says on which day something ends', () => {
+  vi.setSystemTime(new Date(2026, 11, 25, 12));
+  expect(formatDay(addDays(7))).toBe('Jan 1');
 });

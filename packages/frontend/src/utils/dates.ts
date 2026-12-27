@@ -1,4 +1,5 @@
 const DAY = 24 * 60 * 60 * 1000;
+const shortDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' });
 const relativeDays = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 
 /**
@@ -10,4 +11,14 @@ export function formatDaysLeft(date: Date): string {
   const startOfDay = (day: Date) => Date.UTC(day.getFullYear(), day.getMonth(), day.getDate());
   const days = (startOfDay(date) - startOfDay(new Date())) / DAY;
   return relativeDays.format(Math.max(0, days), 'day');
+}
+
+/** The moment that many times 24 hours from now, which is how the server counts days too. */
+export function addDays(days: number): Date {
+  return new Date(Date.now() + days * DAY);
+}
+
+/** Such as "Jan 1", in the time zone of whoever reads it. */
+export function formatDay(date: Date): string {
+  return shortDate.format(date);
 }

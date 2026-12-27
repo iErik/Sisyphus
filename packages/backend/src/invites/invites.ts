@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ONE_LINE, type AccountDetails } from '@sisyphus/shared';
+import { INVITE_LIMITS, ONE_LINE, type AccountDetails } from '@sisyphus/shared';
 import { and, desc, eq, gt, isNull, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { createAccount, explainEmailInUse, type Account, type SignedIn } from '../accounts/accounts.ts';
@@ -17,8 +17,6 @@ export interface CreatedInvite {
   invite: Invite;
   link: string;
 }
-
-export const INVITE_LIMITS = { days: { default: 7, max: 30 }, note: { max: 100 } };
 
 const DAY = 24 * 60 * 60 * 1000;
 // The clock of whoever picks "30 days" can be a little ahead of ours.

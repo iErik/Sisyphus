@@ -12,5 +12,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   reporter: 'list',
-  use: { screenshot: 'only-on-failure', trace: 'retain-on-failure' },
+  use: {
+    screenshot: 'only-on-failure',
+    trace: 'retain-on-failure',
+    // A name that browsers don't trust, for testing what they leave out on plain HTTP pages.
+    launchOptions: { args: ['--host-resolver-rules=MAP sisyphus.test 127.0.0.1'] },
+  },
 });
