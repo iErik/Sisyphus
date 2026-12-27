@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { pressEscape } from '../../../testing/dialogs.ts';
-import { ADA, mockFetch, openApp, server } from '../../../testing/open-app.tsx';
+import { ADA, mockFetch, openApp, readQuery, server } from '../../../testing/open-app.tsx';
 
 const fetchMock = mockFetch();
 
@@ -22,7 +22,7 @@ function answer({ invites, revoke = REVOKED }: { invites: [Answer, ...Answer[]];
   const asked: string[] = [];
   const answers = [...invites];
   fetchMock.mockImplementation((_, init) => {
-    const name = /(query|mutation) (\w+)/.exec(init?.body as string)?.[2] ?? '';
+    const { name } = readQuery(init);
     asked.push(name);
     if (name === 'Accounts') return Promise.resolve(Response.json({ data: { accounts: [] } }));
     if (name !== 'Invites') return send(revoke);
@@ -69,15 +69,16 @@ test('says why the invites are missing, without claiming that there are none', a
   await screen.findByText('Ana, design');
 });
 
-test("doesn't show members any invites, or ask for them", async () => {
+test("doesn't show members any invites, ask for them, or offer to invite people", async () => {
   server.account = { ...ADA, role: 'member' };
   const { timesAsked } = answer({ invites: [list(ANA)] });
-  openApp('/members');
+  openApp('/members?invite=true');
   await waitFor(() => {
     expect(timesAsked('Accounts')).toBe(1);
   });
   expect(timesAsked('Invites')).toBe(0);
-  expect(screen.queryByText(/invites/)).toBeNull();
+  expect(screen.queryByText(/invite/i)).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 test('revokes nothing until someone confirms', async () => {

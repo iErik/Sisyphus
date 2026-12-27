@@ -1,9 +1,10 @@
+import { INVITE_LIMITS } from '@sisyphus/shared';
 import { Role } from '../accounts/accounts-schema.ts';
 import { FOR_ACCOUNTS } from '../graphql/access.ts';
 import { builder } from '../graphql/builder.ts';
 import * as feature from './invites.ts';
 
-const { days } = feature.INVITE_LIMITS;
+const { days } = INVITE_LIMITS;
 const NOTE = 'Helps admins tell invites apart.';
 
 const Invite = builder.objectRef<feature.Invite>('Invite').implement({

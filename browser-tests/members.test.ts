@@ -36,7 +36,7 @@ test('revokes an invite with the keyboard alone, and keeps the focus where someo
   const revokeAna = page.getByRole('button', { name: 'Revoke Ana, design Expires in 7 days Member' });
   await expect(revokeAna).toBeVisible();
   await expectAccessible(page);
-  for (let press = 0; press < 3; press++) await keyboard.press('Tab');
+  for (let press = 0; press < 4; press++) await keyboard.press('Tab');
   await expect(revokeAna).toBeFocused();
 
   await keyboard.press('Enter');
@@ -96,3 +96,82 @@ test('never cuts off anything but the note of an invite, on a small phone', asyn
   expect(await page.getByRole('dialog').evaluate(isWider)).toBe(false);
   expect(await page.locator('html').evaluate(isWider)).toBe(false);
 });
+
+test('creates an invite with the keyboard alone', async ({ page }) => {
+  await createAccount(page);
+  await page.goto('/members');
+  const { keyboard } = page;
+  const focused = page.locator(':focus');
+  await expect(page.getByText(/^No open invites/)).toBeVisible();
+  for (const key of ['Tab', 'Tab', 'Tab', 'Enter']) await keyboard.press(key);
+  await expect(focused).toHaveAccessibleName('Member');
+  await keyboard.press('ArrowRight');
+  await expect(focused).toHaveAccessibleName('Admin');
+  await keyboard.press('Tab');
+  await expect(focused).toHaveAccessibleName(/^Expires 7 days, until/);
+  await keyboard.press('Enter');
+  await expect(focused).toHaveAccessibleName(/^1 day,/);
+  await expectAccessible(page);
+  // Closes only the list.
+  await keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(focused).toHaveAccessibleName(/^Expires 7 days, until/);
+  // The list moves the focus a moment after each key.
+  for (const [key, days] of [['Enter', 1], ['ArrowDown', 7], ['ArrowUp', 1]] as const) {
+    await keyboard.press(key);
+    await expect(focused).toHaveAccessibleName(new RegExp(`^${days.toString()} days?,`));
+  }
+  await keyboard.press('Enter');
+  await expect(focused).toHaveAccessibleName(/^Expires 1 day, until/);
+  await keyboard.press('Tab');
+  await keyboard.type('x'.repeat(101));
+  await keyboard.press('Enter');
+  await expect(focused).toHaveAccessibleDescription('Use up to 100 characters, on one line');
+  await expectAccessible(page);
+  await keyboard.press('ControlOrMeta+a');
+  await keyboard.type('Ana, design');
+  await keyboard.press('Enter');
+
+  const dialog = page.getByRole('dialog', { name: 'Your invite link is ready' });
+  await expect(dialog).toHaveAccessibleDescription(/creates one admin account/);
+  await expect(focused).toHaveAccessibleName('Invite link');
+  await expectAccessible(page);
+  for (let press = 0; press < 3; press++) await keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  // The link is selected from the start.
+  await keyboard.press('ControlOrMeta+c');
+  await expect(dialog.getByRole('button', { name: 'Copied' })).toBeVisible();
+  await expectAccessible(page);
+  await keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(focused).toHaveText('Invite people');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Ana, design' })).toContainText('Expires tomorrowAdmin');
+});
+
+for (const hostname of ['127.0.0.1', 'sisyphus.test']) {
+  test.describe(`at http://${hostname}`, () => {
+    test.use({ hostname });
+
+    test('copies the link of an invite', async ({ page }) => {
+      await createAccount(page);
+      await page.goto('/members?invite=true');
+      expect(await page.evaluate(() => isSecureContext)).toBe(hostname === '127.0.0.1');
+      await page.getByRole('button', { name: 'Create link' }).click();
+      const link = await page.getByRole('textbox', { name: 'Invite link' }).inputValue();
+      expect(link).toMatch(new RegExp(`^http://${hostname}:\\d+/invite#.{20}`));
+      // Outside the window, which stays open.
+      await page.mouse.click(5, 5);
+      await page.getByRole('button', { name: 'Copy' }).click();
+      await expect(page.locator(':focus')).toHaveText('Copied');
+      await page.getByRole('button', { name: 'Done' }).click();
+      await expect(page.getByRole('dialog')).toBeHidden();
+      expect(page.url() + (await page.content())).not.toContain(link.split('#')[1] ?? link);
+
+      // Pasting shows what was really copied.
+      await page.getByRole('button', { name: 'Invite people' }).click();
+      await page.getByLabel('Note (optional)').focus();
+      await page.keyboard.press('ControlOrMeta+v');
+      await expect(page.getByLabel('Note (optional)')).toHaveValue(link);
+    });
+  });
+}

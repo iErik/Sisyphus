@@ -40,3 +40,12 @@ export function unlistInvite(queryClient: QueryClient, id: string): void {
   );
   void queryClient.invalidateQueries({ queryKey: KEY });
 }
+
+/** Puts a new invite on the list right away, and refreshes the rest. */
+export function listInvite(queryClient: QueryClient, invite: Invite): void {
+  // An answer that is still on its way may not have the new invite. Refreshing alone would wait for
+  // that answer, if it's the first one.
+  void queryClient.cancelQueries({ queryKey: KEY });
+  queryClient.setQueryData<InvitesQuery>(KEY, (old) => old && { invites: [invite, ...old.invites] });
+  void queryClient.invalidateQueries({ queryKey: KEY });
+}

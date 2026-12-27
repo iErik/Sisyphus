@@ -44,6 +44,12 @@ export function mockFetch({ setup, account }: MockServer = server) {
   return fetchMock;
 }
 
+/** The name and variables of the query that a request sends. */
+export function readQuery(init?: RequestInit) {
+  const { query, variables } = JSON.parse(init?.body as string) as { query: string; variables: object };
+  return { name: /(query|mutation) (\w+)/.exec(query)?.[2] ?? '', variables };
+}
+
 /** What the server answers when it refuses a request, or fails. */
 export const errorResponse = (status: number, code: string, message: string) =>
   Response.json({ error: { code, message } }, { status });

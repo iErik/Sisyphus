@@ -85,6 +85,8 @@ const membersRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/members',
   component: MembersPage,
+  // Whether the window for inviting someone is open, so that other pages can lead straight to it.
+  validateSearch: ({ invite }: { invite?: unknown }) => (invite === true ? { invite } : {}),
 });
 
 const unknownRoute = createRoute({
