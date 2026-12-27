@@ -7,7 +7,7 @@ export const Role = builder.enumType('Role', {
   values: { ADMIN: { value: 'admin' }, MEMBER: { value: 'member' } } as const,
 });
 
-const Account = builder.objectRef<ListedAccount>('Account').implement({
+export const Account = builder.objectRef<ListedAccount>('Account').implement({
   description: "A person's way into the workspace.",
   fields: (t) => ({
     name: t.exposeString('name'),

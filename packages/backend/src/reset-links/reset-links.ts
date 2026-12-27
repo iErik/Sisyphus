@@ -66,10 +66,7 @@ async function replaceLink(
     // Only now, so that a link is never created before the one it replaces.
     const now = new Date();
     const expiresAt = new Date(now.getTime() + LIFETIME_MS);
-    await transaction
-      .update(resetLinks)
-      .set({ revokedAt: now })
-      .where(and(eq(resetLinks.accountId, found.id), isOpen()));
+    await cancelResetLink(transaction, found.id, now);
     await transaction
       .insert(resetLinks)
       .values({ id, tokenHash, accountId: found.id, createdAt: now, expiresAt });
@@ -77,6 +74,18 @@ async function replaceLink(
   }, READ_COMMITTED);
   console.log(`A reset link for account ${account.id} was created by ${creator}.`);
   return { resetLink: { id, email: account.email, expiresAt }, link };
+}
+
+/** Revokes the open reset link of an account, if it has one. */
+export async function cancelResetLink(
+  transaction: Transaction,
+  accountId: string,
+  now: Date,
+): Promise<void> {
+  await transaction
+    .update(resetLinks)
+    .set({ revokedAt: now })
+    .where(and(eq(resetLinks.accountId, accountId), isOpen()));
 }
 
 function isOpen(): SQL | undefined {

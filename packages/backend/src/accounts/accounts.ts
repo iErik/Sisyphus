@@ -10,6 +10,14 @@ import { createAuth, readSessionCookie, type AuthSettings, type SessionCookie } 
 
 export type Account = Pick<typeof accounts.$inferSelect, 'id' | 'name' | 'email' | 'role'>;
 
+/** Selects an `Account`, and leaves out what clients have no use for. */
+export const accountColumns = {
+  id: accounts.id,
+  name: accounts.name,
+  email: accounts.email,
+  role: accounts.role,
+};
+
 export interface SignedIn extends SessionCookie {
   account: Account;
 }
@@ -18,7 +26,8 @@ const MAX_NAME = ACCOUNT_LIMITS.name.max.toString();
 const MIN_PASSWORD = ACCOUNT_LIMITS.password.min.toString();
 const MAX_PASSWORD = ACCOUNT_LIMITS.password.max.toString();
 
-const ACCOUNT_RULES = {
+/** What an error says when a detail of an account breaks its rule. */
+export const ACCOUNT_RULES = {
   name: `The name must have 1 to ${MAX_NAME} characters, on one line.`,
   email: 'The email must be a valid address.',
   password: `The password must have ${MIN_PASSWORD} to ${MAX_PASSWORD} characters.`,
@@ -111,12 +120,7 @@ export async function createAccount(
     .update(accounts)
     .set({ role })
     .where(eq(accounts.id, response.user.id))
-    .returning({
-      id: accounts.id,
-      name: accounts.name,
-      email: accounts.email,
-      role: accounts.role,
-    });
+    .returning(accountColumns);
   if (!account) throw new Error('The library did not create an account');
   return { account, ...readSessionCookie(headers) };
 }
@@ -136,9 +140,12 @@ export async function explainEmailInUse<T>(
   } catch (error) {
     if (!isAPIError(error)) throw error;
     if ((await database.$count(accounts, eq(accounts.email, email))) === 0) throw error;
-    throw new ExpectedError('EMAIL_IN_USE', 'This email already has an account.');
+    throw emailInUse();
   }
 }
+
+export const emailInUse = () =>
+  new ExpectedError('EMAIL_IN_USE', 'This email already has an account.');
 
 async function refuseUnlessNeeded(database: Database | Transaction): Promise<void> {
   if (await isSetupNeeded(database)) return;

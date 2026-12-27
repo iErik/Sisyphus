@@ -4,6 +4,7 @@ import DataloaderPlugin from '@pothos/plugin-dataloader';
 import { GraphQLError } from 'graphql';
 import { z } from 'zod';
 import type { Account } from '../accounts/accounts.ts';
+import type { Session } from '../accounts/sessions.ts';
 import type { Database } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
 
@@ -14,6 +15,10 @@ export interface Context {
   publicUrl: string;
   /** Who sent the request. Not looked up when everything in the request is public. */
   account: Account | undefined;
+  /** The session that the request came with, for when people change their own account. */
+  session: Session | undefined;
+  /** For counting wrong passwords without storing emails. */
+  authSecret: string;
 }
 
 /**
