@@ -1,3 +1,4 @@
+import { ACCOUNT_LIMITS } from '@sisyphus/shared';
 import { eq } from 'drizzle-orm';
 import { expect, test } from 'vitest';
 import { DESKTOP_ORIGINS } from '../origins/origins.ts';
@@ -157,6 +158,15 @@ test.each([
   expect(await response.json()).toMatchObject({
     account: { name: details.name.trim(), email: details.email },
   });
+});
+
+test('lets someone use the longest password of emoji, and refuses one more', async () => {
+  const signIn = (password: string) => post('/auth/sign-in', { email: ADA.email, password });
+  const longest = '🪨'.repeat(ACCOUNT_LIMITS.password.max);
+  expect((await setUp({ ...ADA, password: `${longest}🪨` })).status).toBe(400);
+  expect((await setUp({ ...ADA, password: longest })).status).toBe(200);
+  expect((await signIn(longest)).status).toBe(200);
+  expect((await signIn(longest.replace('🪨', '🗿'))).status).toBe(401);
 });
 
 // The library logs the first of these itself, and leaves the others to us.
