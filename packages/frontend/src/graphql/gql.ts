@@ -15,12 +15,18 @@ import * as types from './graphql';
  * Learn more about it here: https://the-guild.dev/graphql/codegen/plugins/presets/preset-client#reducing-bundle-size
  */
 type Documents = {
+    "\n  query Accounts {\n    accounts {\n      name\n      email\n      role\n    }\n  }\n": typeof types.AccountsDocument,
     "\n  query ServerVersion {\n    server {\n      version\n    }\n  }\n": typeof types.ServerVersionDocument,
 };
 const documents: Documents = {
+    "\n  query Accounts {\n    accounts {\n      name\n      email\n      role\n    }\n  }\n": types.AccountsDocument,
     "\n  query ServerVersion {\n    server {\n      version\n    }\n  }\n": types.ServerVersionDocument,
 };
 
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query Accounts {\n    accounts {\n      name\n      email\n      role\n    }\n  }\n"): typeof import('./graphql').AccountsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

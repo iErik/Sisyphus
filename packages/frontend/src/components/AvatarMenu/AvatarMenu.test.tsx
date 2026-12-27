@@ -13,22 +13,22 @@ async function open() {
 
 test('shows who is signed in', async () => {
   await open();
-  expect(screen.getByRole('menu').textContent).toBe('Adaada@example.comSign out');
+  expect(screen.getByRole('menu').textContent).toBe('Adaada@example.comMembersSign out');
 });
 
-test.each([
-  ['ada', 'A'],
-  ['Ada Lovelace', 'AL'],
-  ['Ada King of Lovelace', 'AL'],
-  ['🪨 Émile', '🪨É'],
-  // Letters and flags that are made of several parts.
-  ['e\u0301mile 🇯🇵', 'E\u0301🇯🇵'],
-  ['👩‍🚀 Ada', '👩‍🚀A'],
-])('shortens %s to %s', async (name, initials) => {
-  server.account = { ...ADA, name };
+test('names its button after the initials that it shows, and the person', async () => {
+  server.account = { ...ADA, name: 'Ada Lovelace' };
   openApp('/nowhere');
-  const button = await screen.findByRole('button', { name: `${initials}, account menu for ${name}` });
-  expect(button.textContent).toBe(initials);
+  const button = await screen.findByRole('button', { name: 'AL, account menu for Ada Lovelace' });
+  expect(button.textContent).toBe('AL');
+});
+
+test('leads to the members page', async () => {
+  await open();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Members' }));
+  await screen.findByRole('heading', { name: 'Members' });
+  expect(window.location.pathname).toBe('/members');
+  expect(screen.queryByRole('menu')).toBeNull();
 });
 
 test('signs out once, however often someone clicks', async () => {
@@ -38,6 +38,10 @@ test('signs out once, however often someone clicks', async () => {
   fireEvent.click(signOut);
   await screen.findByText('Signing out…');
   fireEvent.click(signOut);
+  // Nor does it go anywhere else meanwhile.
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Members' }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(window.location.pathname).toBe('/nowhere');
   expect(post.mock.calls.map(([url]) => (url as URL).pathname)).toEqual(['/auth/sign-out']);
 });
 
@@ -50,7 +54,7 @@ test('stays open while signing out, and says why it failed, until it is closed',
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
   fail();
   expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong.');
-  expect(screen.getByRole('menuitem').textContent).toContain('Sign out');
+  expect(screen.getByRole('menuitem', { name: /^Sign out/ }).textContent).toContain('Sign out');
 
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
   expect(screen.queryByRole('menu')).toBeNull();

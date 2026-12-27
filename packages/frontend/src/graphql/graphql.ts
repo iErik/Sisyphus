@@ -4,6 +4,16 @@ import type { DocumentTypeDecoration } from '@graphql-typed-document-node/core';
 type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
 /** Internal type. DO NOT USE DIRECTLY. */
 export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
+/** What an account may do. */
+export type Role =
+  | 'ADMIN'
+  | 'MEMBER';
+
+export type AccountsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AccountsQuery = { accounts: Array<{ name: string, email: string, role: Role }> };
+
 export type ServerVersionQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -28,6 +38,15 @@ export class TypedDocumentString<TResult, TVariables>
   }
 }
 
+export const AccountsDocument = new TypedDocumentString(`
+    query Accounts {
+  accounts {
+    name
+    email
+    role
+  }
+}
+    `) as unknown as TypedDocumentString<AccountsQuery, AccountsQueryVariables>;
 export const ServerVersionDocument = new TypedDocumentString(`
     query ServerVersion {
   server {
