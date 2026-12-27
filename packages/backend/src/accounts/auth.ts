@@ -6,15 +6,20 @@ import type { Config } from '../config/config.ts';
 import type { Database, Transaction } from '../database/database.ts';
 import { describeError } from '../database/describe-error.ts';
 import { accounts, addressAttempts, credentials, sessions, verifications } from './accounts-tables.ts';
-import { ADDRESS_LIMIT } from './sign-in-limits.ts';
+import { listClientAddresses, type ClientAddressSource } from './client-addresses.ts';
+import { ADDRESS_LIMIT, RESET_ADDRESS_LIMIT } from './sign-in-limits.ts';
 
 export type AuthSettings = Pick<Config, 'publicUrl' | 'authSecret' | 'trustedProxies'>;
 
 const DAY = 24 * 60 * 60;
 const COOKIE_PREFIX = 'sisyphus';
 
+export const SIGN_IN_PATH = '/sign-in/email';
+/** The library has nothing at this path. It only counts how often an address asks for it. */
+export const RESET_PATH = '/reset-link';
+
 /** Tells the library where a request came from. Only our own code sets it. */
-export const ADDRESSES_HEADER = 'x-sisyphus-addresses';
+const ADDRESSES_HEADER = 'x-sisyphus-addresses';
 
 /**
  * Sets up Better Auth, which hashes passwords and keeps sessions. Only our own routes use it. Never
@@ -59,11 +64,11 @@ export function createAuth(
         create: { before: (session) => Promise.resolve({ data: { ...session, ipAddress: null } }) },
       },
     },
-    // Applies only to requests that go through `handler`. See `signIn`.
+    // Applies only to requests that go through `handler`. See `askLibrary`.
     rateLimit: {
       enabled: true,
       storage: 'database',
-      customRules: { '/sign-in/email': ADDRESS_LIMIT },
+      customRules: { [SIGN_IN_PATH]: ADDRESS_LIMIT, [RESET_PATH]: RESET_ADDRESS_LIMIT },
     },
     advanced: {
       cookiePrefix: COOKIE_PREFIX,
@@ -86,6 +91,29 @@ export function createAuth(
 }
 
 export type Auth = ReturnType<typeof createAuth>;
+
+/**
+ * Sends the library a request through its `handler`, which is the only place where it limits
+ * addresses. The request is new, so it has nothing from the client except these values.
+ */
+export async function askLibrary(
+  auth: Auth,
+  { publicUrl, trustedProxies }: AuthSettings,
+  path: string,
+  addressSource: ClientAddressSource,
+  body: object,
+): Promise<Response> {
+  return auth.handler(
+    new Request(`${publicUrl}/api/auth${path}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        [ADDRESSES_HEADER]: listClientAddresses(addressSource, trustedProxies),
+      },
+      body: JSON.stringify(body),
+    }),
+  );
+}
 
 export interface SessionCookie {
   /** The whole `Set-Cookie` header, which keeps a browser signed in. */

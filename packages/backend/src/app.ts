@@ -6,6 +6,7 @@ import { graphqlRoutes, type GraphqlOptions } from './graphql/graphql-routes.ts'
 import { healthRoutes } from './health/health-routes.ts';
 import { invitesRoutes } from './invites/invites-routes.ts';
 import { originCheck } from './origins/origin-check.ts';
+import { resetLinksRoutes } from './reset-links/reset-links-routes.ts';
 import { webUiRoutes } from './web-ui/web-ui-routes.ts';
 
 export interface AppOptions extends GraphqlOptions {
@@ -26,6 +27,7 @@ export function createApp(options: AppOptions): Hono {
   app.route('/', authRules());
   app.route('/', accountsRoutes(options.database, options.auth));
   app.route('/', invitesRoutes(options.database, options.auth));
+  app.route('/', resetLinksRoutes(options.database, options.auth));
   app.route('/', graphqlRoutes(options));
   if (options.webUiFolder) {
     // It comes last, because it has to know the paths of every other route.
