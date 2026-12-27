@@ -1,3 +1,5 @@
+import { Button } from '../Button/Button.tsx';
+
 interface LoadStatusProps {
   query: { isFetching: boolean; data: unknown; error: Error | null; refetch: () => unknown };
   loading: string;
@@ -20,13 +22,11 @@ export function LoadStatus({ query, loading, loaded }: LoadStatusProps) {
       {failure && (
         <div role="alert">
           <p className="text-danger">{failure.message}</p>
-          <button
-            type="button"
-            className="mt-3 h-9 rounded-full bg-action px-4 font-semibold text-on-action"
-            onClick={() => void query.refetch()}
-          >
-            Try again
-          </button>
+          <div className="mt-3">
+            <Button look="main" onClick={() => void query.refetch()}>
+              Try again
+            </Button>
+          </div>
         </div>
       )}
     </>

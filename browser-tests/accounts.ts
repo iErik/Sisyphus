@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 export const ADA = {
   name: 'Ada Lovelace',
@@ -27,18 +27,25 @@ export async function createAccount(page: Page): Promise<void> {
   await page.waitForURL('/');
 }
 
+/** Sends what a page of the app would send, and returns the answer. */
+async function post(page: Page, path: string, data: object): Promise<unknown> {
+  const { origin } = new URL(page.url());
+  const answer = await page.request.post(path, { data, headers: { origin } });
+  expect(answer.ok()).toBe(true);
+  return answer.json();
+}
+
+/** Creates an invite for a member, as the admin who is signed in, and returns its link. */
+export async function createInvite(page: Page, note?: string): Promise<string> {
+  const query = 'mutation ($note: String) { createInvite(role: MEMBER, note: $note) { link } }';
+  const answer = await post(page, '/graphql', { query, variables: { note } });
+  return (answer as { data: { createInvite: { link: string } } }).data.createInvite.link;
+}
+
 /** Adds a second account, as the admin who is signed in. Afterwards, nobody is. */
 export async function inviteGrace(page: Page): Promise<void> {
-  const post = async (path: string, data: object) => {
-    const answer = await page.request.post(path, {
-      data,
-      headers: { origin: new URL(page.url()).origin },
-    });
-    return (await answer.json()) as { data: { createInvite: { link: string } } };
-  };
-  const { data } = await post('/graphql', { query: 'mutation { createInvite(role: MEMBER) { link } }' });
-  const token = new URL(data.createInvite.link).hash.slice(1);
-  await post('/auth/invite/accept', { token, ...GRACE });
+  const token = new URL(await createInvite(page)).hash.slice(1);
+  await post(page, '/auth/invite/accept', { token, ...GRACE });
   await page.context().clearCookies();
 }
 

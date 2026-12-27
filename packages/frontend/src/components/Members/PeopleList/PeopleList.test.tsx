@@ -2,7 +2,8 @@ import { fireEvent, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { ADA, mockFetch, openApp, server } from '../../../testing/open-app.tsx';
 
-const fetchMock = mockFetch();
+// Not an admin, so that the page asks for nothing else.
+const fetchMock = mockFetch({ setup: { needed: false }, account: { ...ADA, role: 'member' } });
 
 const PEOPLE = {
   data: {
@@ -23,8 +24,8 @@ test('shows everyone, and marks who you are, also next to someone with the same 
   expect(screen.queryByText('Loading people…')).toBeNull();
 });
 
-test('shows a member the same people', async () => {
-  server.account = { ...ADA, email: 'other@example.com', role: 'member' };
+test('marks someone else when they are the one signed in', async () => {
+  server.account = { ...ADA, email: 'other@example.com' };
   fetchMock.mockResolvedValue(Response.json(PEOPLE));
   openApp('/members');
   await screen.findByText('other@example.com');

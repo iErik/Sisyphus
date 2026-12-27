@@ -29,7 +29,7 @@ Planning is done. The development environment, the monorepo, a backend connected
 - **MCP:** the backend includes an MCP server in v1, offering the same everyday actions as REST.
 - **Text:** descriptions and comments are stored as Markdown and edited in a rich editor.
 - **Visibility:** every member sees every project.
-- **Members page:** opened from the avatar menu, at `/members`. Everyone sees each person's name, email and role. The color of someone's initials comes from their email, so it's the same everywhere: use `Avatar`.
+- **Members page:** opened from the avatar menu, at `/members`. Everyone sees each person's name, email and role. Admins also see the open invites and can revoke them. The color of someone's initials comes from their email, so it's the same everywhere: use `Avatar`.
 - **Project settings:** one scrolling page, without tabs. Only admins create projects and change their settings. The issue prefix locks once the project has issues. Projects can be archived but not deleted. Labels belong to a project, and can also be created from the label picker.
 - **License:** AGPL-3.0-only.
 - **Offline:** the client keeps a local cache and shows edits instantly, but saving needs a connection to the server. No offline editing. TanStack Query holds the cache. See ADR-0002.
@@ -85,7 +85,7 @@ The interface should help people focus on one project at a time. Prototypes: htt
 - **Status colors:** each status takes a color from a small set palette, with a default for each status category. No custom colors.
 - **Behavior:** Linear is the reference for density and keyboard-first use. Don't copy its logo, name or assets, and use the terms in `CONTEXT.md` rather than Linear's.
 
-Tailwind with Radix primitives and our own components on top. Radix comes as the `radix-ui` package. Give its menus `modal={false}`, because modal ones add a style that the server's security policy blocks. Dark theme only in v1, with colors defined so that a light theme can follow: `packages/frontend/src/styles.css` names them by purpose. Components never use color values directly, and `pnpm lint` rejects them. Throwaway prototypes come before the real UI.
+Tailwind with Radix primitives and our own components on top. Radix comes as the `radix-ui` package. Give its menus `modal={false}`, because modal ones add a style that the server's security policy blocks. Its dialog adds one too, so windows use our own `SmallWindow`, built on the browser's `<dialog>`. Dark theme only in v1, with colors defined so that a light theme can follow: `packages/frontend/src/styles.css` names them by purpose. Components never use color values directly, and `pnpm lint` rejects them. Throwaway prototypes come before the real UI.
 
 ## Agent skills
 
