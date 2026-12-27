@@ -2,3 +2,4 @@
 // folder, and this file exports them again.
 export * from '../accounts/accounts-tables.ts';
 export * from '../invites/invites-tables.ts';
+export * from '../reset-links/reset-links-tables.ts';

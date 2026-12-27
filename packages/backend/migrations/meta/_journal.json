@@ -22,6 +22,13 @@
       "when": 1798317687870,
       "tag": "0002_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798336953494,
+      "tag": "0003_reset_links",
+      "breakpoints": true
     }
   ]
 }

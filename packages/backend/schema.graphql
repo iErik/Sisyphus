@@ -13,6 +13,13 @@ type CreatedInvite {
   link: String!
 }
 
+"""A new reset link with its address."""
+type CreatedResetLink {
+  """Shown only this once, because it is not stored."""
+  link: String!
+  resetLink: ResetLink!
+}
+
 """A moment in ISO 8601, with a time zone, such as 2027-01-31T12:00:00Z."""
 scalar DateTime
 
@@ -39,8 +46,19 @@ type Mutation {
     role: Role!
   ): CreatedInvite!
 
+  """
+  Creates a reset link for 24 hours, and cancels earlier ones. Only for admins.
+  """
+  createResetLink(
+    """The email of the account."""
+    email: String!
+  ): CreatedResetLink!
+
   """Makes the link of an open invite stop working. Only for admins."""
   revokeInvite(id: ID!): Invite!
+
+  """Makes a reset link stop working. Only for admins."""
+  revokeResetLink(id: ID!): ResetLink!
 }
 
 type Query {
@@ -49,7 +67,20 @@ type Query {
 
   """The invites that still work, the newest first. Only for admins."""
   invites: [Invite!]!
+
+  """
+  The reset links that still work, at most one for each account. Only for admins.
+  """
+  resetLinks: [ResetLink!]!
   server: Server!
+}
+
+"""Lets one person set a new password."""
+type ResetLink {
+  """The email of the account it is for."""
+  email: String!
+  expiresAt: DateTime!
+  id: ID!
 }
 
 """What an account may do."""

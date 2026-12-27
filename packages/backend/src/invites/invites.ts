@@ -4,10 +4,9 @@ import { and, desc, eq, gt, isNull, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { createAccount, explainEmailInUse, type Account, type SignedIn } from '../accounts/accounts.ts';
 import type { AuthSettings } from '../accounts/auth.ts';
-import { createSecretLink, hashLinkToken } from '../accounts/link-tokens.ts';
+import { createSecretLink, hashLinkToken, requireOpenLink } from '../accounts/link-tokens.ts';
 import { requireAdmin } from '../accounts/permissions.ts';
 import type { Database, Transaction } from '../database/database.ts';
-import { ExpectedError } from '../errors.ts';
 import { readInput } from '../read-input.ts';
 import { invites } from './invites-tables.ts';
 
@@ -141,9 +140,10 @@ function changeOpenInvite<T>(
 
 /** Gives the invite if it still works, or says why it doesn't. */
 function requireOpen(invite: StoredInvite | undefined): StoredInvite {
-  if (!invite) throw new ExpectedError('INVITE_UNKNOWN', 'There is no such invite.');
-  if (invite.usedAt) throw new ExpectedError('INVITE_USED', 'This invite has already been used.');
-  if (invite.revokedAt) throw new ExpectedError('INVITE_REVOKED', 'This invite has been revoked.');
-  if (invite.expiresAt <= new Date()) throw new ExpectedError('INVITE_EXPIRED', 'This invite has expired.');
-  return invite;
+  return requireOpenLink(invite, 'INVITE', {
+    UNKNOWN: 'There is no such invite.',
+    USED: 'This invite has already been used.',
+    REVOKED: 'This invite has been revoked.',
+    EXPIRED: 'This invite has expired.',
+  });
 }

@@ -43,6 +43,10 @@ _Avoid_: User, member (a role)
 Lets one person create an account with a given role, through a link that an admin shares. It works once, until it expires or an admin revokes it.
 _Avoid_: Invitation, sign-up link
 
+**Reset link**:
+Lets one person set a new password for their account, without knowing the old one. An admin shares it, or whoever runs the server. It works once, until it expires, an admin revokes it, or a newer one for the same account replaces it.
+_Avoid_: Recovery link, password link
+
 **Role**:
 What an account may do: admin or member. The first account is an admin, and nobody can choose their own role: it comes from the invite.
 _Avoid_: Permission, group

@@ -39,6 +39,13 @@ export async function pingDatabase(database: Database): Promise<void> {
   await queryWithTimeLimit(database, 'select 1');
 }
 
+/** Like `pingDatabase`, with an error for whoever starts Sisyphus. */
+export async function requireConnection(database: Database): Promise<void> {
+  await pingDatabase(database).catch((error: unknown) => {
+    throw new Error("Can't connect to the database in DATABASE_URL", { cause: error });
+  });
+}
+
 /**
  * Applies the migrations that this database doesn't have yet. If Drizzle would skip one of them, this
  * fails before changing anything.
