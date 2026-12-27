@@ -88,7 +88,10 @@ describe('creating a reset link', () => {
     const open = (await sendList()).data?.resetLinks;
     expect(open).toHaveLength(1);
     expect(created.map(({ resetLink }) => resetLink)).toContainEqual(open?.[0]);
-    expect(await database.$count(resetLinks)).toBe(count);
+    const stored = await database.select().from(resetLinks);
+    expect(stored).toHaveLength(count);
+    // Each link was created before the next one replaced it.
+    expect(stored.filter(({ createdAt, revokedAt }) => revokedAt && revokedAt < createdAt)).toEqual([]);
   });
 
   test('refuses an email without an account', async () => {

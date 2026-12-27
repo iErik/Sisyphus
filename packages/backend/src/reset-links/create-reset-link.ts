@@ -9,12 +9,14 @@ import { DatabaseError } from 'pg';
 import { readConfig } from '../config/config.ts';
 import { openDatabase, requireConnection } from '../database/database.ts';
 import { describeError } from '../database/describe-error.ts';
+import { ExpectedError } from '../errors.ts';
 import { createResetLinkOnServer } from './reset-links.ts';
 
 try {
   await printResetLink(process.argv.slice(2));
 } catch (error) {
-  console.error(explain(error));
+  // These all have a message of our own.
+  console.error(error instanceof Error ? error.message : describeError(error));
   process.exitCode = 1;
 }
 
@@ -24,7 +26,11 @@ async function printResetLink([email, ...others]: string[]): Promise<void> {
   const database = openDatabase(databaseUrl);
   try {
     await requireConnection(database);
-    const { resetLink, link } = await createResetLinkOnServer(database, publicUrl, email);
+    const { resetLink, link } = await createResetLinkOnServer(database, publicUrl, email).catch(
+      (error: unknown) => {
+        throw new Error(explain(error));
+      },
+    );
     console.log(`This link sets a new password for ${resetLink.email}. It works once, for 24 hours:\n${link}`);
   } finally {
     await database.$client.end();
@@ -32,15 +38,15 @@ async function printResetLink([email, ...others]: string[]): Promise<void> {
 }
 
 function explain(error: unknown): string {
-  if (error instanceof DrizzleQueryError) {
-    return isNotMigrated(error)
-      ? "The database isn't ready for this version of Sisyphus. Start the server once, then try again."
-      : describeError(error);
-  }
-  return error instanceof Error ? error.message : describeError(error);
+  if (error instanceof ExpectedError) return error.message;
+  return isNotMigrated(error)
+    ? "The database isn't ready for this version of Sisyphus. Start the server once, then try again."
+    : describeError(error);
 }
 
 /** Whether a query failed because a table or column doesn't exist, by PostgreSQL's codes for these. */
-function isNotMigrated({ cause }: DrizzleQueryError): boolean {
+function isNotMigrated(error: unknown): boolean {
+  if (!(error instanceof DrizzleQueryError)) return false;
+  const { cause } = error;
   return cause instanceof DatabaseError && ['42P01', '42703'].includes(cause.code ?? '');
 }

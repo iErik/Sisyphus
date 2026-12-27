@@ -50,9 +50,7 @@ async function replaceLink(
 ): Promise<CreatedResetLink> {
   const { link, tokenHash } = createSecretLink(publicUrl, '/reset');
   const id = randomUUID();
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + LIFETIME_MS);
-  const account = await database.transaction(async (transaction) => {
+  const { account, expiresAt } = await database.transaction(async (transaction) => {
     // Makes others who create a link for this account wait, or both links would work. Signing in
     // doesn't have to wait for this kind of lock.
     const [found] = await transaction
@@ -61,6 +59,9 @@ async function replaceLink(
       .where(eq(accounts.email, email.trim().toLowerCase()))
       .for('no key update');
     if (!found) throw new ExpectedError('NOT_FOUND', 'There is no account with this email.');
+    // Only now, so that a link is never created before the one it replaces.
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + LIFETIME_MS);
     await transaction
       .update(resetLinks)
       .set({ revokedAt: now })
@@ -68,7 +69,7 @@ async function replaceLink(
     await transaction
       .insert(resetLinks)
       .values({ id, tokenHash, accountId: found.id, createdAt: now, expiresAt });
-    return found;
+    return { account: found, expiresAt };
   }, READ_COMMITTED);
   console.log(`A reset link for account ${account.id} was created by ${creator}.`);
   return { resetLink: { id, email: account.email, expiresAt }, link };

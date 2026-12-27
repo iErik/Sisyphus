@@ -76,3 +76,11 @@ test('asks to start the server when a column is missing', async () => {
   await database.$client.query('alter table reset_link rename old to revoked_at');
   expect({ code, stderr }).toEqual({ code: 1, stderr: NOT_READY });
 });
+
+test('says why saving failed, without the values', async () => {
+  await database.$client.query('alter table reset_link add constraint broken check (false)');
+  const { code, stdout, stderr } = await run([ADA.email]);
+  await database.$client.query('alter table reset_link drop constraint broken');
+  expect({ code, stdout }).toEqual({ code: 1, stdout: '' });
+  expect(stderr).toMatch(/^A query failed: .* violates check constraint "broken"\n$/);
+});

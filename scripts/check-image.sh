@@ -116,8 +116,9 @@ log=$(compose logs app)
 if [[ $log == *'/reset#'* ]]; then fail "the link is in the server's log"; fi
 
 echo '== Stop'
-compose stop app
-compose run --rm -T app "${create_link[@]}" ada@example.com | has_link || fail 'the command prints no link while the server is stopped'
+# Also the database, which the command then has to start.
+compose stop
+compose run --rm -T app "${create_link[@]}" ada@example.com | has_link || fail 'the command prints no link while everything is stopped'
 equal 'exit code' "$(docker inspect --format '{{.State.ExitCode}}' "$(compose ps --all --quiet app)")" 0
 public_secret=$(grep '^AUTH_SECRET=' .env.example) || fail '.env.example has no AUTH_SECRET'
 # With a time limit, because a server that accepts it would keep running.
