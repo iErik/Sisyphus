@@ -4,7 +4,7 @@ import { readAddressSource, readBody } from '../accounts/auth-http.ts';
 import { createAuth, type AuthSettings } from '../accounts/auth.ts';
 import { readLinkToken } from '../accounts/link-tokens.ts';
 import type { Database } from '../database/database.ts';
-import { checkResetLink, countResetAttempt, useResetLink } from './reset-links.ts';
+import { countResetAttempt, findOpenResetLink, useResetLink } from './reset-links.ts';
 
 /** What someone with a reset link can do. The token comes in the body, because addresses end up in logs. */
 export function resetLinksRoutes(database: Database, settings: AuthSettings): Hono {
@@ -16,7 +16,8 @@ export function resetLinksRoutes(database: Database, settings: AuthSettings): Ho
   });
   routes.post('/auth/reset-link/check', async (context) => {
     const token = readLinkToken(await readBody(context));
-    return context.json({ account: await checkResetLink(database, token) });
+    const { email } = await findOpenResetLink(database, token);
+    return context.json({ account: { email } });
   });
   routes.post('/auth/reset-link/use', async (context) => {
     const body = await readBody(context);

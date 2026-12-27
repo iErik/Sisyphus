@@ -7,7 +7,7 @@ import * as feature from './invites.ts';
 const { days } = INVITE_LIMITS;
 const NOTE = 'Helps admins tell invites apart.';
 
-const Invite = builder.objectRef<feature.Invite>('Invite').implement({
+export const Invite = builder.objectRef<feature.Invite>('Invite').implement({
   description: 'Lets one person create an account, through a link.',
   fields: (t) => ({
     id: t.exposeID('id'),

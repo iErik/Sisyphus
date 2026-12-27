@@ -2,7 +2,7 @@ import { FOR_ACCOUNTS } from '../graphql/access.ts';
 import { builder } from '../graphql/builder.ts';
 import * as feature from './reset-links.ts';
 
-const ResetLink = builder.objectRef<feature.ResetLink>('ResetLink').implement({
+export const ResetLink = builder.objectRef<feature.ResetLink>('ResetLink').implement({
   description: 'Lets one person set a new password.',
   fields: (t) => ({
     id: t.exposeID('id'),

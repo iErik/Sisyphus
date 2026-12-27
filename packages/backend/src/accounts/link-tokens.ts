@@ -2,14 +2,21 @@ import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { ExpectedError } from '../errors.ts';
 
+/** The page that a link opens, which is also its path. */
+type LinkPage = 'invite' | 'reset';
+
 /**
  * Makes a link with a secret token that lets someone in. Store only the hash, so that nobody can build
  * the link again, not even with a copy of the database.
  */
-export function createSecretLink(publicUrl: string, path: string): { link: string; tokenHash: string } {
+export function createSecretLink(publicUrl: string, page: LinkPage): { link: string; tokenHash: string } {
   const token = randomBytes(32).toString('base64url');
-  // Browsers keep what follows a `#` to themselves, so the token stays out of the logs of servers.
-  return { link: `${publicUrl}${path}#${token}`, tokenHash: hashLinkToken(token) };
+  return { link: buildLink(publicUrl, page, token), tokenHash: hashLinkToken(token) };
+}
+
+/** Browsers keep what follows a `#` to themselves, so the token stays out of the logs of servers. */
+export function buildLink(publicUrl: string, page: LinkPage, token: string): string {
+  return `${publicUrl}/${page}#${token}`;
 }
 
 /** A fast hash is enough: unlike a password, the token is far too random to guess. */

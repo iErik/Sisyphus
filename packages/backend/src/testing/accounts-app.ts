@@ -6,6 +6,7 @@ import { accounts, addressAttempts, failedSignIns } from '../accounts/accounts-t
 import type { AuthSettings } from '../accounts/auth.ts';
 import { createApp } from '../app.ts';
 import { applyMigrations, openDatabase } from '../database/database.ts';
+import type { Mailer } from '../email/mailer.ts';
 import { schema as publicSchema } from '../graphql/schema.ts';
 import { invites } from '../invites/invites-tables.ts';
 import { DESKTOP_ORIGINS } from '../origins/origins.ts';
@@ -20,7 +21,7 @@ export const PASSWORD = 'push the boulder up';
 export const ADA = { name: 'Ada', email: 'ada@example.com', password: PASSWORD };
 
 /** Gives a test file the whole server, and deletes every account, invite and count before each test. */
-export function useAccountsApp(schema = publicSchema) {
+export function useAccountsApp(schema = publicSchema, mailer?: Mailer) {
   const { url } = useTestDatabase();
   const database = openDatabase(url);
   beforeAll(() =>
@@ -42,6 +43,7 @@ export function useAccountsApp(schema = publicSchema) {
       queryEditor: false,
       stopping: new AbortController().signal,
       browserOrigins: [auth.publicUrl],
+      mailer,
       auth,
     });
   const app = createServer(AUTH_SETTINGS);

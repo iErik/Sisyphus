@@ -46,7 +46,7 @@ export async function createInvite(
 ): Promise<CreatedInvite> {
   const { id: createdBy } = requireAdmin(asker);
   const { expiresAt, note } = readInput(inviteDetails, INVITE_RULES, details);
-  const { link, tokenHash } = createSecretLink(publicUrl, '/invite');
+  const { link, tokenHash } = createSecretLink(publicUrl, 'invite');
   const now = Date.now();
   const invite = {
     id: randomUUID(),
@@ -85,10 +85,19 @@ export async function revokeInvite(
   });
 }
 
-/** Fails if the link with this token doesn't work, and says why. */
-export async function checkInvite(database: Database, token: string): Promise<void> {
-  const [invite] = await database.select().from(invites).where(hasToken(token));
-  requireOpen(invite);
+/**
+ * Gives the invite whose link has this token. Fails if it doesn't work, and says why. With `keepOpen`, it
+ * waits for whoever is changing the invite, and nobody can change it until the transaction ends.
+ */
+export async function findOpenInvite(
+  database: Database | Transaction,
+  token: string,
+  keepOpen = false,
+): Promise<Invite> {
+  const query = database.select().from(invites).where(hasToken(token));
+  const [invite] = await (keepOpen ? query.for('share') : query);
+  const { id, role, note, expiresAt } = requireOpen(invite);
+  return { id, role, note, expiresAt };
 }
 
 /** Creates an account with the role of an invite, signs it in, and uses up the invite. */

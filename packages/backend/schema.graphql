@@ -67,6 +67,23 @@ type Mutation {
     email: String!
   ): CreatedResetLink!
 
+  """Emails the link of an open invite, once. Only for admins."""
+  emailInvite(
+    """Who gets it. Sisyphus does not store this."""
+    email: String!
+
+    """What follows the # in the link."""
+    token: String!
+  ): Invite!
+
+  """
+  Emails an open reset link to the address of its account, once. Only for admins.
+  """
+  emailResetLink(
+    """What follows the # in the link."""
+    token: String!
+  ): ResetLink!
+
   """Makes the link of an open invite stop working. Only for admins."""
   revokeInvite(id: ID!): Invite!
 
@@ -77,6 +94,9 @@ type Mutation {
 type Query {
   """Everyone with an account, ordered by name."""
   accounts: [Account!]!
+
+  """Whether this server can send email. Only for admins."""
+  canEmailLinks: Boolean!
 
   """The invites that still work, the newest first. Only for admins."""
   invites: [Invite!]!

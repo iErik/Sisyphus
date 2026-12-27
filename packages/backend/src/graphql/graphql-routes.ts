@@ -7,6 +7,7 @@ import { requireAccount } from '../accounts/permissions.ts';
 import { findSession } from '../accounts/sessions.ts';
 import type { Database } from '../database/database.ts';
 import { describeError } from '../database/describe-error.ts';
+import type { Mailer } from '../email/mailer.ts';
 import { ExpectedError } from '../errors.ts';
 import { needsAccount } from './access.ts';
 import type { Context } from './builder.ts';
@@ -21,6 +22,8 @@ export interface GraphqlOptions {
   queryEditor: boolean;
   /** Ends live updates when it aborts. They would otherwise stay open and hold up a shutdown. */
   stopping: AbortSignal;
+  /** Missing when the server has no settings for email. */
+  mailer?: Mailer | undefined;
 }
 
 // Reading and parsing a query keeps the server from answering anyone else. 1 MB leaves plenty of room
@@ -81,6 +84,7 @@ export function graphqlRoutes(options: GraphqlOptions): Hono {
     context: () => ({
       database,
       publicUrl: options.auth.publicUrl,
+      mailer: options.mailer,
       authSecret: options.auth.authSecret,
       account: undefined,
       session: undefined,
