@@ -1,5 +1,6 @@
 const COLORS = ['bg-avatar-purple', 'bg-avatar-blue', 'bg-avatar-orange', 'bg-avatar-green'];
 
+// The larger one has smaller letters, as in the design.
 const SIZES = {
   30: 'size-7.5 text-[14.25px]',
   36: 'size-9 text-[9.5px]',
@@ -11,11 +12,15 @@ interface AvatarProps {
   size: keyof typeof SIZES;
 }
 
-/** The initials of someone, in a color that comes from their email. */
+/**
+ * The initials of someone, in a color that comes from their email. Screen readers skip them, so their
+ * name has to be next to them.
+ */
 export function Avatar({ account: { name, email }, size }: AvatarProps) {
   return (
     <span
-      className={`grid shrink-0 place-items-center rounded-full font-bold text-on-avatar ${SIZES[size]} ${findColor(email)}`}
+      aria-hidden="true"
+      className={`grid shrink-0 place-content-center overflow-hidden rounded-full whitespace-nowrap font-bold text-on-avatar ${SIZES[size]} ${findColor(email)}`}
     >
       {findInitials(name)}
     </span>

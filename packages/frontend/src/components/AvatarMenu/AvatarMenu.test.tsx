@@ -38,6 +38,10 @@ test('signs out once, however often someone clicks', async () => {
   fireEvent.click(signOut);
   await screen.findByText('Signing out…');
   fireEvent.click(signOut);
+  // Nor does it go anywhere else meanwhile.
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Members' }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(window.location.pathname).toBe('/nowhere');
   expect(post.mock.calls.map(([url]) => (url as URL).pathname)).toEqual(['/auth/sign-out']);
 });
 

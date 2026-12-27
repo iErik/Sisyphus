@@ -57,8 +57,14 @@ export function AvatarMenu({ account, onSignOut }: AvatarMenuProps) {
           <span className="truncate text-xs text-muted">{account.email}</span>
         </DropdownMenu.Label>
         <DropdownMenu.Separator className="mx-3.5 my-2.5 h-px bg-line" />
-        <DropdownMenu.Item asChild className={ITEM_LOOK}>
-          <Link to="/members">
+        {/* The link's own `disabled` would replace its role, and menus can't hold plain links. */}
+        <DropdownMenu.Item asChild disabled={signOut.isPending} className={ITEM_LOOK}>
+          <Link
+            to="/members"
+            onClick={(event) => {
+              if (signOut.isPending) event.preventDefault();
+            }}
+          >
             <Icon name="members" />
             Members
           </Link>

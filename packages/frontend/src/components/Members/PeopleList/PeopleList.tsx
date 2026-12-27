@@ -35,9 +35,10 @@ export function PeopleList({ you }: { you: Account }) {
             <li key={account.email} className="flex min-h-10 items-center gap-3">
               <Avatar account={account} size={30} />
               <div className="min-w-0 flex-1">
-                <p className="truncate">
-                  {account.name}
-                  {account.email === you.email && ' (you)'}
+                <p className="flex">
+                  <span className="truncate">{account.name}</span>
+                  {/* Never cut off, however long the name is. */}
+                  {account.email === you.email && <span className="whitespace-pre"> (you)</span>}
                 </p>
                 <p className="truncate text-xs text-muted">{account.email}</p>
               </div>

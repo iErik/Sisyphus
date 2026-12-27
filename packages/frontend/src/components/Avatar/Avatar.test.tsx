@@ -23,6 +23,11 @@ test('keeps the color when only the capitals of an email differ', () => {
   expect(colorOf('Ādam@example.com')).toBe(colorOf('ādam@example.com'));
 });
 
+test('is hidden from screen readers, because the name is always next to it', () => {
+  render(<Avatar account={{ name: 'Ada', email: 'ada@example.com' }} size={30} />);
+  expect(screen.getByText('A').closest('[aria-hidden="true"]')).not.toBeNull();
+});
+
 test.each([
   ['ada', 'A'],
   ['Ada Lovelace', 'AL'],
