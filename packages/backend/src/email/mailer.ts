@@ -1,9 +1,10 @@
 import { connect, type Socket } from 'node:net';
 import nodemailer from 'nodemailer';
+import { z } from 'zod';
 import type { MailSettings } from './mail-settings.ts';
 
 interface Email {
-  /** One address, already checked: the library may read anything else in unexpected ways. */
+  /** One address, without a name. */
   to: string;
   subject: string;
   text: string;
@@ -26,6 +27,7 @@ const STOP_GRACE_MS = 2000;
 const ENCRYPTED_PORT = 465;
 
 type TakeSocket = (error: Error | null, options?: { connection: Socket }) => void;
+type Destination = { host?: string | undefined; port?: string | number | undefined };
 
 export function createMailer(settings: MailSettings, timeLimit = TIME_LIMIT_MS): Mailer {
   const { host, port, login, from, encrypted } = settings;
@@ -68,8 +70,12 @@ export function createMailer(settings: MailSettings, timeLimit = TIME_LIMIT_MS):
   };
 
   return {
-    send: (email) =>
-      limit(stopped.signal, email, (signal) =>
+    send: async (email) => {
+      // The library may read anything else in unexpected ways, or very slowly.
+      if (!z.email().safeParse(email.to).success) {
+        throw new Error('the recipient must be one email address without a name');
+      }
+      await limit(stopped.signal, email, (signal) =>
         transport.sendMail({
           from: { name: 'Sisyphus', address: from },
           to: { name: '', address: email.to },
@@ -79,12 +85,15 @@ export function createMailer(settings: MailSettings, timeLimit = TIME_LIMIT_MS):
           textEncoding: 'quoted-printable',
           signal,
         }),
-      ),
+      );
+    },
     check: () =>
       limit(stopping.signal, undefined, async (signal) => {
         // The library's check takes no signal, so this closes the connection instead.
-        const socket = connect({ host, port, signal });
-        const getSocket = (_: unknown, done: TakeSocket) => {
+        const sockets: Socket[] = [];
+        const getSocket = (destination: Destination, done: TakeSocket) => {
+          const socket = connect({ host: destination.host, port: Number(destination.port), signal });
+          sockets.push(socket);
           socket.once('error', done).once('connect', () => {
             socket.off('error', done);
             done(null, { connection: socket });
@@ -93,7 +102,7 @@ export function createMailer(settings: MailSettings, timeLimit = TIME_LIMIT_MS):
         try {
           await nodemailer.createTransport({ ...options, getSocket }).verify();
         } finally {
-          socket.destroy();
+          for (const socket of sockets) socket.destroy();
         }
       }),
     stop: () => {
@@ -116,22 +125,23 @@ function describe(error: unknown, login: MailSettings['login'], email: Email | u
     hidden.push(user, password, ...sent);
   }
   if (email) {
-    const links = email.text.match(/\w+:\/\/\S+/g) ?? [];
-    const tokens = links.flatMap((link) => link.split('#').slice(1));
+    // Without the punctuation after a link, because a mail server may repeat only the link.
+    const links = email.text.match(/\w+:\/\/\S*[\w/-]/g) ?? [];
+    const tokens = links.flatMap((link) => link.match(/(?<=#)[\w-]+/g) ?? []);
     hidden.push(email.to, ...links, ...tokens);
   }
   // The longest first, because one can be part of another.
-  const patterns = hidden.sort((a, b) => b.length - a.length).map(escape);
+  const patterns = hidden.sort((a, b) => b.length - a.length).map(escapeRegExp);
   // What comes before the @ can be short, so only whole words count.
   for (const address of [login?.user, email?.to]) {
     const name = address?.split('@')[0];
-    if (name) patterns.push(`(?<![a-z0-9])${escape(name)}(?![a-z0-9])`);
+    if (name) patterns.push(`(?<![a-z0-9])${escapeRegExp(name)}(?![a-z0-9])`);
   }
   const { code, message } = error as NodeJS.ErrnoException;
   const text = patterns.length > 0 ? message.replace(new RegExp(patterns.join('|'), 'gi'), '(hidden)') : message;
   return [code, text.replace(/[\s\p{Cc}]+/gu, ' ').slice(0, 500)].filter(Boolean).join(': ') || 'no reason given';
 }
 
-function escape(text: string): string {
+function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

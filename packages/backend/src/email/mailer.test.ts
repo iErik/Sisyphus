@@ -60,6 +60,35 @@ test.each([
   expect(create.mock.calls[0]?.[0]).not.toHaveProperty('service');
 });
 
+test('with port 465, encrypts from the start and checks the certificate', async () => {
+  const { settings, emails, logins } = await start({ secure: true });
+  const create = nodemailer.createTransport.bind(nodemailer) as (options: object) => ReturnType<typeof nodemailer.createTransport>;
+  // The test server can't count on getting port 465, so this swaps in its real port at the last moment.
+  vi.spyOn(nodemailer, 'createTransport').mockImplementation((options) => create({ ...(options as object), port: settings.port }));
+  const mailer = createMailer({ ...settings, port: 465, login: LOGIN });
+  await mailer.check();
+  await mailer.send(EMAIL);
+  const login = { ...LOGIN, encrypted: true };
+  expect(logins).toEqual([login, login]);
+  expect(emails).toMatchObject([{ encrypted: true }]);
+
+  trust();
+  expect(await failureOf(mailer.check())).toMatch(/certificate/);
+  expect(await failureOf(mailer.send(EMAIL))).toMatch(/certificate/);
+  expect([emails, logins]).toMatchObject([{ length: 1 }, { length: 2 }]);
+});
+
+test.each(['', 'grace', 'grace@example.com, ada@example.com', 'Grace <grace@example.com>', 'grace@exämple.com'])(
+  'refuses the recipient "%s" without connecting or repeating it',
+  async (to) => {
+    const { sockets, port, close } = await startRawServer(() => undefined);
+    cleanup.push(close);
+    const mailer = createMailer({ host: 'localhost', port, from: LOGIN.user, encrypted: false }, 300);
+    expect(await failureOf(mailer.send({ ...EMAIL, to }))).toBe('the recipient must be one email address without a name');
+    expect(sockets).toEqual([]);
+  },
+);
+
 test('gives a server without encryption neither the login nor an email, unless encryption is off', async () => {
   const { settings, emails, logins } = await start({ hideSTARTTLS: true, disabledCommands: ['STARTTLS'], allowInsecureAuth: true });
   const mailer = createMailer({ ...settings, login: LOGIN });
@@ -101,6 +130,19 @@ test('the reason of a failure leaves out the recipient, the link and its token, 
     },
   });
   expect(await failureOf(createMailer(filter.settings).send(EMAIL))).toMatch(/blocked \(hidden\) and \(hidden\)$/);
+});
+
+test.each([
+  [`Open ${LINK}.`, `blocked ${LINK} and ${TOKEN}`, 'blocked (hidden) and (hidden)'],
+  [`Your invite (${LINK}), Grace`, `blocked ${LINK} and ${TOKEN}`, 'blocked (hidden) and (hidden)'],
+  [`<${LINK}->`, `blocked ${LINK}- and ${TOKEN}-`, 'blocked (hidden) and (hidden)'],
+  ['See https://sisyphus.example.com/# first', 'not today', 'not today'],
+])('hides a link in the text %j also without what follows it', async (text, reason, expected) => {
+  const { settings } = await start({
+    onData: (stream, _, done) => { stream.resume().on('end', () => { done(new Error(reason)); }); },
+  });
+  const failure = await failureOf(createMailer(settings).send({ ...EMAIL, text }));
+  expect(failure.endsWith(`450 ${expected}`), failure).toBe(true);
 });
 
 test('the reason of a failure leaves out the login, also the way it was sent', async () => {

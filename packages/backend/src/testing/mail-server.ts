@@ -34,7 +34,7 @@ export async function startMailServer(options: SMTPServerOptions = {}) {
     onData: (stream, { envelope, secure }, done) => {
       void text(stream).then((raw) => {
         const to = envelope.rcptTo.map(({ address }) => address);
-        emails.push({ to, ...read(raw), encrypted: secure });
+        emails.push({ to, ...readEmail(raw), encrypted: secure });
         done();
       });
     },
@@ -59,7 +59,7 @@ export async function startMailServer(options: SMTPServerOptions = {}) {
   };
 }
 
-function read(raw: string): Pick<ReceivedEmail, 'headers' | 'text'> {
+function readEmail(raw: string): Pick<ReceivedEmail, 'headers' | 'text'> {
   const end = raw.indexOf('\r\n\r\n');
   const bytes = raw
     .slice(end + 4)

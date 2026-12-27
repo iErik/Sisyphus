@@ -43,14 +43,16 @@ export const mailVariables = {
 type Name = keyof typeof mailVariables;
 type MailVariables = Record<Name, string | undefined>;
 
-/** The settings that aren't set, although others need them. */
-export function findMissing(values: MailVariables): Name[] {
+/** Reports the settings that aren't set, although others need them. */
+export function requireCompleteMail(values: MailVariables, context: z.RefinementCtx): void {
   const needed: Name[] = [];
   const names = Object.keys(mailVariables) as Name[];
   if (names.some((name) => values[name])) needed.push('SMTP_HOST', 'SMTP_FROM');
   if (values.SMTP_USER) needed.push('SMTP_PASSWORD');
   if (values.SMTP_PASSWORD) needed.push('SMTP_USER');
-  return needed.filter((name) => !values[name]);
+  for (const name of needed.filter((name) => !values[name])) {
+    context.addIssue({ code: 'custom', path: [name], message: 'is empty, but the other SMTP settings need it' });
+  }
 }
 
 /** Gives nothing if the server has no settings for email. */

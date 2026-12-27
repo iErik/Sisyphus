@@ -1,6 +1,6 @@
 import { DEFAULT_PORT } from '@sisyphus/shared';
 import { z } from 'zod';
-import { findMissing, mailVariables, readMailSettings, type MailSettings } from '../email/mail-settings.ts';
+import { mailVariables, readMailSettings, requireCompleteMail, type MailSettings } from '../email/mail-settings.ts';
 
 // The one in .env.example. Everyone can read it, so they could sign in as anyone.
 const PUBLIC_SECRET = 'not-a-secret-for-development-only';
@@ -42,11 +42,7 @@ const variables = z.object({
   ...mailVariables,
 });
 
-const checkedVariables = variables.superRefine((values, context) => {
-  for (const name of findMissing(values)) {
-    context.addIssue({ code: 'custom', path: [name], message: 'is empty, but the other SMTP settings need it' });
-  }
-});
+const checkedVariables = variables.superRefine(requireCompleteMail);
 
 /** IPv4 written as IPv6. A range of those would never match, and would be ignored without a word. */
 function isMapped(entry: string): boolean {
