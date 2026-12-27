@@ -19,6 +19,8 @@ test('gives people different colors, by their email', () => {
 
 test('keeps the color when only the capitals of an email differ', () => {
   expect(colorOf('Ada@Example.com')).toBe(colorOf('ada@example.com'));
+  // With four colors, plain letters would pass by chance: their capitals are 32 lower.
+  expect(colorOf('Ādam@example.com')).toBe(colorOf('ādam@example.com'));
 });
 
 test.each([
