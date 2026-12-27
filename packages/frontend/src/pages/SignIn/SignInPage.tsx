@@ -6,7 +6,7 @@ import { Notice } from '../../components/Notice/Notice.tsx';
 import { TextField } from '../../components/TextField/TextField.tsx';
 import { useApi } from '../../utils/api.ts';
 import { findEmailError } from '../../utils/find-email-error.ts';
-import { sessionQuery, type Session } from '../../utils/session.ts';
+import { startSession, type Account } from '../../utils/session.ts';
 
 interface Credentials {
   email: string;
@@ -17,11 +17,11 @@ export function SignInPage() {
   const api = useApi();
   const queryClient = useQueryClient();
   const router = useRouter();
-  const { hasSessionEnded } = useRouteContext({ from: '/sign-in' });
+  const { lastSession } = useRouteContext({ from: '/sign-in' });
   const signIn = useMutation({
-    mutationFn: (credentials: Credentials) => api.post<Session>('/auth/sign-in', credentials),
+    mutationFn: (credentials: Credentials) => api.post<{ account: Account }>('/auth/sign-in', credentials),
     onSuccess: ({ account }) => {
-      queryClient.setQueryData(sessionQuery(api).queryKey, { account });
+      startSession(queryClient, api, account);
       // The router now finds someone signed in, and opens the page they wanted.
       return router.invalidate();
     },
@@ -29,7 +29,7 @@ export function SignInPage() {
   return (
     <CardLayout title="Sign in" description="No account yet? Ask an admin for an invite link.">
       <div className="grid grid-cols-1 gap-5">
-        {hasSessionEnded && (
+        {lastSession === 'ended' && (
           <Notice kind="info" message="Your session has ended. Sign in to continue." />
         )}
         <AccountForm

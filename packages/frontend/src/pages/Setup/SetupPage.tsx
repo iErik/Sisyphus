@@ -6,7 +6,7 @@ import { CardLayout } from '../../components/CardLayout/CardLayout.tsx';
 import { TextField } from '../../components/TextField/TextField.tsx';
 import { RequestError, useApi } from '../../utils/api.ts';
 import { findEmailError } from '../../utils/find-email-error.ts';
-import { sessionQuery, type Session } from '../../utils/session.ts';
+import { startSession, type Account } from '../../utils/session.ts';
 import { setupQuery } from '../../utils/setup.ts';
 
 // Someone else finished the setup in the meantime, so trying again can't help.
@@ -25,10 +25,10 @@ export function SetupPage() {
     queryClient.setQueryData(setupQuery(api).queryKey, { needed: false });
   };
   const create = useMutation({
-    mutationFn: (details: AccountDetails) => api.post<Session>('/auth/setup', details),
+    mutationFn: (details: AccountDetails) => api.post<{ account: Account }>('/auth/setup', details),
     onSuccess: ({ account }) => {
       rememberSetupIsDone();
-      queryClient.setQueryData(sessionQuery(api).queryKey, { account });
+      startSession(queryClient, api, account);
       return navigate({ to: '/', replace: true });
     },
     onError: (error) => {

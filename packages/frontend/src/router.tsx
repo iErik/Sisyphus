@@ -5,6 +5,7 @@ import {
   createRouter,
   Outlet,
   redirect,
+  useRouteContext,
 } from '@tanstack/react-router';
 import { TopBar } from './components/TopBar/TopBar.tsx';
 import { HomePage } from './pages/Home/HomePage.tsx';
@@ -14,22 +15,22 @@ import { SetupPage } from './pages/Setup/SetupPage.tsx';
 import { SignInPage } from './pages/SignIn/SignInPage.tsx';
 import type { Api } from './utils/api.ts';
 import { readReturnAddress } from './utils/return-address.ts';
-import { sessionQuery } from './utils/session.ts';
+import { sessionQuery, type Account, type LastSession } from './utils/session.ts';
 import { setupQuery } from './utils/setup.ts';
 
 interface RouterContext {
   api: Api;
   queryClient: QueryClient;
-  /** Whether someone's session ended while they had the app open. */
-  hasSessionEnded: boolean;
+  lastSession: LastSession;
+  onSignOut: () => void;
 }
 
 /** Where someone belongs: setting up a new server, signing in, or in the app. */
-type Place = { name: 'setup'; publicUrl: string } | { name: 'sign-in' } | { name: 'app' };
+type Place = { name: 'setup'; publicUrl: string } | { name: 'sign-in' } | { name: 'app'; account: Account };
 
 async function findPlace({ api, queryClient }: RouterContext): Promise<Place> {
   const { account } = await queryClient.query(sessionQuery(api));
-  if (account) return { name: 'app' };
+  if (account) return { name: 'app', account };
   const setup = await queryClient.query(setupQuery(api));
   return setup.needed ? { name: 'setup', publicUrl: setup.publicUrl } : { name: 'sign-in' };
 }
@@ -49,25 +50,33 @@ const rootRoute = createRootRouteWithContext<RouterContext>()();
 const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'app',
-  component: () => (
-    <>
-      <TopBar />
-      <main className="px-6 py-3.5">
-        <Outlet />
-      </main>
-    </>
-  ),
+  component: AppLayout,
   beforeLoad: async ({ context, location }) => {
     const place = await findPlace(context);
     if (place.name === 'setup') goTo('/setup');
     if (place.name === 'sign-in') {
-      // This leaves out what's after the `#`, which can be a secret: the server gets to see the
-      // address of the sign-in page.
-      const wanted = readReturnAddress(location.href);
+      // The next person shouldn't get the page of someone who signed out. Otherwise, this leaves out
+      // what's after the `#`, which can be a secret: the server gets to see the address of the
+      // sign-in page.
+      const wanted =
+        context.lastSession === 'signed-out' ? '/' : readReturnAddress(location.href);
       goTo(wanted === '/' ? '/sign-in' : `/sign-in?return=${encodeURIComponent(wanted)}`);
     }
+    return { account: place.account };
   },
 });
+
+function AppLayout() {
+  const { account, onSignOut } = useRouteContext({ from: '/app' });
+  return (
+    <>
+      <TopBar account={account} onSignOut={onSignOut} />
+      <main className="px-6 py-3.5">
+        <Outlet />
+      </main>
+    </>
+  );
+}
 
 const homeRoute = createRoute({ getParentRoute: () => appRoute, path: '/', component: HomePage });
 

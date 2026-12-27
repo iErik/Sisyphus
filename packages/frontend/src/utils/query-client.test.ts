@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { ADA } from '../testing/open-app.tsx';
 import { RequestError } from './api.ts';
 import { createQueryClient } from './query-client.ts';
-import { sessionQuery, type Session } from './session.ts';
+import { sessionQuery, SIGN_OUT_KEY, type Session } from './session.ts';
 
 const NOBODY: Session = { account: null };
 const GRACE: Session = { account: { ...ADA, id: '2' } };
@@ -23,15 +23,10 @@ function startSession() {
   return { get, onSessionEnd, client, refuse };
 }
 
-test('reports once that the session ended, also when answers arrive late', async () => {
+test('reports that the session ended', async () => {
   const { get, onSessionEnd, refuse } = startSession();
-  get.mockResolvedValueOnce(NOBODY);
-  await Promise.all([refuse('a'), refuse('b'), refuse('c')]);
-  expect(onSessionEnd).toHaveBeenCalledOnce();
-
-  // Someone has signed in since.
-  get.mockResolvedValue(GRACE);
-  await refuse('late');
+  get.mockResolvedValue(NOBODY);
+  await refuse('a');
   expect(onSessionEnd).toHaveBeenCalledOnce();
 });
 
@@ -61,6 +56,22 @@ test('goes on when the same person is still signed in, or nobody can tell', asyn
   await refuse('b');
   expect(get).toHaveBeenCalledTimes(2);
   expect(onSessionEnd).not.toHaveBeenCalled();
+});
+
+test('still notices it later when signing out failed after a request was refused', async () => {
+  const { get, onSessionEnd, client, refuse } = startSession();
+  get.mockResolvedValue(NOBODY);
+  let fail!: (error: Error) => void;
+  const mutationFn = () => new Promise((_, reject) => (fail = reject));
+  const signOut = client.getMutationCache().build(client, { mutationKey: SIGN_OUT_KEY, mutationFn });
+  const signedOut = signOut.execute(undefined);
+  await refuse('a');
+  expect(onSessionEnd).not.toHaveBeenCalled();
+  fail(new Error('No answer'));
+  await expect(signedOut).rejects.toThrow('No answer');
+
+  await refuse('b');
+  expect(onSessionEnd).toHaveBeenCalledOnce();
 });
 
 test("doesn't ask after other errors", async () => {

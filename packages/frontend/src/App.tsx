@@ -1,9 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createAppRouter } from './router.tsx';
 import { createApi, ApiContext, useApi } from './utils/api.ts';
+import { listenToOtherTabs } from './utils/other-tabs.ts';
 import { createQueryClient } from './utils/query-client.ts';
+import { sessionQuery, type LastSession } from './utils/session.ts';
 
 interface AppProps {
   /** Where the Sisyphus server is, such as https://sisyphus.example.com. */
@@ -12,30 +14,65 @@ interface AppProps {
 
 export function App({ serverAddress }: AppProps) {
   const [api] = useState(() => createApi(serverAddress));
-  const [endedSessions, setEndedSessions] = useState(0);
+  const [visit, setVisit] = useState<Visit>({ number: 1, lastSession: 'none' });
   return (
     <ApiContext value={api}>
       {/* A new key throws away every page and the cache, so nobody sees someone else's data. */}
       <Pages
-        key={endedSessions}
-        hasSessionEnded={endedSessions > 0}
-        onSessionEnd={() => {
-          setEndedSessions((count) => count + 1);
+        key={visit.number}
+        lastSession={visit.lastSession}
+        onNewVisit={(lastSession) => {
+          // An answer that arrives late can't reload the page of the next person.
+          setVisit((current) =>
+            current === visit ? { number: visit.number + 1, lastSession } : current,
+          );
         }}
       />
     </ApiContext>
   );
 }
 
-interface PagesProps {
-  hasSessionEnded: boolean;
-  onSessionEnd: () => void;
+/** The time in which at most one person is signed in. */
+interface Visit {
+  number: number;
+  lastSession: LastSession;
 }
 
-function Pages({ hasSessionEnded, onSessionEnd }: PagesProps) {
+interface PagesProps {
+  lastSession: LastSession;
+  /** Starts a new visit, and tells it how the last session in this tab stopped. */
+  onNewVisit: (lastSession: LastSession) => void;
+}
+
+function Pages({ lastSession, onNewVisit }: PagesProps) {
   const api = useApi();
-  const [queryClient] = useState(() => createQueryClient(api, onSessionEnd));
-  const [router] = useState(() => createAppRouter({ api, queryClient, hasSessionEnded }));
+  const [queryClient] = useState(() =>
+    createQueryClient(api, () => {
+      onNewVisit('ended');
+    }),
+  );
+  const [router] = useState(() =>
+    createAppRouter({
+      api,
+      queryClient,
+      lastSession,
+      onSignOut: () => {
+        onNewVisit('signed-out');
+      },
+    }),
+  );
+  // All tabs share one session. Whoever signs in or out in one tab does so in this one too.
+  useEffect(
+    () =>
+      listenToOtherTabs((accountId) => {
+        const session = queryClient.getQueryData(sessionQuery(api).queryKey);
+        if (session && (session.account?.id ?? null) === accountId) return;
+        // Without an account here, this tab starts again where it is: it was at sign-in, or still
+        // waiting to hear who is signed in, and that answer can be out of date.
+        onNewVisit(session?.account ? 'signed-out' : lastSession);
+      }),
+    [api, queryClient, lastSession, onNewVisit],
+  );
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />

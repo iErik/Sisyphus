@@ -25,6 +25,14 @@
   --color-danger-line: #ff8f8fcc;
   --color-action: #f4f3f1;
   --color-on-action: #08080b;
+  --color-menu: #15151b;
+  --color-menu-line: #ffffff1f;
+  --color-menu-highlight: #23232b;
+  --color-avatar: #d9b2ff;
+  --color-on-avatar: #08080b;
+  --color-shadow: #000000b3;
+
+  --shadow-menu: 0 30px 80px var(--color-shadow);
 }
 
 @layer base {
