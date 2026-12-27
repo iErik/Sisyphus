@@ -15,6 +15,8 @@ interface AccountFormProps<Details, Answer> {
   mutation: UseMutationResult<Answer, Error, Details>;
   /** Codes of errors that already say what to do. Others add that the form is still filled in. */
   completeAnswers: string[];
+  /** What to show next to the fields for errors that are about one, by their code. */
+  fieldAnswers?: Partial<Record<string, FieldErrors<Details>>>;
   submitLabel: string;
   /** Takes the place of the submit label while sending. */
   busyLabel: string;
@@ -27,12 +29,23 @@ export function AccountForm<Details, Answer>({
   findErrors,
   mutation,
   completeAnswers,
+  fieldAnswers = {},
   submitLabel,
   busyLabel,
   children,
 }: AccountFormProps<Details, Answer>) {
   const queryClient = useQueryClient();
   const [errors, setErrors] = useState<FieldErrors<Details>>({});
+
+  const findAnswer = ({ code }: Partial<RequestError>) =>
+    code === undefined ? undefined : fieldAnswers[code];
+  const showErrors = (form: HTMLFormElement, found: FieldErrors<Details>) => {
+    // Shows the errors first, so that a screen reader finds them when it gets to the field.
+    flushSync(() => {
+      setErrors(found);
+    });
+    form.querySelector<HTMLInputElement>('[aria-invalid=true]')?.focus();
+  };
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -42,15 +55,13 @@ export function AccountForm<Details, Answer>({
     const typed = Object.fromEntries(new FormData(form)) as Details;
     const found = findErrors(typed);
     mutation.reset();
-    // Shows the errors first, so that a screen reader finds them when it gets to the field.
-    flushSync(() => {
-      setErrors(found);
+    showErrors(form, found);
+    if (Object.values(found).some(Boolean)) return;
+    mutation.mutate(typed, {
+      onError: (error) => {
+        showErrors(form, findAnswer(error) ?? {});
+      },
     });
-    if (Object.values(found).some(Boolean)) {
-      form.querySelector<HTMLInputElement>('[aria-invalid=true]')?.focus();
-    } else {
-      mutation.mutate(typed);
-    }
   };
 
   return (
@@ -58,7 +69,7 @@ export function AccountForm<Details, Answer>({
       <div className={`grid grid-cols-1 gap-5 ${mutation.isPending ? 'opacity-50' : ''}`}>
         {children(errors)}
       </div>
-      {mutation.error && (
+      {mutation.error && !findAnswer(mutation.error) && (
         <Notice kind="error" message={explainFailure(mutation.error, completeAnswers)} />
       )}
       <PrimaryButton type="submit" isBusy={mutation.isPending} busyLabel={busyLabel}>

@@ -9,12 +9,14 @@ import {
 } from '@tanstack/react-router';
 import { TopBar } from './components/TopBar/TopBar.tsx';
 import { HomePage } from './pages/Home/HomePage.tsx';
+import { CheckingInvite, InvitePage } from './pages/Invite/InvitePage.tsx';
 import { LoadErrorPage } from './pages/LoadError/LoadErrorPage.tsx';
 import { MembersPage } from './pages/Members/MembersPage.tsx';
 import { NotFoundPage } from './pages/NotFound/NotFoundPage.tsx';
 import { SetupPage } from './pages/Setup/SetupPage.tsx';
 import { SignInPage } from './pages/SignIn/SignInPage.tsx';
 import type { Api } from './utils/api.ts';
+import { checkInviteLink } from './utils/invite-links.ts';
 import { readReturnAddress } from './utils/return-address.ts';
 import { sessionQuery, type Account, type LastSession } from './utils/session.ts';
 import { setupQuery } from './utils/setup.ts';
@@ -119,10 +121,29 @@ const signInRoute = createRoute({
   },
 });
 
+// Works with and without an account. The token stays in the address until the account exists, so that
+// reloading the page works.
+const inviteRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/invite',
+  component: InvitePage,
+  pendingComponent: CheckingInvite,
+  pendingMs: 500,
+  beforeLoad: async ({ context, location }) => {
+    const place = await findPlace(context);
+    if (place.name === 'setup') goTo('/setup');
+    return {
+      account: place.name === 'app' ? place.account : null,
+      deadCode: await checkInviteLink(context.api, location.hash),
+    };
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   appRoute.addChildren([homeRoute, membersRoute, unknownRoute]),
   setupRoute,
   signInRoute,
+  inviteRoute,
 ]);
 
 export function createAppRouter(context: RouterContext) {

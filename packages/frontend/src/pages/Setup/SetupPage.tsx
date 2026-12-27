@@ -1,8 +1,9 @@
-import { ACCOUNT_LIMITS, type AccountDetails } from '@sisyphus/shared';
+import type { AccountDetails } from '@sisyphus/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouteContext } from '@tanstack/react-router';
 import { AccountForm } from '../../components/AccountForm/AccountForm.tsx';
 import { CardLayout } from '../../components/CardLayout/CardLayout.tsx';
+import { NewAccountFields } from '../../components/NewAccountFields/NewAccountFields.tsx';
 import { PrimaryButton } from '../../components/PrimaryButton/PrimaryButton.tsx';
 import { TextField } from '../../components/TextField/TextField.tsx';
 import { RequestError, useApi } from '../../utils/api.ts';
@@ -63,22 +64,7 @@ export function SetupPage() {
       >
         {(errors) => (
           <>
-            <TextField label="Name" name="name" autoComplete="name" autoFocus error={errors.name} />
-            <TextField
-              label="Email"
-              name="email"
-              type="email"
-              autoComplete="username"
-              error={errors.email}
-            />
-            <TextField
-              label="Password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              help={`At least ${ACCOUNT_LIMITS.password.min.toString()} characters`}
-              error={errors.password}
-            />
+            <NewAccountFields errors={errors} />
             <TextField
               label="Public address"
               readOnly

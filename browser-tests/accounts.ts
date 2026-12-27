@@ -15,9 +15,14 @@ export const GRACE = {
 /** Opens a new installation and fills in the setup page, without sending it. */
 export async function fillInSetup(page: Page): Promise<void> {
   await page.goto('/');
-  await page.getByLabel('Name').fill(ADA.name);
-  await page.getByLabel('Email').fill(ADA.email);
-  await page.getByRole('textbox', { name: 'Password' }).fill(ADA.password);
+  await fillInAccount(page, ADA);
+}
+
+/** Fills in the fields of a new account, and stays in the last one. */
+export async function fillInAccount(page: Page, { name, email, password }: typeof ADA): Promise<void> {
+  await page.getByLabel('Name').fill(name);
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Password' }).fill(password);
 }
 
 /** Sets up a new installation, and ends in the app as its admin. */
