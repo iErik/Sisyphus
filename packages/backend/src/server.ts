@@ -49,6 +49,7 @@ export async function startServer(
     });
 
     const stopping = new AbortController();
+    const mailer = config.mail && createMailer(config.mail);
     const app = createApp({
       database,
       schema,
@@ -56,6 +57,7 @@ export async function startServer(
       stopping: stopping.signal,
       browserOrigins: browserOrigins(config),
       webUiFolder: config.webUiFolder,
+      mailer,
       auth: {
         publicUrl: config.publicUrl,
         authSecret: config.authSecret,
@@ -67,7 +69,6 @@ export async function startServer(
     server.listen(listener ?? config.port);
     await once(server, 'listening');
 
-    const mailer = config.mail && createMailer(config.mail);
     // Nothing waits for this, because Sisyphus works without email.
     void mailer?.check().catch((error: unknown) => {
       if (stopping.signal.aborted) return;
@@ -88,6 +89,8 @@ export async function startServer(
       await once(server, 'close');
       clearTimeout(cutOff);
       clearInterval(closeIdle);
+      // Even without a connection left, an email may still have to note in the database how it ended.
+      await mailer?.idle();
       await database.$client.end();
     };
     let closing: Promise<void> | undefined;

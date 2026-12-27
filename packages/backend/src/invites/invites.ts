@@ -87,10 +87,14 @@ export async function revokeInvite(
   });
 }
 
-/** Fails if the link with this token doesn't work, and says why. */
-export async function checkInvite(database: Database, token: string): Promise<void> {
+/** Gives the invite whose link has this token. Fails if it doesn't work, and says why. */
+export async function findOpenInvite(
+  database: Database | Transaction,
+  token: string,
+): Promise<Invite> {
   const [invite] = await database.select().from(invites).where(hasToken(token));
-  requireOpen(invite);
+  const { id, role, note, expiresAt } = requireOpen(invite);
+  return { id, role, note, expiresAt };
 }
 
 /** Creates an account with the role of an invite, signs it in, and uses up the invite. */

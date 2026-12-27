@@ -3,7 +3,7 @@ import nodemailer from 'nodemailer';
 import { z } from 'zod';
 import type { MailSettings } from './mail-settings.ts';
 
-interface Email {
+export interface Email {
   /** One address, without a name. */
   to: string;
   subject: string;
@@ -18,6 +18,10 @@ export interface Mailer {
   check: () => Promise<void>;
   /** Ends the check, and gives emails that are being sent 2 more seconds. */
   stop: () => void;
+  /** Runs work that sends an email. The database stays open until it's done, even if nobody waits for it. */
+  track: <T>(work: () => Promise<T>) => Promise<T>;
+  /** Waits until all of that work is done. */
+  idle: () => Promise<void>;
 }
 
 const TIME_LIMIT_MS = 15_000;
@@ -49,6 +53,7 @@ export function createMailer(settings: MailSettings, timeLimit = TIME_LIMIT_MS):
     socketCloseTimeout: 0,
   };
   const transport = nodemailer.createTransport(options);
+  const unfinished = new Set<Promise<unknown>>();
 
   /** Runs `work`, and gives up after the time limit or when `stop` aborts. */
   const limit = async (
@@ -110,6 +115,18 @@ export function createMailer(settings: MailSettings, timeLimit = TIME_LIMIT_MS):
       setTimeout(() => {
         stopped.abort();
       }, STOP_GRACE_MS).unref();
+    },
+    track: async (work) => {
+      const working = work();
+      unfinished.add(working);
+      try {
+        return await working;
+      } finally {
+        unfinished.delete(working);
+      }
+    },
+    idle: async () => {
+      while (unfinished.size > 0) await Promise.allSettled(unfinished);
     },
   };
 }

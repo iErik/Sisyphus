@@ -8,8 +8,12 @@ import { ExpectedError } from '../errors.ts';
  */
 export function createSecretLink(publicUrl: string, path: string): { link: string; tokenHash: string } {
   const token = randomBytes(32).toString('base64url');
-  // Browsers keep what follows a `#` to themselves, so the token stays out of the logs of servers.
-  return { link: `${publicUrl}${path}#${token}`, tokenHash: hashLinkToken(token) };
+  return { link: buildLink(publicUrl, path, token), tokenHash: hashLinkToken(token) };
+}
+
+/** Browsers keep what follows a `#` to themselves, so the token stays out of the logs of servers. */
+export function buildLink(publicUrl: string, path: string, token: string): string {
+  return `${publicUrl}${path}#${token}`;
 }
 
 /** A fast hash is enough: unlike a password, the token is far too random to guess. */

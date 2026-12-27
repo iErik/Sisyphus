@@ -138,13 +138,14 @@ export async function countResetAttempt(
   if (status !== 404) throw new Error(`The library answered with ${status.toString()}`);
 }
 
-/** Tells which account a reset link is for, or why the link doesn't work. */
-export async function checkResetLink(
-  database: Database,
+/** Gives the reset link with this token. Fails if it doesn't work, and says why. */
+export async function findOpenResetLink(
+  database: Database | Transaction,
   token: string,
-): Promise<Pick<Account, 'email'>> {
+): Promise<ResetLink> {
   const [link] = await findLink(database, hasToken(token));
-  return { email: requireOpen(link).email };
+  const { id, email, expiresAt } = requireOpen(link);
+  return { id, email, expiresAt };
 }
 
 /**

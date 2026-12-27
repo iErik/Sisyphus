@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { Account } from '../accounts/accounts.ts';
 import type { Session } from '../accounts/sessions.ts';
 import type { Database } from '../database/database.ts';
+import type { Mailer } from '../email/mailer.ts';
 import { ExpectedError } from '../errors.ts';
 
 /** What every resolver gets, besides its arguments. */
@@ -13,6 +14,8 @@ export interface Context {
   database: Database;
   /** Where people open Sisyphus in a browser, for making links. */
   publicUrl: string;
+  /** Missing when the server has no settings for email. */
+  mailer: Mailer | undefined;
   /** Who sent the request. Not looked up when everything in the request is public. */
   account: Account | undefined;
   /** The session that the request came with, for when people change their own account. */
