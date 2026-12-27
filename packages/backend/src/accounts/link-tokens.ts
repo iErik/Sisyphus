@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { z } from 'zod';
 import { ExpectedError } from '../errors.ts';
 
 /**
@@ -14,6 +15,11 @@ export function createSecretLink(publicUrl: string, path: string): { link: strin
 /** A fast hash is enough: unlike a password, the token is far too random to guess. */
 export function hashLinkToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
+}
+
+/** Reads the token of a link. Anything else becomes a token that no link has. */
+export function readLinkToken(input: unknown): string {
+  return z.object({ token: z.string() }).safeParse(input).data?.token ?? '';
 }
 
 interface StoredLink {

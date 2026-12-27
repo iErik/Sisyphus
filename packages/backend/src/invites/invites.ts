@@ -87,11 +87,6 @@ export async function revokeInvite(
   });
 }
 
-/** Reads the token of an invite link. Anything else becomes a token that no invite has. */
-export function readInviteToken(input: unknown): string {
-  return z.object({ token: z.string() }).safeParse(input).data?.token ?? '';
-}
-
 /** Fails if the link with this token doesn't work, and says why. */
 export async function checkInvite(database: Database, token: string): Promise<void> {
   const [invite] = await database.select().from(invites).where(hasToken(token));

@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+import { syncBuiltinESMExports } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, expect, vi } from 'vitest';
 import { accounts, addressAttempts, failedSignIns } from '../accounts/accounts-tables.ts';
@@ -49,9 +51,15 @@ export function useAccountsApp(schema = publicSchema) {
       incoming: { socket: { remoteAddress: from ?? '192.0.2.1' } },
     });
   /** Sends a body as JSON, or as it is when it's already a text. */
-  const post = (path: string, body: unknown, origin = AUTH_SETTINGS.publicUrl, auth?: AuthSettings) => {
+  const post = (
+    path: string,
+    body: unknown,
+    origin = AUTH_SETTINGS.publicUrl,
+    auth?: AuthSettings,
+    from?: string,
+  ) => {
     const text = typeof body === 'string' ? body : JSON.stringify(body);
-    return request(path, { method: 'POST', headers: { origin }, body: text }, auth);
+    return request(path, { method: 'POST', headers: { origin }, body: text }, auth, from);
   };
   /** Sends a GraphQL query. */
   const ask = (query: string, headers: Record<string, string> = {}) =>
@@ -67,13 +75,46 @@ export function useAccountsApp(schema = publicSchema) {
     const { token } = (await (await post('/auth/sign-in', ADA, origin)).json()) as { token: string };
     return { origin, authorization: `Bearer ${token}` };
   };
-  return { url, database, request, post, ask, signIn };
+  /** Saves other changes, given as SQL, at the moment when `work` waits for what they lock. */
+  const changeWhileWaiting = async <T>(changes: string, work: () => Promise<T>): Promise<T> => {
+    const other = await database.$client.connect();
+    try {
+      await other.query(`begin; ${changes}`);
+      const working = work();
+      await vi.waitFor(async () => {
+        const { rowCount } = await database.$client.query(
+          "select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+        );
+        expect(rowCount).toBe(1);
+      });
+      await other.query('commit');
+      return await working;
+    } finally {
+      // Closes the connection, which undoes everything if the test failed halfway.
+      other.release(true);
+    }
+  };
+  return { url, database, request, post, ask, signIn, changeWhileWaiting };
 }
 
 /** The headers that a browser sends after an answer that signed it in. */
 export function browserHeaders(answer: Response): Record<string, string> {
   const cookie = answer.headers.getSetCookie()[0]?.split(';')[0] ?? '';
   return { origin: AUTH_SETTINGS.publicUrl, cookie };
+}
+
+/** The status and the code of a plain HTTP answer that refuses something. */
+export async function refusalOf(response: Response): Promise<[number, string]> {
+  const { error } = (await response.json()) as { error: { code: string } };
+  return [response.status, error.code];
+}
+
+/** Counts the passwords that get hashed from now on. */
+export function countHashes(): () => number {
+  const spy = vi.spyOn(crypto, 'scrypt');
+  // Makes the library, which imported it by name, use the spy too.
+  syncBuiltinESMExports();
+  return () => spy.mock.calls.length;
 }
 
 /** Keeps the log out of the test's output, and gives everything written to it. */

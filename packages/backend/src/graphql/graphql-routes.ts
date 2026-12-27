@@ -1,7 +1,7 @@
 import { GraphQLError, Kind, type ExecutionArgs, type GraphQLSchema } from 'graphql';
 import { createYoga, isAsyncIterable, type Plugin, type YogaInitialContext } from 'graphql-yoga';
 import { Hono } from 'hono';
-import { updateCookies } from '../accounts/accounts-routes.ts';
+import { updateCookies } from '../accounts/auth-http.ts';
 import { createAuth, type Auth, type AuthSettings } from '../accounts/auth.ts';
 import { requireAccount } from '../accounts/permissions.ts';
 import { findSession } from '../accounts/sessions.ts';
