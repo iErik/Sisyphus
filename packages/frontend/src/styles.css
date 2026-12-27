@@ -33,12 +33,20 @@
   --color-avatar-orange: #ffb08a;
   --color-avatar-green: #8fe3be;
   --color-on-avatar: #08080b;
+  --color-danger-button: #ff5a5a24;
+  --color-danger-button-line: #ff8f8f4d;
   --color-shadow: #000000b3;
 
   --shadow-menu: 0 30px 80px var(--color-shadow);
+  --shadow-window: 0 40px 120px var(--color-shadow);
 }
 
 @layer base {
+  /* Keeps the page still behind a window. */
+  html:has(dialog:modal) {
+    overflow: hidden;
+  }
+
   body {
     @apply bg-page font-sans text-sm text-primary;
   }

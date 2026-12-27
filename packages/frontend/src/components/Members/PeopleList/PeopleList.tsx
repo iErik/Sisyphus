@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import type { Role } from '../../../graphql/graphql.ts';
 import { graphql } from '../../../graphql/index.ts';
 import { useApi } from '../../../utils/api.ts';
+import { ROLE_NAMES } from '../../../utils/role-names.ts';
 import type { Account } from '../../../utils/session.ts';
 import { Avatar } from '../../Avatar/Avatar.tsx';
 import { LoadStatus } from '../../LoadStatus/LoadStatus.tsx';
@@ -16,8 +16,6 @@ const Accounts = graphql(`
     }
   }
 `);
-
-const ROLE_NAMES: Record<Role, string> = { ADMIN: 'Admin', MEMBER: 'Member' };
 
 /** Everyone with an account. `you` is whoever is signed in. */
 export function PeopleList({ you }: { you: Account }) {
