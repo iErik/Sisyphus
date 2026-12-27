@@ -116,7 +116,12 @@ test('creates an invite with the keyboard alone', async ({ page }) => {
   await keyboard.press('Escape');
   await expect(page.getByRole('menu')).toBeHidden();
   await expect(focused).toHaveAccessibleName(/^Expires 7 days, until/);
-  for (const key of ['Enter', 'ArrowDown', 'ArrowUp', 'Enter']) await keyboard.press(key);
+  // The list moves the focus a moment after each key.
+  for (const [key, days] of [['Enter', 1], ['ArrowDown', 7], ['ArrowUp', 1]] as const) {
+    await keyboard.press(key);
+    await expect(focused).toHaveAccessibleName(new RegExp(`^${days.toString()} days?,`));
+  }
+  await keyboard.press('Enter');
   await expect(focused).toHaveAccessibleName(/^Expires 1 day, until/);
   await keyboard.press('Tab');
   await keyboard.type('x'.repeat(101));
