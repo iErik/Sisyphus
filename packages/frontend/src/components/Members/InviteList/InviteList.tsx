@@ -6,7 +6,7 @@ import { formatDaysLeft } from '../../../utils/dates.ts';
 import { invitesQuery, isInviteListed, type Invite } from '../../../utils/invites.ts';
 import { ROLE_NAMES } from '../../../utils/role-names.ts';
 import { LoadStatus } from '../../LoadStatus/LoadStatus.tsx';
-import { MembersSection } from '../MembersSection/MembersSection.tsx';
+import { PageSection } from '../../PageSection/PageSection.tsx';
 import { RevokeInviteWindow } from '../RevokeInviteWindow/RevokeInviteWindow.tsx';
 
 /** The invites that still work. Only for admins. */
@@ -26,7 +26,7 @@ export function InviteList() {
   };
 
   return (
-    <MembersSection
+    <PageSection
       title="Open invites"
       description="Each link creates one account, then stops working."
       titleRef={titleRef}
@@ -51,7 +51,7 @@ export function InviteList() {
         </ul>
       )}
       {revoking && <RevokeInviteWindow invite={revoking} onClose={closeWindow} />}
-    </MembersSection>
+    </PageSection>
   );
 }
 

@@ -12,11 +12,12 @@ import { HomePage } from './pages/Home/HomePage.tsx';
 import { LoadErrorPage } from './pages/LoadError/LoadErrorPage.tsx';
 import { MembersPage } from './pages/Members/MembersPage.tsx';
 import { NotFoundPage } from './pages/NotFound/NotFoundPage.tsx';
+import { SettingsPage } from './pages/Settings/SettingsPage.tsx';
 import { SetupPage } from './pages/Setup/SetupPage.tsx';
 import { SignInPage } from './pages/SignIn/SignInPage.tsx';
 import type { Api } from './utils/api.ts';
 import { readReturnAddress } from './utils/return-address.ts';
-import { sessionQuery, type Account, type LastSession } from './utils/session.ts';
+import { sessionQuery, useAccount, type Account, type LastSession } from './utils/session.ts';
 import { setupQuery } from './utils/setup.ts';
 
 interface RouterContext {
@@ -63,12 +64,12 @@ const appRoute = createRoute({
         context.lastSession === 'signed-out' ? '/' : readReturnAddress(location.href);
       goTo(wanted === '/' ? '/sign-in' : `/sign-in?return=${encodeURIComponent(wanted)}`);
     }
-    return { account: place.account };
   },
 });
 
 function AppLayout() {
-  const { account, onSignOut } = useRouteContext({ from: '/app' });
+  const account = useAccount();
+  const { onSignOut } = useRouteContext({ from: '/app' });
   return (
     <>
       <TopBar account={account} onSignOut={onSignOut} />
@@ -87,6 +88,12 @@ const membersRoute = createRoute({
   component: MembersPage,
   // Whether the window for inviting someone is open, so that other pages can lead straight to it.
   validateSearch: ({ invite }: { invite?: unknown }) => (invite === true ? { invite } : {}),
+});
+
+const settingsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings',
+  component: SettingsPage,
 });
 
 const unknownRoute = createRoute({
@@ -120,7 +127,7 @@ const signInRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  appRoute.addChildren([homeRoute, membersRoute, unknownRoute]),
+  appRoute.addChildren([homeRoute, membersRoute, settingsRoute, unknownRoute]),
   setupRoute,
   signInRoute,
 ]);

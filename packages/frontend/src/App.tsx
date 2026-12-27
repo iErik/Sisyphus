@@ -5,7 +5,7 @@ import { createAppRouter } from './router.tsx';
 import { createApi, ApiContext, useApi } from './utils/api.ts';
 import { listenToOtherTabs } from './utils/other-tabs.ts';
 import { createQueryClient } from './utils/query-client.ts';
-import { sessionQuery, type LastSession } from './utils/session.ts';
+import { sessionQuery, showAccount, type LastSession } from './utils/session.ts';
 
 interface AppProps {
   /** Where the Sisyphus server is, such as https://sisyphus.example.com. */
@@ -64,9 +64,12 @@ function Pages({ lastSession, onNewVisit }: PagesProps) {
   // All tabs share one session. Whoever signs in or out in one tab does so in this one too.
   useEffect(
     () =>
-      listenToOtherTabs((accountId) => {
+      listenToOtherTabs((account) => {
         const session = queryClient.getQueryData(sessionQuery(api).queryKey);
-        if (session && (session.account?.id ?? null) === accountId) return;
+        if (session && session.account?.id === account?.id) {
+          if (account) showAccount(queryClient, api, account);
+          return;
+        }
         // Without an account here, this tab starts again where it is: it was at sign-in, or still
         // waiting to hear who is signed in, and that answer can be out of date.
         onNewVisit(session?.account ? 'signed-out' : lastSession);

@@ -21,15 +21,17 @@ test('signs out with the keyboard alone, and forgets the page', async ({ page })
   await keyboard.press('Tab');
   await keyboard.press('Tab');
   await keyboard.press('Enter');
-  await expect(focused).toHaveText('Members');
+  await expect(focused).toHaveText('Settings');
   await expect(page.getByRole('menu')).toContainText(ADA.name + ADA.email);
   await expectAccessible(page);
   await keyboard.press('Escape');
   await expect(page.getByRole('menu')).toBeHidden();
   await expect(menuButton(page)).toBeFocused();
 
-  await keyboard.press('ArrowDown');
-  await expect(focused).toHaveText('Members');
+  for (const item of ['Settings', 'Members']) {
+    await keyboard.press('ArrowDown');
+    await expect(focused).toHaveText(item);
+  }
   await keyboard.press('ArrowDown');
   await expect(focused).toHaveText('Sign out');
   await keyboard.press('Enter');

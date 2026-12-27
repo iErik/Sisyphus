@@ -13,7 +13,7 @@ async function open() {
 
 test('shows who is signed in', async () => {
   await open();
-  expect(screen.getByRole('menu').textContent).toBe('Adaada@example.comMembersSign out');
+  expect(screen.getByRole('menu').textContent).toBe('Adaada@example.comSettingsMembersSign out');
 });
 
 test('names its button after the initials that it shows, and the person', async () => {
@@ -23,11 +23,11 @@ test('names its button after the initials that it shows, and the person', async 
   expect(button.textContent).toBe('AL');
 });
 
-test('leads to the members page', async () => {
+test.each(['Settings', 'Members'])('leads to the page %s', async (name) => {
   await open();
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Members' }));
-  await screen.findByRole('heading', { name: 'Members' });
-  expect(window.location.pathname).toBe('/members');
+  fireEvent.click(screen.getByRole('menuitem', { name }));
+  await screen.findByRole('heading', { name });
+  expect(window.location.pathname).toBe(`/${name.toLowerCase()}`);
   expect(screen.queryByRole('menu')).toBeNull();
 });
 

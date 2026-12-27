@@ -17,6 +17,11 @@ interface AvatarMenuProps {
 const ITEM_LOOK =
   'grid cursor-pointer grid-cols-[auto_1fr] items-center gap-x-3.25 rounded-[18px] px-3.75 py-3.25 outline-none data-highlighted:bg-menu-highlight';
 
+const PAGES = [
+  { to: '/settings', icon: 'settings', name: 'Settings' },
+  { to: '/members', icon: 'members', name: 'Members' },
+] as const;
+
 /** The initials of whoever is signed in, which open a menu. */
 export function AvatarMenu({ account, onSignOut }: AvatarMenuProps) {
   const api = useApi();
@@ -58,17 +63,19 @@ export function AvatarMenu({ account, onSignOut }: AvatarMenuProps) {
         </DropdownMenu.Label>
         <DropdownMenu.Separator className="mx-3.5 my-2.5 h-px bg-line" />
         {/* The link's own `disabled` would replace its role, and menus can't hold plain links. */}
-        <DropdownMenu.Item asChild disabled={signOut.isPending} className={ITEM_LOOK}>
-          <Link
-            to="/members"
-            onClick={(event) => {
-              if (signOut.isPending) event.preventDefault();
-            }}
-          >
-            <Icon name="members" />
-            Members
-          </Link>
-        </DropdownMenu.Item>
+        {PAGES.map(({ to, icon, name }) => (
+          <DropdownMenu.Item key={to} asChild disabled={signOut.isPending} className={ITEM_LOOK}>
+            <Link
+              to={to}
+              onClick={(event) => {
+                if (signOut.isPending) event.preventDefault();
+              }}
+            >
+              <Icon name={icon} />
+              {name}
+            </Link>
+          </DropdownMenu.Item>
+        ))}
         <DropdownMenu.Separator className="mx-3.5 my-2.5 h-px bg-line" />
         <DropdownMenu.Item
           className={ITEM_LOOK}

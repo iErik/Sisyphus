@@ -1,13 +1,14 @@
-import { useNavigate, useRouteContext, useSearch } from '@tanstack/react-router';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 import { Button } from '../../components/Button/Button.tsx';
 import { InviteList } from '../../components/Members/InviteList/InviteList.tsx';
 import { InviteWindow } from '../../components/Members/InviteWindow/InviteWindow.tsx';
 import { PeopleList } from '../../components/Members/PeopleList/PeopleList.tsx';
+import { useAccount } from '../../utils/session.ts';
 
 /** Who has an account. Admins also see the open invites, and can invite people. */
 export function MembersPage() {
-  const { account } = useRouteContext({ from: '/app' });
+  const account = useAccount();
   const { invite: isInviting = false } = useSearch({ from: '/app/members' });
   const navigate = useNavigate();
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
