@@ -205,6 +205,22 @@ describe('the limit of 20 emails an hour', () => {
   });
 });
 
+test.each([
+  ['invite', 'used', 'INVITE_USED'],
+  ['invite', 'revoked', 'INVITE_REVOKED'],
+  ['reset_link', 'used', 'RESET_LINK_USED'],
+  ['reset_link', 'revoked', 'RESET_LINK_REVOKED'],
+])('sends nothing for an %s that is being %s at that moment', async (table, change, code) => {
+  const token = await (table === 'invite' ? createInvite() : createReset());
+  // The way the server does it: it locks the link first, and saves the change later.
+  const outcome = await changeWhileWaiting(
+    `select from ${table} for update`,
+    () => (table === 'invite' ? sendInvite(token) : sendReset(token)),
+    `update ${table} set ${change}_at = now()`,
+  );
+  expect([outcome, sent, await database.$count(linkEmails)]).toEqual([code, [], 0]);
+});
+
 describe('while someone changes how they sign in', () => {
   test('sends nothing if the change is saved first', async () => {
     const token = await createReset();

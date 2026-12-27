@@ -48,13 +48,13 @@ export async function emailInvite(
   return sendOnce(sender.database, mailer, admin, {
     name: 'Invite',
     key: 'inviteId',
-    find: (transaction) => findOpenInvite(transaction, token),
+    find: (transaction) => findOpenInvite(transaction, token, true),
     write: ({ expiresAt }) => ({
       to: email,
       subject: 'Your invite to Sisyphus',
       text: [
         `${admin.name} invited you to Sisyphus, an issue tracker.`,
-        `Open this link to create your account:\n${buildLink(sender.publicUrl, '/invite', token)}`,
+        `Open this link to create your account:\n${buildLink(sender.publicUrl, 'invite', token)}`,
         `The link works once, until ${formatTime(expiresAt)}.`,
         "If you didn't expect this email, you can ignore it.",
       ].join('\n\n'),
@@ -73,13 +73,13 @@ export async function emailResetLink(
   return sendOnce(sender.database, mailer, admin, {
     name: 'Reset link',
     key: 'resetLinkId',
-    find: (transaction) => findOpenResetLink(transaction, token),
+    find: (transaction) => findOpenResetLink(transaction, token, true),
     write: ({ email, expiresAt }) => ({
       to: email,
       subject: 'Set a new password for Sisyphus',
       text: [
         `${admin.name} sent you a link to set a new password for Sisyphus.`,
-        `Open it here:\n${buildLink(sender.publicUrl, '/reset', token)}`,
+        `Open it here:\n${buildLink(sender.publicUrl, 'reset', token)}`,
         `The link works once, until ${formatTime(expiresAt)}. Your old password works until you set a new one.`,
         "If you didn't expect this email, you can ignore it.",
       ].join('\n\n'),
@@ -97,7 +97,7 @@ interface LinkKind<Link> {
   name: string;
   /** The column that has its ID. */
   key: 'inviteId' | 'resetLinkId';
-  /** Gives the link if it still works, or says why it doesn't. */
+  /** Gives the link if it still works, or says why it doesn't. Keeps it that way until the end. */
   find: (transaction: Transaction) => Promise<Link>;
   write: (link: Link) => Email;
 }

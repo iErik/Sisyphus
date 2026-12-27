@@ -52,7 +52,7 @@ async function replaceLink(
   email: string,
   creator: string,
 ): Promise<CreatedResetLink> {
-  const { link, tokenHash } = createSecretLink(publicUrl, '/reset');
+  const { link, tokenHash } = createSecretLink(publicUrl, 'reset');
   const id = randomUUID();
   const { account, expiresAt } = await database.transaction(async (transaction) => {
     // Makes others who create a link for this account wait, or both links would work. Signing in
@@ -138,12 +138,17 @@ export async function countResetAttempt(
   if (status !== 404) throw new Error(`The library answered with ${status.toString()}`);
 }
 
-/** Gives the reset link with this token. Fails if it doesn't work, and says why. */
+/**
+ * Gives the reset link with this token. Fails if it doesn't work, and says why. `keepOpen` does the same
+ * as for `findOpenInvite`.
+ */
 export async function findOpenResetLink(
   database: Database | Transaction,
   token: string,
+  keepOpen = false,
 ): Promise<ResetLink> {
-  const [link] = await findLink(database, hasToken(token));
+  const query = findLink(database, hasToken(token));
+  const [link] = await (keepOpen ? query.for('share', { of: resetLinks }) : query);
   const { id, email, expiresAt } = requireOpen(link);
   return { id, email, expiresAt };
 }
