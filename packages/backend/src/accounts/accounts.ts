@@ -29,6 +29,13 @@ export function readAccountDetails(input: unknown): AccountDetails {
   return readInput(accountDetails, ACCOUNT_RULES, input);
 }
 
+const newPassword = z.object({ password: accountDetails.shape.password });
+
+/** Checks what someone sent as their new password. */
+export function readNewPassword(input: unknown): string {
+  return readInput(newPassword, ACCOUNT_RULES, input).password;
+}
+
 const credentials = z.object({
   email: accountDetails.shape.email,
   // Any length up to the limit, in case an older account has a password that is now too short.

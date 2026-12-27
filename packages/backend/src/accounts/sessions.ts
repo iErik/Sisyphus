@@ -4,15 +4,16 @@ import { z } from 'zod';
 import { queryWithTimeLimit, type Database } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
 import type { Account, Credentials, SignedIn } from './accounts.ts';
-import { roles, sessions } from './accounts-tables.ts';
+import { accounts, credentials as passwords, roles, sessions } from './accounts-tables.ts';
 import {
-  ADDRESSES_HEADER,
+  askLibrary,
   findSessionCookie,
   readSessionCookie,
+  SIGN_IN_PATH,
   type Auth,
   type AuthSettings,
 } from './auth.ts';
-import { listClientAddresses, type ClientAddressSource } from './client-addresses.ts';
+import type { ClientAddressSource } from './client-addresses.ts';
 import { deleteOldCounts, reserveFailure, tooManyAttempts } from './sign-in-limits.ts';
 
 export interface Session {
@@ -23,6 +24,7 @@ export interface Session {
 }
 
 const signedInAnswer = z.object({
+  token: z.string(),
   user: z.object({ id: z.string(), name: z.string(), email: z.string(), role: z.enum(roles.enumValues) }),
 });
 
@@ -33,35 +35,45 @@ const signedInAnswer = z.object({
 export async function signIn(
   database: Database,
   auth: Auth,
-  { publicUrl, authSecret, trustedProxies }: AuthSettings,
+  settings: AuthSettings,
   credentials: Credentials,
   addressSource: ClientAddressSource,
 ): Promise<SignedIn> {
-  const takeBack = await reserveFailure(database, authSecret, credentials.email);
+  const takeBack = await reserveFailure(database, settings.authSecret, credentials.email);
   let isFailure = false;
   try {
     await deleteOldCounts(database);
-    // The library limits addresses only in its `handler`. This request is new, so it has nothing
-    // from the client except these values.
-    const response = await auth.handler(
-      new Request(`${publicUrl}/api/auth/sign-in/email`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          [ADDRESSES_HEADER]: listClientAddresses(addressSource, trustedProxies),
-        },
-        body: JSON.stringify(credentials),
-      }),
-    );
+    const [before] = await findPassword(database, credentials.email);
+    const response = await askLibrary(auth, settings, SIGN_IN_PATH, addressSource, credentials);
     isFailure = response.status === 401;
-    if (isFailure) throw new ExpectedError('WRONG_CREDENTIALS', 'Wrong email or password.');
+    if (isFailure) throw wrongCredentials();
     if (response.status === 429) throw tooManyAttempts();
     if (!response.ok) throw new Error(`The library answered with ${response.status.toString()}`);
-    const { user } = signedInAnswer.parse(await response.json());
+    const { user, token } = signedInAnswer.parse(await response.json());
+    // A reset may have replaced the password since the library checked it. The lock waits for one that
+    // isn't saved yet. A later one finds the new session, and ends it.
+    const [after] = await findPassword(database, credentials.email).for('share', { of: passwords });
+    if (after?.hash !== before?.hash) {
+      isFailure = true;
+      await database.delete(sessions).where(eq(sessions.token, token));
+      throw wrongCredentials();
+    }
     return { account: user, ...readSessionCookie(response.headers) };
   } finally {
     if (!isFailure) await takeBack();
   }
+}
+
+function wrongCredentials(): ExpectedError {
+  return new ExpectedError('WRONG_CREDENTIALS', 'Wrong email or password.');
+}
+
+function findPassword(database: Database, email: string) {
+  return database
+    .select({ hash: passwords.password })
+    .from(passwords)
+    .innerJoin(accounts, eq(accounts.id, passwords.userId))
+    .where(eq(accounts.email, email));
 }
 
 /**
