@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page } from '@playwright/test';
+import backend from '../packages/backend/package.json' with { type: 'json' };
 import { expectAccessible } from './accessibility.ts';
 import { ADA, createAccount, createInvite, createResetLink, menuButton } from './accounts.ts';
 import { test as base } from './installation.ts';
@@ -22,7 +23,7 @@ const test = base.extend<{ visits: (string | undefined)[] }>({
   },
 });
 
-const NAME = /^Sisyphus [\d.]+ · Source code \(opens in a new tab\)$/;
+const NAME = `Sisyphus ${backend.version} · Source code (opens in a new tab)`;
 
 /** Opens the link in some way, checks what the other website can see of our page, and closes it. */
 async function expectPrivateTab(page: Page, sourceUrl: string, open: () => Promise<void>) {
