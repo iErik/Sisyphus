@@ -127,6 +127,7 @@ equal 'an unknown API path' "$(status_of --header 'accept: text/html' "http://$a
 
 echo '== Image'
 [ "$(in_app id -u)" != 0 ] || fail 'it runs as root'
+equal 'files that it may not read' "$(in_app find /app ! -type l ! -readable -print -quit 2>&1)" ''
 if in_app touch /app/file 2>/dev/null; then fail 'it can change its own code'; fi
 in_app sh -c 'echo kept >/data/attachments/file' || fail "it can't write attachments"
 unwanted=$(in_app sh -c '

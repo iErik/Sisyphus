@@ -338,5 +338,5 @@ docker compose logs --tail 50 app
   echo "alter user sisyphus password :'password'" | docker compose exec -T database sh -c 'psql --username sisyphus --set password="$POSTGRES_PASSWORD"'
   ```
 
-- **`Pool overlaps with other one on this address space`:** another network on your server uses the same addresses as Caddy. In `compose.override.yml`, replace `10.213.64` everywhere with something else, such as `10.213.65`.
+- **A message that networks overlap:** another Docker network on your server uses the same addresses as the one for Caddy. In `compose.override.yml`, replace `10.213.64` everywhere with something else, such as `10.213.65`.
 - **The disk fills up:** Docker keeps the old versions of Sisyphus after updates. `docker image prune` deletes all images on the machine that have no name and that nothing uses, also those of other programs.
