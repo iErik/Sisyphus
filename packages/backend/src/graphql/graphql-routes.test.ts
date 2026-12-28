@@ -1,5 +1,6 @@
 import { getIntrospectionQuery, type GraphQLSchema } from 'graphql';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import backend from '../../package.json' with { type: 'json' };
 import { openDatabase, type Database } from '../database/database.ts';
 import { AUTH_SETTINGS } from '../testing/auth-settings.ts';
 import { createSampleSchema, SAMPLE_TABLES } from '../testing/sample-schema.ts';
@@ -53,7 +54,7 @@ function aliases(count: number, field: string) {
 
 test('gives the version of the server', async () => {
   const { answer } = await send(publicSchema, '{ server { version } }');
-  expect(answer).toEqual({ data: { server: { version: expect.stringMatching(/^\d+\.\d+\.\d+$/) as string } } });
+  expect(answer).toEqual({ data: { server: { version: backend.version } } });
 });
 
 test('lets clients read the schema', async () => {
