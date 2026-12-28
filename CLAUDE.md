@@ -84,6 +84,8 @@ The interface should help people focus on one project at a time. Prototypes: htt
 
 - **Navigation:** along the top, with no sidebar. A menu on the project name switches projects and holds the views that span all of them.
 - **Issues:** every project has a list view and a board view, with a switch between them. In both, an issue opens in a panel on the right. On the board, the columns keep their width and slide left only when the panel would cover the opened card. Columns must not fold. The panel can expand into a large window over the dimmed view, not a full-screen page.
+- **Order of issues:** set by hand, with one order per project that everyone shares, on the board and in the list. New issues, and ones whose status changes through the picker, go to the top of their status.
+- **Keyboard:** the arrow keys, J and K move the focus, and Enter opens the focused issue. An open issue stays open until then, and Escape closes it. Space lifts an issue to move it, and nothing is saved until it's dropped.
 - **Look:** near-black and quiet. Glowing, dark-centered gradients mark status and the open issue, and nothing else competes with them. Counts use a dot-matrix typeface. Milestone progress is a boulder on a hill.
 - **Status colors:** each status takes a color from a small set palette, with a default for each status category. No custom colors.
 - **Behavior:** Linear is the reference for density and keyboard-first use. Don't copy its logo, name or assets, and use the terms in `CONTEXT.md` rather than Linear's.
