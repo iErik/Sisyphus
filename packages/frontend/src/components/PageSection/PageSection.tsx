@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 
-const PADDING = { list: 'px-9 py-6.5 max-sm:px-5', form: 'p-7 max-sm:px-5' };
+const PADDING = { list: 'px-9 py-6.5 max-sm:px-5', form: 'p-7 max-sm:px-5', rows: 'px-7 py-4 max-sm:px-5' };
 
 interface PageSectionProps {
   title: string;

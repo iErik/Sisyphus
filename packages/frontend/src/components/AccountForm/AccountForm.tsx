@@ -1,8 +1,9 @@
-import { useQueryClient, type UseMutationResult } from '@tanstack/react-query';
-import { useState, type ReactNode, type SubmitEvent } from 'react';
+import type { UseMutationResult } from '@tanstack/react-query';
+import { useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { RequestError } from '../../utils/api.ts';
 import type { FieldErrors } from '../../utils/field-errors.ts';
+import { Button } from '../Button/Button.tsx';
 import { Notice } from '../Notice/Notice.tsx';
 import { PrimaryButton } from '../PrimaryButton/PrimaryButton.tsx';
 
@@ -18,11 +19,13 @@ interface AccountFormProps<Details, Answer> {
   submitLabel: string;
   /** Takes the place of the submit label while sending. */
   busyLabel: string;
+  /** For a form in a window: adds a Cancel button, and makes both as wide as their label. */
+  onCancel?: () => void;
   /** The fields, each with the name of one of the details. */
   children: (errors: FieldErrors<Details>) => ReactNode;
 }
 
-/** A form that shows what is wrong next to each field, and failures of the server above its button. */
+/** A form that shows what is wrong next to each field, and failures of the server above its buttons. */
 export function AccountForm<Details, Answer>({
   findErrors,
   mutation,
@@ -30,10 +33,12 @@ export function AccountForm<Details, Answer>({
   fieldAnswers = {},
   submitLabel,
   busyLabel,
+  onCancel,
   children,
 }: AccountFormProps<Details, Answer>) {
-  const queryClient = useQueryClient();
   const [errors, setErrors] = useState<FieldErrors<Details>>({});
+  // `mutation` only knows about a first click after the next render.
+  const isSendingRef = useRef(false);
 
   const findAnswer = ({ code }: Partial<RequestError>) =>
     code === undefined ? undefined : fieldAnswers[code];
@@ -47,17 +52,20 @@ export function AccountForm<Details, Answer>({
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    // Asks the client, because `mutation` only knows about a first click after the next render.
-    if (queryClient.isMutating() > 0) return;
+    if (isSendingRef.current) return;
     const form = event.currentTarget;
     const typed = Object.fromEntries(new FormData(form)) as Details;
     const found = findErrors(typed);
     mutation.reset();
     showErrors(form, found);
     if (Object.values(found).some(Boolean)) return;
+    isSendingRef.current = true;
     mutation.mutate(typed, {
       onError: (error) => {
         showErrors(form, findAnswer(error) ?? {});
+      },
+      onSettled: () => {
+        isSendingRef.current = false;
       },
     });
   };
@@ -70,9 +78,26 @@ export function AccountForm<Details, Answer>({
       {mutation.error && !findAnswer(mutation.error) && (
         <Notice kind="error" message={explainFailure(mutation.error, completeAnswers)} />
       )}
-      <PrimaryButton type="submit" isBusy={mutation.isPending} busyLabel={busyLabel}>
-        {submitLabel}
-      </PrimaryButton>
+      {onCancel ? (
+        <div className="mt-2 flex flex-wrap justify-end gap-2">
+          <Button
+            look="secondary"
+            isBusy={mutation.isPending}
+            onClick={() => {
+              if (!isSendingRef.current) onCancel();
+            }}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" look="main" isBusy={mutation.isPending}>
+            {mutation.isPending ? busyLabel : submitLabel}
+          </Button>
+        </div>
+      ) : (
+        <PrimaryButton type="submit" isBusy={mutation.isPending} busyLabel={busyLabel}>
+          {submitLabel}
+        </PrimaryButton>
+      )}
     </form>
   );
 }

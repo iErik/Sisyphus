@@ -30,6 +30,22 @@ export type RevokeInviteMutationVariables = Exact<{
 
 export type RevokeInviteMutation = { revokeInvite: { id: string } };
 
+export type ChangeMyEmailMutationVariables = Exact<{
+  email: string;
+  currentPassword: string;
+}>;
+
+
+export type ChangeMyEmailMutation = { changeMyEmail: { name: string, email: string } };
+
+export type ChangeMyPasswordMutationVariables = Exact<{
+  newPassword: string;
+  currentPassword: string;
+}>;
+
+
+export type ChangeMyPasswordMutation = { changeMyPassword: { email: string } };
+
 export type ChangeMyNameMutationVariables = Exact<{
   name: string;
 }>;
@@ -95,6 +111,21 @@ export const RevokeInviteDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<RevokeInviteMutation, RevokeInviteMutationVariables>;
+export const ChangeMyEmailDocument = new TypedDocumentString(`
+    mutation ChangeMyEmail($email: String!, $currentPassword: String!) {
+  changeMyEmail(email: $email, currentPassword: $currentPassword) {
+    name
+    email
+  }
+}
+    `) as unknown as TypedDocumentString<ChangeMyEmailMutation, ChangeMyEmailMutationVariables>;
+export const ChangeMyPasswordDocument = new TypedDocumentString(`
+    mutation ChangeMyPassword($newPassword: String!, $currentPassword: String!) {
+  changeMyPassword(newPassword: $newPassword, currentPassword: $currentPassword) {
+    email
+  }
+}
+    `) as unknown as TypedDocumentString<ChangeMyPasswordMutation, ChangeMyPasswordMutationVariables>;
 export const ChangeMyNameDocument = new TypedDocumentString(`
     mutation ChangeMyName($name: String!) {
   changeMyName(name: $name) {
