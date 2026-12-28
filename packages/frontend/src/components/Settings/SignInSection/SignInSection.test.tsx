@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { pressEscape } from '../../../testing/dialogs.ts';
 import { field, noteOf, sendForm } from '../../../testing/forms.ts';
-import { ADA, errorResponse, mockFetch, openApp, readQuery } from '../../../testing/open-app.tsx';
+import { ADA, errorResponse, mockFetch, openApp, readQuery, server } from '../../../testing/open-app.tsx';
 
 const fetchMock = mockFetch();
 const CURRENT = 'Current password';
@@ -194,4 +194,13 @@ test("doesn't wait for a name that is still being saved", async () => {
   fetchMock.mockResolvedValueOnce(changed());
   submit(PASSWORD.details);
   await waitUntilClosed();
+});
+
+test.each(NAMES)('%s: goes to sign-in when the session ended while the window was open', async (name) => {
+  await openWindow(WINDOWS[name]);
+  server.account = null;
+  fetchMock.mockResolvedValueOnce(errorResponse(401, 'NOT_SIGNED_IN', 'Sign in to do this.'));
+  submit(WINDOWS[name].details);
+  await screen.findByText('Your session has ended. Sign in to continue.');
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
