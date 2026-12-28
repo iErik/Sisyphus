@@ -54,6 +54,8 @@ test('shows a new name in every tab, without loading them again', async ({ page,
   const open = async (name: string) => {
     await menuButton(page, '').click();
     await page.getByRole('menuitem', { name }).click();
+    // The menu gives the focus back a moment after it closes, which could be just before Enter.
+    await expect(menuButton(page, '')).toBeFocused();
   };
   await open('Members');
   await expect(page.getByRole('listitem')).toContainText(`${ADA.name} (you)`);
