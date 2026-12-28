@@ -41,7 +41,7 @@ This writes a file called `.env`, with a random password and a random secret. If
 (umask 077; set -C; secret() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }; printf 'PUBLIC_URL=http://localhost:3000\nDATABASE_PASSWORD=%s\nAUTH_SECRET=%s\n' "$(secret)" "$(secret)" > .env)
 ```
 
-Keep `.env` private, and don't lose it. Whoever has it can pretend to be anyone on your server.
+Keep `.env` private, and don't lose it. It holds the secrets that protect your database and everyone's sign-in.
 
 ### Start Sisyphus
 
@@ -215,7 +215,7 @@ Then [restore the backup](#restore-a-backup). Before your next update, run `git 
 
 ## Restore a backup
 
-**This brings everything back to the moment of the backup.** What people did since then is gone. Old passwords work again, and so do invites and reset links that were revoked since then, if they haven't expired.
+**This brings everything back to the moment of the backup.** What people did since then is gone. Old passwords work again. So do invites and reset links that were revoked since then, and devices that were signed out, unless they've expired.
 
 You need the same version of Sisyphus as when you made the backup, or a newer one.
 
@@ -238,6 +238,20 @@ Then check that neither is empty. This has to say `Both files are there`:
 test -s database.dump && test -s attachments.tar && echo "Both files are there"
 ```
 
+### Check the backup
+
+Start the database, if it isn't running yet:
+
+```bash
+docker compose up --detach --wait database
+```
+
+Then read the whole backup, without changing anything. This has to say `The backup is complete`. If it doesn't, the file is damaged: use another backup.
+
+```bash
+docker compose exec -T database pg_restore --file /dev/null < database.dump && echo "The backup is complete"
+```
+
 ### Put the backup back
 
 Run these one at a time. If one shows an error, stop there.
@@ -246,16 +260,6 @@ Stop Sisyphus, but not its database:
 
 ```bash
 docker compose stop app
-```
-
-```bash
-docker compose up --detach --wait database
-```
-
-Check that the database can read the backup. This has to show a line with `TABLE DATA public account`:
-
-```bash
-docker compose exec -T database pg_restore --list < database.dump | grep "TABLE DATA public account"
 ```
 
 **Delete the current database**, and create an empty one:
@@ -268,7 +272,7 @@ docker compose exec -T database dropdb --username sisyphus --if-exists sisyphus
 docker compose exec -T database createdb --username sisyphus sisyphus
 ```
 
-Fill it with the backup. This shows nothing if it works. If it fails, the new database stays empty, and you can try another backup from the step before the last one:
+Fill it with the backup. This shows nothing if it works. If it shows an error, the new database is still empty. You can then copy another backup to `database.dump` and run only this command again:
 
 ```bash
 docker compose exec -T database pg_restore --username sisyphus --dbname sisyphus --single-transaction < database.dump

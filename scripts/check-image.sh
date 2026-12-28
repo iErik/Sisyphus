@@ -163,9 +163,16 @@ cp "$copy"/database-*.dump "$copy/database.dump"
 cp "$copy"/attachments-*.tar "$copy/attachments.tar"
 equal 'who can read the backup' "$(ls -l "$copy"/database-*.dump | cut -c 1-10)" '-rw-------'
 follow 'Prepare'
+# Half a backup still starts like a whole one, so only reading all of it shows the damage.
+cp "$copy/database.dump" "$work/whole.dump"
+head -c $(($(wc -c <"$work/whole.dump") / 2)) "$work/whole.dump" >"$copy/database.dump"
+if (follow 'Check the backup') >/dev/null 2>&1; then fail "the guide doesn't notice a damaged backup"; fi
+cp "$work/whole.dump" "$copy/database.dump"
+follow 'Check the backup'
 follow 'Put the backup back'
 check_data 'restoring over existing data'
 compose down --volumes
+follow 'Check the backup'
 follow 'Put the backup back'
 check_data 'restoring on a new machine'
 
