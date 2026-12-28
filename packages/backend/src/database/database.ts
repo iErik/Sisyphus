@@ -65,7 +65,7 @@ export async function applyMigrations(
   const applied = await readAppliedMigrations(database);
   const entries = await readIndex(folder);
 
-  if (applied.some(({ when }) => !entries.some((entry) => entry.when === when))) {
+  if (hasUnknownMigration(applied, entries)) {
     if (!isDevelopment) {
       throw new Error(
         'A newer version of Sisyphus has already changed this database. Nothing was changed now. ' +
@@ -96,6 +96,16 @@ async function readAppliedMigrations(database: Database): Promise<AppliedMigrati
     'select hash, created_at from drizzle.__drizzle_migrations',
   );
   return rows.map(({ hash, created_at }) => ({ hash, when: Number(created_at) }));
+}
+
+/** Goes by the date, because the SQL may have changed. More than one migration can share a date. */
+function hasUnknownMigration(applied: AppliedMigration[], entries: MigrationEntry[]): boolean {
+  return applied.some(({ when }) => {
+    const sameDate = applied.filter((migration) => migration.when === when);
+    // Counts a migration that was recorded twice only once.
+    const hashes = new Set(sameDate.map(({ hash }) => hash));
+    return hashes.size > entries.filter((entry) => entry.when === when).length;
+  });
 }
 
 /** Drizzle ignores migrations that aren't dated later than the last one the database has. */
