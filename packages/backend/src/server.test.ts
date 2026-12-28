@@ -136,7 +136,6 @@ test('stops at once while it waits for another server', async () => {
   await writeStatements(['select pg_advisory_xact_lock(1);']);
   const gate = new pg.Client({ connectionString: waiting.url });
   await gate.connect();
-  onTestFinished(() => gate.end());
   await gate.query('select pg_advisory_lock(1)');
   const waitingFor = async (count: number) => {
     await vi.waitFor(async () => {
@@ -149,19 +148,22 @@ test('stops at once while it waits for another server', async () => {
   };
   const config = { databaseUrl: waiting.url, port: 0, ...AUTH_SETTINGS, isDevelopment: false };
   const holder = startServer(config, { migrationsFolder: migrations });
+  onTestFinished(async () => {
+    // Lets the holder finish, also after a failure.
+    await gate.end();
+    await (await holder).close();
+  });
   await waitingFor(1);
 
   const server = spawnEntryPoint({ DATABASE_URL: waiting.url, ...ENVIRONMENT });
   onTestFinished(() => void server.kill('SIGKILL'));
-  const output = text(server.stdout);
+  const said = Promise.all([text(server.stdout), text(server.stderr)]);
   await waitingFor(2);
   const exited = once(server, 'close', { signal: AbortSignal.timeout(8000) });
   server.kill('SIGTERM');
   await exited;
-  expect(await output).toBe('Another Sisyphus server is preparing this database. Waiting for it to finish.\n');
-
-  await gate.query('select pg_advisory_unlock(1)');
-  await (await holder).close();
+  expect(server.signalCode).toBe('SIGTERM');
+  expect(await said).toEqual(['Another Sisyphus server is preparing this database. Waiting for it to finish.\n', '']);
   expect(captured).not.toHaveBeenCalled();
 }, 30_000);
 

@@ -60,40 +60,39 @@ async function closeGate(): Promise<void> {
   };
 }
 
+const HERE = 'database = (select oid from pg_database where datname = current_database())';
+/** What PostgreSQL calls the locks on the gate, and the one that servers take turns with. */
+const LOCK_TYPES = { gate: 'relation', server: 'advisory' };
+
 /** Counts the servers in this database that wait for the gate, and for another server. */
 async function countWaiting(): Promise<{ gate: number; server: number }> {
   const { rows } = await database.$client.query<{ type: string }>(
-    `select locktype as type from pg_locks where not granted
-     and database = (select oid from pg_database where datname = current_database())`,
+    `select locktype as type from pg_locks where not granted and ${HERE}`,
   );
   const count = (type: string) => rows.filter((row) => row.type === type).length;
-  return { gate: count('relation'), server: count('advisory') };
+  return { gate: count(LOCK_TYPES.gate), server: count(LOCK_TYPES.server) };
 }
 
-/** Ends the connection of whoever waits for the gate (`relation`) or for another server (`advisory`). */
-async function disconnect(type: 'relation' | 'advisory'): Promise<void> {
+/** Ends the connection of whoever waits for the gate, or for another server. */
+async function disconnect(waitingFor: 'gate' | 'server'): Promise<void> {
   await database.$client.query(
-    `select pg_terminate_backend(pid) from pg_locks where not granted and locktype = $1
-     and database = (select oid from pg_database where datname = current_database())`,
-    [type],
+    `select pg_terminate_backend(pid) from pg_locks where not granted and locktype = $1 and ${HERE}`,
+    [LOCK_TYPES[waitingFor]],
   );
 }
 
-const LONG = { timeout: 10_000 };
 const waitFor = (state: { gate: number; server: number }) =>
   vi.waitFor(async () => {
     expect(await countWaiting()).toEqual(state);
-  }, LONG);
+  }, 10_000);
 
 async function expectNoLock(): Promise<void> {
-  // PostgreSQL ends a connection a moment after the server has closed it.
-  await vi.waitFor(async () => {
-    const { rowCount } = await database.$client.query(
-      `select from pg_locks where locktype = 'advisory'
-       and database = (select oid from pg_database where datname = current_database())`,
-    );
-    expect(rowCount).toBe(0);
-  }, LONG);
+  // Right away, because the next server may start at any moment.
+  const { rowCount } = await database.$client.query(
+    `select from pg_locks where locktype = $1 and ${HERE}`,
+    [LOCK_TYPES.server],
+  );
+  expect(rowCount).toBe(0);
 }
 
 const readGate = async () => {
@@ -137,7 +136,7 @@ test('a waiting server finishes when the one before it loses its connection half
   const next = start(first, second, third);
   await waitFor({ gate: 1, server: 1 });
 
-  await disconnect('relation');
+  await disconnect('gate');
   await lost;
   await waitFor({ gate: 1, server: 0 });
   await openGate?.();
@@ -153,7 +152,7 @@ test('a waiting server that loses its connection fails, without disturbing the o
   await waitFor({ gate: 1, server: 0 });
   const lost = expect(start(first, second)).rejects.toThrow();
   await waitFor({ gate: 1, server: 1 });
-  await disconnect('advisory');
+  await disconnect('server');
   await lost;
   await openGate?.();
   await holder;
@@ -161,14 +160,18 @@ test('a waiting server that loses its connection fails, without disturbing the o
 });
 
 test.each([
-  ["doesn't know", [first, second], 'A newer version of Sisyphus has already changed this database.'],
-  ['would skip', [first, { tag: 'between', when: 25 }, third], 'This database would never get between, because'],
-])('a waiting server notices a migration that it %s, applied in the meantime', async (_, known, message) => {
+  // The holder applies the first list, and the waiting server knows the second one.
+  ["doesn't know", [first, second, third], [first, second], 'A newer version of Sisyphus has already changed this database.'],
+  [
+    'would skip',
+    [first, { ...second, when: 30 }],
+    [first, { tag: 'between', when: 25 }, third],
+    'This database would never get between, because',
+  ],
+])('a waiting server notices a migration that it %s, applied in the meantime', async (_, applied, known, message) => {
   captureLog();
   await closeGate();
-  // The skipped one needs a database where nothing is unknown.
-  const other = message.includes('newer') ? [first, second, third] : [first, { ...second, when: 30 }];
-  const holder = start(...other);
+  const holder = start(...applied);
   await waitFor({ gate: 1, server: 0 });
   const refused = expect(start(...known)).rejects.toThrow(message);
   await waitFor({ gate: 1, server: 1 });
@@ -185,8 +188,19 @@ test.each<[string, SampleMigration[], string]>([
   const log = captureLog();
   await start(first, second);
   await writeMigrations(folder, migrations);
-  await expect(applyMigrations(database, folder)).rejects.toThrow(message);
-  await expectNoLock();
+  // PostgreSQL may take a while to end a connection, so this holds that back.
+  const closing: pg.Client[] = [];
+  const end = vi.spyOn(pg.Client.prototype, 'end').mockImplementation(function (this: pg.Client) {
+    closing.push(this);
+  });
+  try {
+    await expect(applyMigrations(database, folder)).rejects.toThrow(message);
+    await expectNoLock();
+    expect(closing).toHaveLength(1);
+  } finally {
+    end.mockRestore();
+    await Promise.all(closing.map((client) => client.end()));
+  }
   await start(first, second, third);
   expect(log).not.toHaveBeenCalled();
 });

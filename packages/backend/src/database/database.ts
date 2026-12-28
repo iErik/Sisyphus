@@ -73,9 +73,14 @@ export async function applyMigrations(
   connection.on('error', () => undefined);
   try {
     await takeTurn(connection);
-    await checkAndMigrate(connection, folder, isDevelopment);
+    try {
+      await checkAndMigrate(connection, folder, isDevelopment);
+    } finally {
+      // Waits for this, so that a server that starts right afterwards doesn't have to wait.
+      await connection.query('select pg_advisory_unlock($1)', [MIGRATIONS_LOCK]).catch(() => undefined);
+    }
   } finally {
-    // Closes it instead of giving it back, so that the lock always ends here.
+    // Closes it instead of giving it back, so that the lock ends even if that failed.
     connection.release(true);
   }
 }
