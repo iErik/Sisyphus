@@ -33,6 +33,10 @@ export async function createAccount(page: Page): Promise<void> {
   await page.goto('/');
 }
 
+/** The button that opens the avatar menu. It shows who is signed in. */
+export const menuButton = (page: Page, { name }: typeof ADA) =>
+  page.getByRole('button', { name: `account menu for ${name}` });
+
 /** Sends what a page of the app would send, and returns the answer. */
 async function post(page: Page, path: string, data: object): Promise<unknown> {
   const { origin } = new URL(page.url());
@@ -46,6 +50,13 @@ export async function createInvite(page: Page, note?: string): Promise<string> {
   const query = 'mutation ($note: String) { createInvite(role: MEMBER, note: $note) { link } }';
   const answer = await post(page, '/graphql', { query, variables: { note } });
   return (answer as { data: { createInvite: { link: string } } }).data.createInvite.link;
+}
+
+/** Creates a reset link, as the admin who is signed in, and returns it. */
+export async function createResetLink(page: Page, email: string): Promise<string> {
+  const query = 'mutation ($email: String!) { createResetLink(email: $email) { link } }';
+  const answer = await post(page, '/graphql', { query, variables: { email } });
+  return (answer as { data: { createResetLink: { link: string } } }).data.createResetLink.link;
 }
 
 /** Adds a second account, as the admin who is signed in. Afterwards, nobody is. */

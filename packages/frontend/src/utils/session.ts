@@ -39,6 +39,17 @@ export function startSession(queryClient: QueryClient, api: Api, account: Accoun
   tellOtherTabs(account);
 }
 
+/**
+ * Asks the server again who is signed in, and tells the other tabs. For when it may have ended the
+ * session of this browser, but someone else may also have signed in. Empties the cache first, because
+ * what's in there belongs to the session before.
+ */
+export async function refreshSession(queryClient: QueryClient, api: Api): Promise<void> {
+  queryClient.removeQueries();
+  const { account } = await queryClient.query(sessionQuery(api));
+  tellOtherTabs(account);
+}
+
 /** Shows the new name and email of whoever is signed in, here and in the other tabs. */
 export function updateAccount(
   queryClient: QueryClient,

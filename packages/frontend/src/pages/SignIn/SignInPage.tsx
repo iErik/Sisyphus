@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRouteContext, useRouter } from '@tanstack/react-router';
+import { useLocation, useRouteContext, useRouter } from '@tanstack/react-router';
+import { useState } from 'react';
 import { AccountForm } from '../../components/AccountForm/AccountForm.tsx';
 import { CardLayout } from '../../components/CardLayout/CardLayout.tsx';
 import { Notice } from '../../components/Notice/Notice.tsx';
@@ -19,6 +20,10 @@ export function SignInPage() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const { lastSession } = useRouteContext({ from: '/sign-in' });
+  const isPasswordChanged = useLocation({ select: ({ state }) => state.isPasswordChanged });
+  const notice = isPasswordChanged
+    ? 'Your password was changed. Sign in with the new one.'
+    : lastSession === 'ended' && 'Your session has ended. Sign in to continue.';
   const signIn = useMutation({
     mutationFn: (credentials: Credentials) => api.post<{ account: Account }>('/auth/sign-in', credentials),
     onSuccess: ({ account }) => {
@@ -30,9 +35,7 @@ export function SignInPage() {
   return (
     <CardLayout title="Sign in" description="No account yet? Ask an admin for an invite link.">
       <div className="grid grid-cols-1 gap-5">
-        {lastSession === 'ended' && (
-          <Notice kind="info" message="Your session has ended. Sign in to continue." />
-        )}
+        {notice && <Notice kind="info" message={notice} />}
         <AccountForm
           findErrors={findCredentialsErrors}
           mutation={signIn}
@@ -60,8 +63,33 @@ export function SignInPage() {
             </>
           )}
         </AccountForm>
+        <ForgotPassword />
       </div>
     </CardLayout>
+  );
+}
+
+function ForgotPassword() {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        className="justify-self-center rounded-full px-2 text-xs font-semibold outline-primary focus-visible:outline-2"
+        onClick={() => {
+          setIsOpen(!isOpen);
+        }}
+      >
+        Forgot your password?
+      </button>
+      {isOpen && (
+        <Notice
+          kind="info"
+          message="Ask an admin for a reset link. If no admin can sign in, whoever runs the server can create one there."
+        />
+      )}
+    </>
   );
 }
 
