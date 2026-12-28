@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { addDays, formatDay, formatDaysLeft } from './dates.ts';
+import { addDays, formatDay, formatDaysLeft, formatHoursLeft } from './dates.ts';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -14,6 +14,16 @@ test.each([
 ])('counts days of the calendar until %s', (_, date, text) => {
   vi.setSystemTime(new Date(2027, 0, 1, 23, 50));
   expect(formatDaysLeft(date)).toBe(text);
+});
+
+test.each([
+  [24 * 60, 'in 24 hours'],
+  [24 * 60 - 1, 'in 23 hours'],
+  [60, 'in 1 hour'],
+  [59, 'in less than an hour'],
+])('counts whole hours: %i minutes', (minutes, text) => {
+  vi.setSystemTime(0);
+  expect(formatHoursLeft(new Date(minutes * 60_000))).toBe(text);
 });
 
 test('says on which day something ends', () => {

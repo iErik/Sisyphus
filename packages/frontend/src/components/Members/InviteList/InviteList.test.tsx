@@ -25,6 +25,7 @@ function answer({ invites, revoke = REVOKED }: { invites: [Answer, ...Answer[]];
     const { name } = readQuery(init);
     asked.push(name);
     if (name === 'Accounts') return Promise.resolve(Response.json({ data: { accounts: [] } }));
+    if (name === 'ResetLinks') return send({ data: { resetLinks: [] } });
     if (name !== 'Invites') return send(revoke);
     return send((answers.length > 1 ? answers.shift() : answers[0]) ?? {});
   });

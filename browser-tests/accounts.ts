@@ -48,6 +48,13 @@ export async function createInvite(page: Page, note?: string): Promise<string> {
   return (answer as { data: { createInvite: { link: string } } }).data.createInvite.link;
 }
 
+/** Creates a reset link, as the admin who is signed in, and returns it. */
+export async function createResetLink(page: Page, email: string): Promise<string> {
+  const query = 'mutation ($email: String!) { createResetLink(email: $email) { link } }';
+  const answer = await post(page, '/graphql', { query, variables: { email } });
+  return (answer as { data: { createResetLink: { link: string } } }).data.createResetLink.link;
+}
+
 /** Adds a second account, as the admin who is signed in. Afterwards, nobody is. */
 export async function inviteGrace(page: Page): Promise<void> {
   const token = new URL(await createInvite(page)).hash.slice(1);

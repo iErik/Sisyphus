@@ -20,7 +20,9 @@ async function openWindow({ create = CREATED, invites = [list(), NEVER] }: { cre
   fetchMock.mockImplementation(async (_, init) => {
     const { name, variables } = readQuery(init);
     if (name === 'CreateInvite') sent.push(variables);
-    const answers: Record<string, Answer | undefined> = { Accounts: { data: { accounts: [] } }, CreateInvite: create };
+    const answers: Record<string, Answer | undefined> = {
+      Accounts: { data: { accounts: [] } }, ResetLinks: { data: { resetLinks: [] } }, CreateInvite: create,
+    };
     return Response.json(await Promise.resolve(name === 'Invites' ? invites.shift() : answers[name]));
   });
   openApp('/members?invite=true');
