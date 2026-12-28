@@ -2,6 +2,7 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { Account } from '../utils/session.ts';
+import type { ServerInfo } from '../utils/server-info.ts';
 import type { Setup } from '../utils/setup.ts';
 
 export const VERSION = { data: { server: { version: '1.2.3' } } };
@@ -11,25 +12,34 @@ export const ADA: Account = { id: '1', name: 'Ada', email: 'ada@example.com', ro
 interface MockServer {
   setup: Setup;
   account: Account | null;
+  /** Its version and source code. When missing, the server fails to say. */
+  info?: ServerInfo | undefined;
 }
 
+const INFO: ServerInfo = { version: '1.2.3', sourceUrl: 'https://git.example.com/fork' };
+
 /** What the server answers when the app asks where to start. A test can change it at any time. */
-export const server: MockServer = { setup: { needed: false }, account: ADA };
+export const server: MockServer = { setup: { needed: false }, account: ADA, info: INFO };
 
 /**
  * Replaces the network in every test of the file that calls this. Each test starts with this server,
- * which answers by itself, so that the test only answers the requests it's about.
+ * which answers by itself, so that the test only answers the requests it's about. It always knows its
+ * version at first. A test can take that away with `server.info`.
  */
-export function mockFetch({ setup, account }: MockServer = server) {
+export function mockFetch({ setup, account }: Omit<MockServer, 'info'> = server) {
   const fetchMock = vi.fn<typeof fetch>();
   beforeEach(() => {
-    Object.assign(server, { setup, account });
+    Object.assign(server, { setup, account, info: INFO });
     vi.stubGlobal('fetch', (url: URL, init?: RequestInit) => {
       if (init?.method !== 'POST') {
         if (url.pathname === '/auth/setup') return Promise.resolve(Response.json(server.setup));
         if (url.pathname === '/auth/session') {
           return Promise.resolve(Response.json({ account: server.account }));
         }
+      }
+      if (url.pathname === '/graphql' && readQuery(init).name === 'ServerInfo') {
+        const failed = errorResponse(500, 'INTERNAL_SERVER_ERROR', 'Something went wrong on the server');
+        return Promise.resolve(server.info ? Response.json({ data: { server: server.info } }) : failed);
       }
       return fetchMock(url, init);
     });

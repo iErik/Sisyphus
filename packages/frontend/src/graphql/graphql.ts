@@ -82,6 +82,11 @@ export type ResetLinksQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type ResetLinksQuery = { resetLinks: Array<{ id: string, email: string, expiresAt: string }> };
 
+export type ServerInfoQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type ServerInfoQuery = { server: { version: string, sourceUrl: string } };
+
 export class TypedDocumentString<TResult, TVariables>
   extends String
   implements DocumentTypeDecoration<TResult, TVariables>
@@ -198,3 +203,11 @@ export const ResetLinksDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<ResetLinksQuery, ResetLinksQueryVariables>;
+export const ServerInfoDocument = new TypedDocumentString(`
+    query ServerInfo {
+  server {
+    version
+    sourceUrl
+  }
+}
+    `) as unknown as TypedDocumentString<ServerInfoQuery, ServerInfoQueryVariables>;

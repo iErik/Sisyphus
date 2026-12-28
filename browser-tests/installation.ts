@@ -8,10 +8,12 @@ import { newTestDatabase } from '../packages/backend/src/testing/new-test-databa
 import { WEB_UI_DIR } from './global-setup.ts';
 
 /** Gives every test a new Sisyphus: an empty database, and a server with the built web UI. */
-export const test = base.extend<{ hostname: string }>({
+export const test = base.extend<{ hostname: string; sourceUrl: string }>({
   /** The name in the server's address. Without HTTPS, browsers trust only names such as `127.0.0.1`. */
   hostname: ['127.0.0.1', { option: true }],
-  baseURL: async ({ hostname }, use) => {
+  /** Where the link to the source code leads. Nothing answers there, so no test opens the real one. */
+  sourceUrl: ['http://source.invalid/', { option: true }],
+  baseURL: async ({ hostname, sourceUrl }, use) => {
     // Undoes everything in reverse order, also when a later step fails.
     await using cleanup = new AsyncDisposableStack();
 
@@ -30,6 +32,7 @@ export const test = base.extend<{ hostname: string }>({
       DATABASE_URL: database.url,
       PUBLIC_URL: address,
       AUTH_SECRET: AUTH_SETTINGS.authSecret,
+      SOURCE_URL: sourceUrl,
       WEB_UI_FOLDER: WEB_UI_DIR,
     });
     const server = await startServer(config, { listener });

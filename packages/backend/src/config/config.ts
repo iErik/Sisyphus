@@ -1,6 +1,12 @@
 import { DEFAULT_PORT } from '@sisyphus/shared';
 import { z } from 'zod';
-import { mailVariables, readMailSettings, requireCompleteMail, type MailSettings } from '../email/mail-settings.ts';
+import {
+  mailVariables,
+  readMailSettings,
+  requireCompleteMail,
+  type MailSettings,
+} from '../email/mail-settings.ts';
+import { setting } from './optional-setting.ts';
 
 // The one in .env.example. Everyone can read it, so they could sign in as anyone.
 const PUBLIC_SECRET = 'not-a-secret-for-development-only';
@@ -37,6 +43,10 @@ const variables = z.object({
       (entries) => entries.every((entry) => addressOrRange.safeParse(entry).success && !isMapped(entry)),
       'must be IP addresses or ranges with commas between them, such as 172.20.0.2, 10.0.0.0/8',
     ),
+  SOURCE_URL: setting(
+    isPublicAddress,
+    'must be the full http or https address of the source code, without a login',
+  ),
   WEB_UI_FOLDER: z.string().optional(),
   NODE_ENV: z.string().optional(),
   ...mailVariables,
@@ -49,6 +59,12 @@ function isMapped(entry: string): boolean {
   return /^[0:]*:ffff:/i.test(entry);
 }
 
+/** Whether this address of a website can be shown to everyone, so it can't have a password in it. */
+function isPublicAddress(value: string): boolean {
+  const url = URL.parse(value);
+  return z.url({ protocol: /^https?$/ }).safeParse(value).success && !url?.username && !url?.password;
+}
+
 export interface Config {
   databaseUrl: string;
   /** With 0, the system picks a free one. */
@@ -59,6 +75,8 @@ export interface Config {
   authSecret: string;
   /** The proxies in front of the server, whose word about where a request came from is believed. */
   trustedProxies: string[];
+  /** Where the source code of this server is. Missing when nobody changed it. */
+  sourceUrl?: string | undefined;
   /** The built web UI to serve. In development there is none, because Vite serves it. */
   webUiFolder?: string | undefined;
   /** Missing when Sisyphus can't send email. */
@@ -96,6 +114,7 @@ export function readConfig(environment: NodeJS.ProcessEnv): Config {
     publicUrl: result.data.PUBLIC_URL,
     authSecret: result.data.AUTH_SECRET,
     trustedProxies: result.data.TRUSTED_PROXIES,
+    sourceUrl: result.data.SOURCE_URL,
     webUiFolder: result.data.WEB_UI_FOLDER,
     mail: readMailSettings(result.data),
     isDevelopment,

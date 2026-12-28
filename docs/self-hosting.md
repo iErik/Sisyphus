@@ -341,6 +341,7 @@ These are in `.env`. After changing one, start Sisyphus again with the same comm
 | `AUTH_SECRET` | Protects sign-ins. Changing it signs everyone out. |
 | `LISTEN_ADDRESS` | Who can connect: only this machine (`127.0.0.1`, the default) or others too (`0.0.0.0`). |
 | `LISTEN_PORT` | The port, 3000 by default. Without Caddy, change it in `PUBLIC_URL` too. |
+| `SOURCE_URL` | Where the link "Source code" leads. If you run a modified version, add it with the address of your own code, because the license asks you to offer that code. |
 
 - If a value has a `$` in it, put single quotes around the value: `'pa$word'`. Otherwise, what follows the `$` gets lost.
 - Sisyphus runs in a container. There, `localhost` means the container itself, not your server.

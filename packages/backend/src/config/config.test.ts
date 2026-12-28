@@ -116,6 +116,30 @@ test.each([
   expect(read).not.toThrow('secret');
 });
 
+test.each([undefined, ''])('counts %j as no address of the source code', (SOURCE_URL) => {
+  expect(readConfig({ ...required, SOURCE_URL }).sourceUrl).toBeUndefined();
+});
+
+test.each(['https://git.example.com/fork/tree/v1.2?tab=readme#top', 'http://localhost:8080'])(
+  'keeps the address of the source code %s as it is',
+  (SOURCE_URL) => {
+    expect(readConfig({ ...required, SOURCE_URL }).sourceUrl).toBe(SOURCE_URL);
+  },
+);
+
+test.each([
+  'secret.example.com/fork',
+  'ftp://secret.example.com',
+  'javascript:alert("secret")',
+  'https:secret',
+  'https://user:secret@example.com/fork',
+  'https://secret@example.com/fork',
+])('rejects %j as the address of the source code without showing it', (SOURCE_URL) => {
+  const read = () => readConfig({ ...required, SOURCE_URL });
+  expect(read).toThrow('SOURCE_URL must be the full http or https address');
+  expect(read).not.toThrow('secret');
+});
+
 test.each(['', 'only-31-characters-of-a-secret-'])('rejects %j as AUTH_SECRET without showing it', (invalid) => {
   const read = () => readConfig({ ...required, AUTH_SECRET: invalid });
   expect(read).toThrow(/^Invalid configuration: AUTH_SECRET must have at least 32 characters$/);

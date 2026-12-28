@@ -26,6 +26,7 @@ type Documents = {
     "\n  query ServerVersion {\n    server {\n      version\n    }\n  }\n": typeof types.ServerVersionDocument,
     "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n": typeof types.InvitesDocument,
     "\n  query ResetLinks {\n    resetLinks {\n      id\n      email\n      expiresAt\n    }\n  }\n": typeof types.ResetLinksDocument,
+    "\n  query ServerInfo {\n    server {\n      version\n      sourceUrl\n    }\n  }\n": typeof types.ServerInfoDocument,
 };
 const documents: Documents = {
     "\n  mutation RevokeInvite($id: ID!) {\n    revokeInvite(id: $id) {\n      id\n    }\n  }\n": types.RevokeInviteDocument,
@@ -39,6 +40,7 @@ const documents: Documents = {
     "\n  query ServerVersion {\n    server {\n      version\n    }\n  }\n": types.ServerVersionDocument,
     "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n": types.InvitesDocument,
     "\n  query ResetLinks {\n    resetLinks {\n      id\n      email\n      expiresAt\n    }\n  }\n": types.ResetLinksDocument,
+    "\n  query ServerInfo {\n    server {\n      version\n      sourceUrl\n    }\n  }\n": types.ServerInfoDocument,
 };
 
 /**
@@ -85,6 +87,10 @@ export function graphql(source: "\n  query Invites {\n    invites {\n      id\n 
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query ResetLinks {\n    resetLinks {\n      id\n      email\n      expiresAt\n    }\n  }\n"): typeof import('./graphql').ResetLinksDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query ServerInfo {\n    server {\n      version\n      sourceUrl\n    }\n  }\n"): typeof import('./graphql').ServerInfoDocument;
 
 
 export function graphql(source: string) {

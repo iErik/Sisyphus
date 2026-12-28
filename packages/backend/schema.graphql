@@ -124,6 +124,9 @@ enum Role {
 
 """The Sisyphus server that answers."""
 type Server {
+  """The web address of its source code."""
+  sourceUrl: String!
+
   """Its version, for checking whether a client can work with it."""
   version: String!
 }

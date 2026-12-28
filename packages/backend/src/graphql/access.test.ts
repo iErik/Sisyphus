@@ -35,14 +35,14 @@ test('every top-level field says who may use it', () => {
   expect(undecided(builder.toSchema())).toEqual(['Query.forgotten']);
 });
 
-test('only the version of the server is for anyone', () => {
+test('only the details of the server are for anyone', () => {
   const types = Object.values(publicSchema.getTypeMap());
   const open = types.filter((type) => isObjectType(type) || isInterfaceType(type)).flatMap((type) =>
     Object.values(type.getFields())
       .filter(({ extensions }) => extensions['access'] === FOR_ANYONE.access)
       .map(({ name }) => `${type.name}.${name}`),
   );
-  expect(open.sort()).toEqual(['Query.server', 'Server.version']);
+  expect(open.sort()).toEqual(['Query.server', 'Server.sourceUrl', 'Server.version']);
 });
 
 describe('someone who is signed out', () => {
@@ -79,7 +79,7 @@ describe('someone who is signed out', () => {
   });
 
   test.each([
-    ['{ server { version } }', false],
+    ['{ server { version sourceUrl } }', false],
     ['{ __typename __schema { types { name fields { name } } } }', false],
     ['{ accounts { name } }', true],
   ])('in the public API, needs an account for %s: %j', (query, expected) => {
