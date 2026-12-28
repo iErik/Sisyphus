@@ -64,8 +64,9 @@ test('waits until the link is emailed, and then closes in every way', async () =
   expect(onClose).toHaveBeenCalledTimes(2);
 });
 
-test('still copies the link while an email is being sent, and closes after it failed', async () => {
-  Object.assign(document, { execCommand: () => true });
+test('still copies the link while an email is being sent and after it failed, and then closes', async () => {
+  const execCommand = vi.fn(() => true);
+  Object.assign(document, { execCommand });
   const sending = Promise.withResolvers<undefined>();
   const { onClose, dialog } = open(() => sending.promise);
   fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
@@ -76,6 +77,8 @@ test('still copies the link while an email is being sent, and closes after it fa
   expect(onClose).not.toHaveBeenCalled();
   sending.reject(new Error('It failed.'));
   await screen.findByRole('button', { name: 'Try again' });
+  fireEvent.click(screen.getByRole('button', { name: 'Copied' }));
+  expect(execCommand).toHaveBeenCalledTimes(2);
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   expect(onClose).toHaveBeenCalledOnce();
 });

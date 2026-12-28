@@ -13,5 +13,7 @@ export function canEmailLinksQuery(api: Api) {
   return queryOptions({
     queryKey: ['can-email-links'],
     queryFn: ({ signal }) => api.query(CanEmailLinks, {}, signal),
+    // Notices new settings without asking for every link.
+    staleTime: 60_000,
   });
 }

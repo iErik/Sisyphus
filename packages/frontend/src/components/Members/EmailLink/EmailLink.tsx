@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState, type SubmitEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { useApi } from '../../../utils/api.ts';
 import { canEmailLinksQuery } from '../../../utils/can-email-links.ts';
 import { findAccountErrors } from '../../../utils/find-account-errors.ts';
@@ -30,7 +31,8 @@ export function EmailLink({ address, help, send, onFailed, link, onChange }: Ema
   const [typed, setTyped] = useState(address ?? '');
   const [typedError, setTypedError] = useState<string>();
   const email = useMutation({
-    // Without variables, because the cache would keep them.
+    // Keeps the link and the address out of the cache: no variables, and nothing stays after the window closes.
+    gcTime: 0,
     mutationFn: async () => {
       await send(new URL(link).hash.slice(1), typed);
     },
@@ -43,12 +45,15 @@ export function EmailLink({ address, help, send, onFailed, link, onChange }: Ema
   if (!canEmail) return null;
 
   const { isPending, isSuccess } = email;
-  const isOff = typed === '' || isPending || isSuccess;
+  const canSend = typed !== '' && !isPending && !isSuccess;
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isOff || isSendingRef.current) return;
+    if (!canSend || isSendingRef.current) return;
     const { email: error } = findAccountErrors({ email: typed });
-    setTypedError(error);
+    // Shows the error first, so that a screen reader finds it when it gets to the field.
+    flushSync(() => {
+      setTypedError(error);
+    });
     if (error) {
       fieldRef.current?.focus();
       return;
@@ -76,8 +81,8 @@ export function EmailLink({ address, help, send, onFailed, link, onChange }: Ema
         button={
           <button
             type="submit"
-            aria-disabled={isOff}
-            className={`flex h-8 shrink-0 items-center gap-1.5 rounded-xl bg-menu-highlight px-3.5 font-semibold outline-offset-2 outline-primary focus-visible:outline-2 ${isOff && !isSuccess ? 'text-disabled' : 'text-primary'}`}
+            aria-disabled={!canSend}
+            className={`flex h-8 shrink-0 items-center gap-1.5 rounded-xl bg-menu-highlight px-3.5 font-semibold outline-offset-2 outline-primary focus-visible:outline-2 ${canSend || isSuccess ? 'text-primary' : 'text-disabled'}`}
           >
             {isSuccess && <Icon name="check" />}
             {isPending && 'Sending…'}

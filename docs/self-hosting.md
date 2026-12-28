@@ -195,7 +195,7 @@ docker compose logs --tail 50 app
 
 A line with `Can't send email` ends with the reason. `Invalid login`, for example, means that the user or password is wrong, or that the quotes are missing.
 
-If there's no such line, it works so far. Now invite yourself: on the members page, create an invite, type your address under the link and press "Send". If the email doesn't arrive, look in the spam folder.
+If there's no such line, it works so far. Now invite yourself: reload the members page, create an invite, type your address under the link and press "Send". If the email doesn't arrive, look in the spam folder.
 
 Each link can be emailed once, and each admin can send 20 emails an hour.
 
@@ -404,5 +404,6 @@ docker compose logs --tail 50 app
   echo "alter user sisyphus password :'password'" | docker compose exec -T database sh -c 'psql --username sisyphus --set password="$POSTGRES_PASSWORD"'
   ```
 
+- **`Can't send email`:** Sisyphus runs, but can't use the mail server. The line ends with the reason. Compare your settings with [Send links by email](#send-links-by-email). Until it works, admins can still copy the links.
 - **A message that networks overlap:** another Docker network on your server uses the same addresses as the one for Caddy. In `compose.override.yml`, replace `10.213.64` everywhere with something else, such as `10.213.65`.
 - **The disk fills up:** Docker keeps the old versions of Sisyphus after updates. `docker image prune` deletes all images on the machine that have no name and that nothing uses, also those of other programs.

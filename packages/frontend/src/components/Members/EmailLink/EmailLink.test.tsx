@@ -60,10 +60,14 @@ test('sends once, then locks the address and keeps the focus', async () => {
   const cached = JSON.stringify(queryClient.getMutationCache().getAll().map(({ state }) => state));
   expect(cached).toContain('"status":"success"');
   expect(cached).not.toMatch(/secret|noor/);
+  // The function that sends it knows both, so nothing may stay after the window closes.
+  cleanup();
+  await waitFor(() => { expect(queryClient.getMutationCache().getAll()).toEqual([]); });
 });
 
 test('can send another link while an earlier email is still on its way', async () => {
-  const { queryClient } = open({ address: 'ada@example.com', send: () => new Promise(() => undefined) });
+  const sending = Promise.withResolvers<undefined>();
+  const { queryClient } = open({ address: 'ada@example.com', send: () => sending.promise });
   fireEvent.click(await findButton('Send'));
   await findButton('Sending…');
   // Someone leaves the page, comes back and opens another window.
@@ -72,6 +76,11 @@ test('can send another link while an earlier email is still on its way', async (
   fireEvent.click(await findButton('Send'));
   await findButton('Sent');
   expect(send).toHaveBeenCalledOnce();
+  // The server isn't asked again whether it can send email.
+  expect(queryClient.getQueryState(['can-email-links'])?.dataUpdateCount).toBe(1);
+  sending.resolve(undefined);
+  cleanup();
+  await waitFor(() => { expect(queryClient.getMutationCache().getAll()).toEqual([]); });
 });
 
 test('sends nothing until there is a full address', async () => {
@@ -80,7 +89,11 @@ test('sends nothing until there is a full address', async () => {
   expect(button.getAttribute('aria-disabled')).toBe('true');
   fireEvent.click(button);
   expect(noteOf(LABEL)).toBe('Help');
+  // A screen reader reads the field when it gets the focus, so the error has to be there by then.
+  const onFocus = vi.fn(() => noteOf(LABEL));
+  field(LABEL).addEventListener('focus', onFocus);
   sendForm({ [LABEL]: 'noor' }, 'Send');
+  expect(onFocus).toHaveReturnedWith('Enter a full email address, like name@example.com');
   expect(noteOf(LABEL)).toBe('Enter a full email address, like name@example.com');
   expect(document.activeElement).toBe(field(LABEL));
   expect(send).not.toHaveBeenCalled();

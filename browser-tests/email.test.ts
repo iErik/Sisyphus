@@ -9,15 +9,15 @@ import { test as installationTest } from './installation.ts';
 const LABEL = 'Email it (optional)';
 
 interface MailFixtures {
-  mailServerOptions: Parameters<typeof startMailServer>[0];
   mailServer: Awaited<ReturnType<typeof startMailServer>>;
 }
 
 /** Gives every test a mail server too. Like a real one, it encrypts and wants a login. */
 const test = installationTest.extend<MailFixtures>({
-  mailServerOptions: [{ authOptional: false }, { option: true }],
-  mailServer: async ({ mailServerOptions }, use) => {
-    const mailServer = await startMailServer(mailServerOptions);
+  // Playwright reads which fixtures this needs from the braces.
+  // eslint-disable-next-line no-empty-pattern
+  mailServer: async ({}, use) => {
+    const mailServer = await startMailServer({ authOptional: false });
     await use(mailServer);
     await mailServer.close();
   },
@@ -30,6 +30,7 @@ const test = installationTest.extend<MailFixtures>({
       SMTP_PASSWORD: LOGIN.password,
       SMTP_FROM: settings.from,
     });
+    setDefaultCACertificates(rootCertificates);
   },
 });
 
