@@ -159,41 +159,52 @@ test('the reason of a failure leaves out the login, also the way it was sent', a
   expect(await failureOf(mailer.send(EMAIL))).toMatch(expected);
 });
 
-/** Sends the same again and again, for as long as the connection is open. */
-const repeat = (socket: Socket, line: string) => {
-  const timer = setInterval(() => socket.write(line), 20);
+/** Sends the same again and again, for as long as the connection is open. Calls `onRepeat` from the second time on. */
+const repeat = (socket: Socket, line: string, onRepeat: () => void) => {
+  socket.write(line);
+  const timer = setInterval(() => { socket.write(line); onRepeat(); }, 20);
   socket.on('close', () => { clearInterval(timer); });
 };
 
-test.each<[string, (socket: Socket) => void, ('send' | 'check')[]]>([
-  ['never answers', (socket) => { socket.resume().on('end', () => socket.end()); }, ['send', 'check']],
-  ['keeps sending a greeting', (socket) => { repeat(socket, '220-busy\r\n'); }, ['send', 'check']],
-  ['keeps sending half a greeting', (socket) => { repeat(socket, '2'); }, ['send', 'check']],
-  ['keeps answering the first command', (socket) => {
+// Each server calls `onReady` once it does what its name says. Only then does the mailer's time run out.
+test.each<[string, (socket: Socket, onReady: () => void) => void, ('send' | 'check')[]]>([
+  ['never answers', (socket, onReady) => { socket.resume().on('end', () => socket.end()); onReady(); }, ['send', 'check']],
+  ['keeps sending a greeting', (socket, onReady) => { repeat(socket, '220-busy\r\n', onReady); }, ['send', 'check']],
+  ['keeps sending half a greeting', (socket, onReady) => { repeat(socket, '2', onReady); }, ['send', 'check']],
+  ['keeps answering the first command', (socket, onReady) => {
     socket.write('220 hello\r\n');
-    socket.once('data', () => { repeat(socket, '250-busy\r\n'); });
+    socket.once('data', () => { repeat(socket, '250-busy\r\n', onReady); });
   }, ['send', 'check']],
-  ['keeps answering the whole email', (socket) => {
+  ['keeps answering the whole email', (socket, onReady) => {
     socket.write('220 hello\r\n');
     socket.on('data', (data) => {
       const text = data.toString();
-      if (text.endsWith('\r\n.\r\n')) repeat(socket, '250-busy\r\n');
+      if (text.endsWith('\r\n.\r\n')) repeat(socket, '250-busy\r\n', onReady);
       else if (text.startsWith('DATA')) socket.write('354 go on\r\n');
       else if (/^(EHLO|MAIL|RCPT)/.test(text)) socket.write('250 fine\r\n'.repeat(text.trim().split('\r\n').length));
     });
   }, ['send']],
 ])('gives up on a mail server that %s, and closes the connection', async (_, onConnection, ways) => {
-  const { sockets, port, close } = await startRawServer(onConnection);
+  let markReady = () => {};
+  const { sockets, port, close } = await startRawServer((socket) => {
+    onConnection(socket, () => { markReady(); });
+  });
   cleanup.push(close);
-  const mailer = createMailer({ host: 'localhost', port, from: LOGIN.user, encrypted: false }, 300);
+  const startLimit = vi.spyOn(AbortSignal, 'timeout');
+  const mailer = createMailer({ host: 'localhost', port, from: LOGIN.user, encrypted: false });
   for (const way of ways) {
-    const begin = Date.now();
-    await failureOf(mailer[way](EMAIL));
-    expect(Date.now() - begin).toBeLessThan(1000);
-    await vi.waitFor(() => { expect(sockets.at(-1)?.closed).toBe(true); });
+    const ready = new Promise<void>((resolve) => { markReady = resolve; });
+    const limit = new AbortController();
+    startLimit.mockReturnValueOnce(limit.signal);
+    const failure = failureOf(mailer[way](EMAIL));
+    await ready;
+    limit.abort();
+    expect(await failure).toBe('it took too long');
+    // The library closes the connection by itself after 5 seconds, so waiting longer would prove nothing.
+    await vi.waitFor(() => { expect(sockets.at(-1)?.closed).toBe(true); }, 3000);
   }
   expect(sockets).toHaveLength(ways.length);
-});
+}, 10_000);
 
 test('when Sisyphus stops, ends a check at once and an email after 2 seconds', async () => {
   const [onAuth, onData] = [vi.fn(), vi.fn((stream: Readable) => { stream.resume(); })];
