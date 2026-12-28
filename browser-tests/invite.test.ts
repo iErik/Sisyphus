@@ -1,11 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
-import { ADA, createAccount, createInvite, fillInAccount, GRACE, signIn } from './accounts.ts';
+import { ADA, createAccount, createInvite, fillInAccount, GRACE, menuButton, signIn } from './accounts.ts';
 import { test } from './installation.ts';
 
 const title = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
-const menuButton = (page: Page, { name }: typeof ADA) =>
-  page.getByRole('button', { name: `account menu for ${name}` });
 
 test('leads from setup to an invited account that can sign in again', async ({ page, browser, baseURL }) => {
   await createAccount(page);

@@ -21,6 +21,9 @@ export function SignInPage() {
   const router = useRouter();
   const { lastSession } = useRouteContext({ from: '/sign-in' });
   const isPasswordChanged = useLocation({ select: ({ state }) => state.isPasswordChanged });
+  const notice = isPasswordChanged
+    ? 'Your password was changed. Sign in with the new one.'
+    : lastSession === 'ended' && 'Your session has ended. Sign in to continue.';
   const signIn = useMutation({
     mutationFn: (credentials: Credentials) => api.post<{ account: Account }>('/auth/sign-in', credentials),
     onSuccess: ({ account }) => {
@@ -32,13 +35,7 @@ export function SignInPage() {
   return (
     <CardLayout title="Sign in" description="No account yet? Ask an admin for an invite link.">
       <div className="grid grid-cols-1 gap-5">
-        {isPasswordChanged ? (
-          <Notice kind="info" message="Your password was changed. Sign in with the new one." />
-        ) : (
-          lastSession === 'ended' && (
-            <Notice kind="info" message="Your session has ended. Sign in to continue." />
-          )
-        )}
+        {notice && <Notice kind="info" message={notice} />}
         <AccountForm
           findErrors={findCredentialsErrors}
           mutation={signIn}

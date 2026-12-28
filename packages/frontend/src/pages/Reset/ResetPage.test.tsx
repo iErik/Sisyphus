@@ -218,3 +218,28 @@ test('says that it checks the link only when that takes a while', async () => {
   check.resolve(Response.json({ account: { email: ADA.email } }));
   await findTitle('Set a new password');
 });
+
+test('forgets what the last session saw, before someone else signs in', async () => {
+  const people = (...accounts: object[]) => ({ data: { accounts, invites: [], resetLinks: [] } });
+  const answers: Record<string, object> = { '/graphql': people({ ...ADA, name: 'Only for Ada', role: 'ADMIN' }) };
+  post.mockImplementation((url) => {
+    const { pathname } = url as URL;
+    return Promise.resolve(Response.json(answers[pathname] ?? { account: pathname.includes('check') ? ADA : GRACE }));
+  });
+  server.account = ADA;
+  openApp('/members');
+  await screen.findByText('Only for Ada');
+  act(() => { window.history.pushState(null, '', '/reset#secret'); });
+  await findTitle('Set a new password');
+  server.account = null;
+  save();
+  await findTitle('Sign in');
+  answers['/graphql'] = VERSION;
+  sendForm({ Email: GRACE.email, Password: PASSWORD }, 'Sign in');
+  await screen.findByRole('button', { name: /Grace/ });
+
+  post.mockReturnValue(new Promise(() => undefined));
+  act(() => { window.history.pushState(null, '', '/members'); });
+  await screen.findByText('Loading people…');
+  expect(screen.queryByText('Only for Ada')).toBeNull();
+});

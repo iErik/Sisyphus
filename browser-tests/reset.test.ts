@@ -1,13 +1,11 @@
 import { expect, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
-import { ADA, createAccount, createResetLink, GRACE, inviteGrace, signIn } from './accounts.ts';
+import { ADA, createAccount, createResetLink, GRACE, inviteGrace, menuButton, signIn } from './accounts.ts';
 import { test } from './installation.ts';
 
 const NEW_PASSWORD = 'let it roll down again';
 const CHANGED = 'Your password was changed. Sign in with the new one.';
 const title = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
-const menuButton = (page: Page, { name }: typeof ADA) =>
-  page.getByRole('button', { name: `account menu for ${name}` });
 const newPassword = (page: Page) => page.getByRole('textbox', { name: 'New password' });
 
 test('sets a new password with the keyboard alone, and signs in with it', async ({ page }) => {

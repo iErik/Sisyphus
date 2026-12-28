@@ -33,6 +33,10 @@ export async function createAccount(page: Page): Promise<void> {
   await page.goto('/');
 }
 
+/** The button that opens the avatar menu. It shows who is signed in. */
+export const menuButton = (page: Page, { name }: typeof ADA) =>
+  page.getByRole('button', { name: `account menu for ${name}` });
+
 /** Sends what a page of the app would send, and returns the answer. */
 async function post(page: Page, path: string, data: object): Promise<unknown> {
   const { origin } = new URL(page.url());
