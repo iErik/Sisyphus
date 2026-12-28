@@ -3,8 +3,8 @@ import type { Plugin } from 'graphql-yoga';
 import { ExpectedError } from '../errors.ts';
 import { QUERY_LIMITS } from './builder.ts';
 
-const OPENING: string[] = [TokenKind.BRACE_L, TokenKind.PAREN_L, TokenKind.BRACKET_L];
-const CLOSING: string[] = [TokenKind.BRACE_R, TokenKind.PAREN_R, TokenKind.BRACKET_R];
+const OPENING: TokenKind[] = [TokenKind.BRACE_L, TokenKind.PAREN_L, TokenKind.BRACKET_L];
+const CLOSING: TokenKind[] = [TokenKind.BRACE_R, TokenKind.PAREN_R, TokenKind.BRACKET_R];
 
 /**
  * Refuses queries that would keep the server busy for too long, or that are nested too deeply for the
@@ -26,14 +26,14 @@ function checkQuerySize(source: Source): void {
   for (let kind = nextKind(lexer); kind && kind !== TokenKind.EOF; kind = nextKind(lexer)) {
     tokens += 1;
     if (OPENING.includes(kind)) brackets += 1;
-    if (CLOSING.includes(kind)) brackets -= 1;
+    if (CLOSING.includes(kind)) brackets = Math.max(0, brackets - 1);
     if (tokens > QUERY_LIMITS.tokens) throw tooLarge('words and symbols', QUERY_LIMITS.tokens);
     if (brackets > QUERY_LIMITS.brackets) throw tooLarge('levels of brackets', QUERY_LIMITS.brackets);
   }
 }
 
 /** Gives nothing at a mistake. The parser reports it, or an earlier one that only it can see. */
-function nextKind(lexer: Lexer): string | undefined {
+function nextKind(lexer: Lexer): TokenKind | undefined {
   try {
     return lexer.advance().kind;
   } catch {

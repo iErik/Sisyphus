@@ -41,7 +41,7 @@ export function createBuilder() {
   }>({
     plugins: [ComplexityPlugin, DataloaderPlugin],
     complexity: {
-      limit: QUERY_LIMITS,
+      limit: { depth: QUERY_LIMITS.depth, complexity: QUERY_LIMITS.complexity },
       complexityError: (_, { depth, complexity }) =>
         new ExpectedError(
           'QUERY_TOO_LARGE',

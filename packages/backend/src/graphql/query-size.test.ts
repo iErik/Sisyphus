@@ -54,7 +54,12 @@ afterAll(() => database.$client.end());
 
 const post = (body: BodyInit, headers = {}): RequestInit => ({ method: 'POST', body, headers });
 const json = (body: object) => post(JSON.stringify(body), { 'content-type': 'application/json' });
-const read = async (init: RequestInit, search = '') => (await routes.request(`/graphql${search}`, init)).text();
+/** Refused queries get the status 200 too, like every answer from GraphQL. */
+const read = async (init: RequestInit, search = '') => {
+  const response = await routes.request(`/graphql${search}`, init);
+  expect(response.status).toBe(200);
+  return response.text();
+};
 const ask = async (query: string, variables = {}) => JSON.parse(await read(json({ query, variables }))) as unknown;
 
 const refusal = (message: string) => ({ errors: [{ message, extensions: { code: 'QUERY_TOO_LARGE' } }] });
@@ -90,6 +95,10 @@ test.each<[string, (levels: number) => string]>([
 
 test('counts only the brackets that are open at the same time', async () => {
   expect(await ask(`{ run(any: [${'[] '.repeat(200)}]) }`)).toEqual({ data: { run: 0 } });
+});
+
+test('counts brackets from zero, even after some that close nothing', async () => {
+  expect(await ask(`}}${'{ self '.repeat(101)}`)).toEqual(TOO_DEEP);
 });
 
 test('refuses a query without parsing it', async () => {
