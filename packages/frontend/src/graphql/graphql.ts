@@ -30,6 +30,13 @@ export type RevokeInviteMutationVariables = Exact<{
 
 export type RevokeInviteMutation = { revokeInvite: { id: string } };
 
+export type ChangeMyNameMutationVariables = Exact<{
+  name: string;
+}>;
+
+
+export type ChangeMyNameMutation = { changeMyName: { name: string, email: string } };
+
 export type ServerVersionQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -88,6 +95,14 @@ export const RevokeInviteDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<RevokeInviteMutation, RevokeInviteMutationVariables>;
+export const ChangeMyNameDocument = new TypedDocumentString(`
+    mutation ChangeMyName($name: String!) {
+  changeMyName(name: $name) {
+    name
+    email
+  }
+}
+    `) as unknown as TypedDocumentString<ChangeMyNameMutation, ChangeMyNameMutationVariables>;
 export const ServerVersionDocument = new TypedDocumentString(`
     query ServerVersion {
   server {

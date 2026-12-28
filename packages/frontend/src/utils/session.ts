@@ -1,5 +1,5 @@
-import { queryOptions, type QueryClient } from '@tanstack/react-query';
-import type { Api } from './api.ts';
+import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query';
+import { useApi, type Api } from './api.ts';
 import { tellOtherTabs } from './other-tabs.ts';
 
 export interface Account {
@@ -17,6 +17,9 @@ export interface Session {
 /** How the last session in this tab stopped, if there was one. */
 export type LastSession = 'none' | 'ended' | 'signed-out';
 
+/** Marks the list of everyone with an account. */
+export const ACCOUNTS_KEY = ['accounts'];
+
 /** Marks the request that signs out. */
 export const SIGN_OUT_KEY = ['sign-out'];
 
@@ -33,7 +36,37 @@ export async function endSession(api: Api): Promise<void> {
 /** Remembers who just signed in, here and in the other tabs. */
 export function startSession(queryClient: QueryClient, api: Api, account: Account): void {
   queryClient.setQueryData(sessionQuery(api).queryKey, { account });
-  tellOtherTabs(account.id);
+  tellOtherTabs(account);
+}
+
+/** Shows the new name and email of whoever is signed in, here and in the other tabs. */
+export function updateAccount(
+  queryClient: QueryClient,
+  api: Api,
+  { name, email }: Pick<Account, 'name' | 'email'>,
+): void {
+  const account = queryClient.getQueryData(sessionQuery(api).queryKey)?.account;
+  if (!account) return;
+  const updated = { ...account, name, email };
+  updateAccountHere(queryClient, api, updated);
+  tellOtherTabs(updated);
+}
+
+/** Does the same for this tab only. The session, and what else is cached, stay. */
+export function updateAccountHere(queryClient: QueryClient, api: Api, account: Account): void {
+  const { queryKey } = sessionQuery(api);
+  const before = queryClient.getQueryData(queryKey)?.account;
+  if (before?.name === account.name && before.email === account.email) return;
+  queryClient.setQueryData(queryKey, { account });
+  // Forgets the list of people instead of only refreshing it, so that no page shows the old details.
+  void queryClient.resetQueries({ queryKey: ACCOUNTS_KEY });
+}
+
+/** Whoever is signed in, with their latest details. For pages that need an account. */
+export function useAccount(): Account {
+  const { data } = useQuery(sessionQuery(useApi()));
+  if (!data?.account) throw new Error('This page needs an account.');
+  return data.account;
 }
 
 /** Who is signed in. Pages that need this ask here, so that they always agree. */

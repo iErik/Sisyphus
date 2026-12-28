@@ -2,7 +2,7 @@ import { focusManager, onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { openAvatarMenu } from './testing/avatar-menu.ts';
-import { sendForm } from './testing/forms.ts';
+import { field, sendForm } from './testing/forms.ts';
 import { ADA, errorResponse, mockFetch, openApp, server, VERSION } from './testing/open-app.tsx';
 import { listenToOtherTabs, tellOtherTabs } from './utils/other-tabs.ts';
 
@@ -153,7 +153,7 @@ test("doesn't reload the page of the next person when an old check of the sessio
 
   for (const account of [GRACE, ADA]) {
     server.account = account;
-    tellOtherTabs(account.id);
+    tellOtherTabs(account);
     await screen.findByRole('button', { name: new RegExp(`for ${account.name}`) });
     await screen.findByText('Connected to Sisyphus 1.2.3');
   }
@@ -168,13 +168,46 @@ test('drops the data of someone when another tab signs in as someone else', asyn
   await screen.findByText('Connected to Sisyphus for Ada');
 
   // Hearing about the same person changes nothing. Messages arrive in order.
-  tellOtherTabs(ADA.id);
+  tellOtherTabs(ADA);
   server.account = GRACE;
   fetchMock.mockResolvedValueOnce(Response.json(VERSION));
-  tellOtherTabs(GRACE.id);
+  tellOtherTabs(GRACE);
   await screen.findByRole('button', { name: /Grace/ });
   await screen.findByText('Connected to Sisyphus 1.2.3');
   expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test('shows a new name and email from another tab, and keeps what someone is doing', async () => {
+  const people = (name: string, email: string) =>
+    Response.json({ data: { accounts: [{ name, email, role: 'ADMIN' }] } });
+  server.account = { ...ADA, role: 'member' };
+  fetchMock.mockResolvedValueOnce(people('Ada', ADA.email));
+  openApp('/members');
+  await screen.findByText(ADA.email);
+
+  // Never shows the old list as if it were someone else's.
+  const answer = answerLater();
+  tellOtherTabs({ ...server.account, name: 'Ada King', email: 'king@example.com' });
+  await screen.findByRole('button', { name: 'AK, account menu for Ada King' });
+  expect(screen.queryByText(ADA.email)).toBeNull();
+  await answer(people('Ada King', 'king@example.com'));
+  expect(screen.getByRole('listitem').textContent).toBe('AKAda King (you)king@example.comAdmin');
+
+  // Hearing the same again loads nothing.
+  tellOtherTabs({ ...server.account, name: 'Ada King', email: 'king@example.com' });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test('keeps a name that someone is typing when another tab changes it', async () => {
+  openApp('/settings');
+  await screen.findByLabelText('Name');
+  tellOtherTabs({ ...ADA, name: 'Ada King' });
+  await screen.findByDisplayValue('Ada King');
+  fireEvent.change(field('Name'), { target: { value: 'Ada Half' } });
+  tellOtherTabs({ ...ADA, name: 'Ada Noel' });
+  await screen.findByRole('button', { name: /for Ada Noel$/ });
+  expect(field('Name').value).toBe('Ada Half');
 });
 
 test('follows another tab that signs in or out before this one is signed in', async () => {
@@ -197,9 +230,21 @@ test('follows another tab that signs in or out before this one is signed in', as
   expect(screen.getByLabelText('Email')).toBe(email);
 
   server.account = GRACE;
-  tellOtherTabs(GRACE.id);
+  tellOtherTabs(GRACE);
   await screen.findByRole('button', { name: /Grace/ });
   expect(window.location.search).toBe('?from=here');
+});
+
+test('starts again when a tab of an older version tells only the ID of who signed in', async () => {
+  fetchMock.mockImplementation(() => Promise.resolve(Response.json(VERSION)));
+  server.account = null;
+  openApp();
+  await screen.findByRole('heading', { name: 'Sign in' });
+  server.account = GRACE;
+  const olderTab = new BroadcastChannel('signed-in-account');
+  olderTab.postMessage(GRACE.id);
+  await screen.findByRole('button', { name: /Grace/ });
+  olderTab.close();
 });
 
 test('tells the other tabs who signed in or out', async () => {
@@ -213,7 +258,7 @@ test('tells the other tabs who signed in or out', async () => {
   signInAsGrace();
   await signOut();
   await waitFor(() => {
-    expect(heard.mock.calls).toEqual([[GRACE.id], [null]]);
+    expect(heard.mock.calls).toEqual([[GRACE], [null]]);
   });
   stop();
 });
