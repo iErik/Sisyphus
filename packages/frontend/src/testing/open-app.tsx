@@ -23,9 +23,10 @@ export const server: MockServer = { setup: { needed: false }, account: ADA, info
 
 /**
  * Replaces the network in every test of the file that calls this. Each test starts with this server,
- * which answers by itself, so that the test only answers the requests it's about.
+ * which answers by itself, so that the test only answers the requests it's about. It always knows its
+ * version at first. A test can take that away with `server.info`.
  */
-export function mockFetch({ setup, account }: MockServer = server) {
+export function mockFetch({ setup, account }: Omit<MockServer, 'info'> = server) {
   const fetchMock = vi.fn<typeof fetch>();
   beforeEach(() => {
     Object.assign(server, { setup, account, info: INFO });

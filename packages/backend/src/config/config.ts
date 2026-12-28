@@ -4,9 +4,9 @@ import {
   mailVariables,
   readMailSettings,
   requireCompleteMail,
-  setting,
   type MailSettings,
 } from '../email/mail-settings.ts';
+import { setting } from './optional-setting.ts';
 
 // The one in .env.example. Everyone can read it, so they could sign in as anyone.
 const PUBLIC_SECRET = 'not-a-secret-for-development-only';

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { optional, setting } from '../config/optional-setting.ts';
 
 export interface MailSettings {
   host: string;
@@ -10,16 +11,6 @@ export interface MailSettings {
   /** Without it, anyone on the way to the mail server can read the password and the emails. */
   encrypted: boolean;
 }
-
-/** Docker Compose passes a setting that nobody filled in as an empty text, so that counts as not set. */
-const optional = z
-  .string()
-  .optional()
-  .transform((value) => value || undefined);
-
-/** A setting that can be left out, and otherwise has to be valid. */
-export const setting = (isValid: (value: string) => boolean, message: string) =>
-  optional.refine((value) => value === undefined || isValid(value), message);
 
 /** The environment variables for sending email. */
 export const mailVariables = {

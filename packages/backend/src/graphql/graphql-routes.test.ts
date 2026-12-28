@@ -5,7 +5,7 @@ import { openDatabase, type Database } from '../database/database.ts';
 import { AUTH_SETTINGS } from '../testing/auth-settings.ts';
 import { createSampleSchema, SAMPLE_TABLES } from '../testing/sample-schema.ts';
 import { useTestDatabase } from '../testing/test-database.ts';
-import { graphqlRoutes } from './graphql-routes.ts';
+import { graphqlRoutes, type GraphqlOptions } from './graphql-routes.ts';
 import { schema as publicSchema } from './schema.ts';
 
 const { url } = useTestDatabase();
@@ -25,9 +25,9 @@ beforeEach(() => {
 
 function createRoutes(
   schema: GraphQLSchema,
-  { queryEditor = false, stopping = new AbortController().signal } = {},
+  { queryEditor = false, stopping = new AbortController().signal, sourceUrl }: Partial<GraphqlOptions> = {},
 ) {
-  return graphqlRoutes({ database, schema, queryEditor, stopping, auth: AUTH_SETTINGS });
+  return graphqlRoutes({ database, schema, queryEditor, stopping, auth: AUTH_SETTINGS, sourceUrl });
 }
 
 interface Answer {
@@ -61,15 +61,7 @@ test.each([
   [undefined, 'https://github.com/iErik/Sisyphus'],
   ['https://git.example.com/fork', 'https://git.example.com/fork'],
 ])('with the source code at %s, sends people to %s', async (sourceUrl, expected) => {
-  const routes = graphqlRoutes({
-    database,
-    schema: publicSchema,
-    queryEditor: false,
-    stopping: new AbortController().signal,
-    auth: AUTH_SETTINGS,
-    sourceUrl,
-  });
-  const response = await routes.request('/graphql?query={server{sourceUrl}}');
+  const response = await createRoutes(publicSchema, { sourceUrl }).request('/graphql?query={server{sourceUrl}}');
   expect(await response.json()).toEqual({ data: { server: { sourceUrl: expected } } });
 });
 
