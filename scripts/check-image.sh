@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Builds the production image and tries it out the way someone would install it, with the commands from
+# Tries out the production image the way someone would install it, with the commands from
 # docs/self-hosting.md. It needs only Docker and Git. Everything it creates has a name of its own, so it
 # never touches another installation, and is deleted at the end.
+#
+# check-image.sh           builds the image
+# check-image.sh <image>   takes one that's already on this machine, and never builds or downloads it
 set -euo pipefail
+image=${1-}
 cd "$(dirname "$0")/.."
 
 # The shell's own settings would win over those in the .env file.
@@ -103,6 +107,9 @@ start() {
   follow 'Start Sisyphus'
   # By default, other machines can't reach it.
   equal 'its address' "$(compose port app 3000)" "$address"
+  if [ "$image" ]; then
+    equal 'the image that runs' "$(docker inspect --format '{{.Image}}' "$(compose ps --quiet app)")" "$image_id"
+  fi
 }
 
 # A copy that only its owner can read, as someone with a strict umask gets when cloning.
@@ -111,6 +118,13 @@ git ls-files -z --cached --others --exclude-standard | COPYFILE_DISABLE=1 tar --
   (umask 077 && tar -x --no-same-permissions -f - -C "$copy")
 equal 'who can read the copy' "$(mode_of "$copy/package.json")" '-rw-------'
 sed "s/^name: sisyphus$/name: $project/" compose.yml >"$copy/compose.yml"
+version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' packages/backend/package.json)
+if [ "$image" ]; then
+  image_id=$(docker image inspect --format '{{.Id}}' "$image") || fail "there is no image $image on this machine"
+  version=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image")
+  echo "services: { app: { image: '$image', pull_policy: never, build: !reset null } }" >"$copy/compose.check.yml"
+  COMPOSE_FILE+=:$copy/compose.check.yml
+fi
 
 echo '== Settings'
 follow 'Write the settings'
@@ -131,6 +145,8 @@ start
 equal 'ports of the database' "$(docker inspect --format '{{.HostConfig.PortBindings}}' "$(compose ps --quiet database)")" 'map[]'
 equal 'a page' "$(status_of --header 'accept: text/html' "http://$address/any/page")" 200
 equal 'an unknown API path' "$(status_of --header 'accept: text/html' "http://$address/auth/nothing")" 404
+equal 'its version' "$(curl --silent --max-time 10 --json '{"query":"{ server { version } }"}' "http://$address/graphql")" \
+  "{\"data\":{\"server\":{\"version\":\"$version\"}}}"
 
 echo '== Image'
 [ "$(in_app id -u)" != 0 ] || fail 'it runs as root'
@@ -232,7 +248,7 @@ equal 'the services with the file from the guide' \
   "$(cd "$copy" && env -u COMPOSE_FILE docker compose --project-name "$project" config --services | sort | xargs)" 'app caddy database'
 secure_port=$(find_port)
 echo "services: { caddy: { ports: !override ['127.0.0.1:$secure_port:443'] } }" >"$copy/ports.yml"
-COMPOSE_FILE=$copy/compose.yml:$copy/compose.override.yml:$copy/ports.yml
+COMPOSE_FILE+=:$copy/compose.override.yml:$copy/ports.yml
 # For this name, Caddy makes a certificate of its own instead of asking for a real one.
 sed 's#^PUBLIC_URL=.*#PUBLIC_URL=https://localhost#' <<<"$settings" >"$copy/.env"
 start

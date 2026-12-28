@@ -33,6 +33,8 @@
           packages = [
             pkgs.nodejs_24
             pkgs.pnpm
+            pkgs.actionlint
+            pkgs.shellcheck # actionlint uses it for the commands in workflows.
 
             pkgs.cargo
             pkgs.clippy
