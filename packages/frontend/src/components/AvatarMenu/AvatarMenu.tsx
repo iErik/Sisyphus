@@ -2,9 +2,11 @@ import { Link } from '@tanstack/react-router';
 import { DropdownMenu } from 'radix-ui';
 import { useState } from 'react';
 import type { Account } from '../../utils/session.ts';
+import { useServerInfo } from '../../utils/server-info.ts';
 import { useSignOut } from '../../utils/use-sign-out.ts';
 import { Avatar, findInitials } from '../Avatar/Avatar.tsx';
 import { Icon } from '../Icon/Icon.tsx';
+import { VersionLine } from '../VersionLine/VersionLine.tsx';
 
 interface AvatarMenuProps {
   /** Whoever is signed in. */
@@ -24,6 +26,8 @@ const PAGES = [
 /** The initials of whoever is signed in, which open a menu. */
 export function AvatarMenu({ account, onSignOut }: AvatarMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
+  // Asks before the menu opens, so that its last line is there at once.
+  useServerInfo();
   const signOut = useSignOut(onSignOut);
   return (
     // Radix keeps the page still behind a modal menu with a style that the server's security policy blocks.
@@ -54,7 +58,7 @@ export function AvatarMenu({ account, onSignOut }: AvatarMenuProps) {
           <span className="truncate font-semibold">{account.name}</span>
           <span className="truncate text-xs text-muted">{account.email}</span>
         </DropdownMenu.Label>
-        <DropdownMenu.Separator className="mx-3.5 my-2.5 h-px bg-line" />
+        <Divider />
         {/* The link's own `disabled` would replace its role, and menus can't hold plain links. */}
         {PAGES.map(({ to, icon, name }) => (
           <DropdownMenu.Item key={to} asChild disabled={signOut.isPending} className={ITEM_LOOK}>
@@ -69,7 +73,7 @@ export function AvatarMenu({ account, onSignOut }: AvatarMenuProps) {
             </Link>
           </DropdownMenu.Item>
         ))}
-        <DropdownMenu.Separator className="mx-3.5 my-2.5 h-px bg-line" />
+        <Divider />
         <DropdownMenu.Item
           className={ITEM_LOOK}
           onSelect={(event) => {
@@ -87,7 +91,29 @@ export function AvatarMenu({ account, onSignOut }: AvatarMenuProps) {
             </span>
           )}
         </DropdownMenu.Item>
+        <VersionItem />
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   );
+}
+
+/** Stays usable while signing out, because it needs no session and leaves the page as it is. */
+function VersionItem() {
+  const server = useServerInfo();
+  if (!server) return null;
+  return (
+    <>
+      <Divider />
+      <DropdownMenu.Item asChild>
+        <VersionLine
+          server={server}
+          className="block rounded-[18px] px-3.75 py-2.5 text-xs wrap-anywhere text-muted outline-none data-highlighted:bg-menu-highlight"
+        />
+      </DropdownMenu.Item>
+    </>
+  );
+}
+
+function Divider() {
+  return <DropdownMenu.Separator className="mx-3.5 my-2.5 h-px bg-line" />;
 }

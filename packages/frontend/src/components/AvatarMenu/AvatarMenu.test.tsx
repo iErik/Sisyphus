@@ -13,7 +13,9 @@ async function open() {
 
 test('shows who is signed in', async () => {
   await open();
-  expect(screen.getByRole('menu').textContent).toBe('Adaada@example.comSettingsMembersSign out');
+  expect(screen.getByRole('menu').textContent).toBe(
+    'Adaada@example.comSettingsMembersSign outSisyphus 1.2.3 · Source code (opens in a new tab)',
+  );
 });
 
 test('names its button after the initials that it shows, and the person', async () => {

@@ -17,7 +17,8 @@ const optional = z
   .optional()
   .transform((value) => value || undefined);
 
-const setting = (isValid: (value: string) => boolean, message: string) =>
+/** A setting that can be left out, and otherwise has to be valid. */
+export const setting = (isValid: (value: string) => boolean, message: string) =>
   optional.refine((value) => value === undefined || isValid(value), message);
 
 /** The environment variables for sending email. */

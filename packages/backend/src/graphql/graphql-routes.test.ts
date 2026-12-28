@@ -57,6 +57,22 @@ test('gives the version of the server', async () => {
   expect(answer).toEqual({ data: { server: { version: backend.version } } });
 });
 
+test.each([
+  [undefined, 'https://github.com/iErik/Sisyphus'],
+  ['https://git.example.com/fork', 'https://git.example.com/fork'],
+])('with the source code at %s, sends people to %s', async (sourceUrl, expected) => {
+  const routes = graphqlRoutes({
+    database,
+    schema: publicSchema,
+    queryEditor: false,
+    stopping: new AbortController().signal,
+    auth: AUTH_SETTINGS,
+    sourceUrl,
+  });
+  const response = await routes.request('/graphql?query={server{sourceUrl}}');
+  expect(await response.json()).toEqual({ data: { server: { sourceUrl: expected } } });
+});
+
 test('lets clients read the schema', async () => {
   const { answer } = await send(publicSchema, getIntrospectionQuery());
   expect(answer.errors).toBeUndefined();

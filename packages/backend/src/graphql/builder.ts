@@ -16,6 +16,8 @@ export interface Context {
   publicUrl: string;
   /** Missing when the server has no settings for email. */
   mailer: Mailer | undefined;
+  /** Where the source code of this server is. Missing when nobody changed it. */
+  sourceUrl: string | undefined;
   /** Who sent the request. Not looked up when everything in the request is public. */
   account: Account | undefined;
   /** The session that the request came with, for when people change their own account. */

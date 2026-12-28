@@ -76,6 +76,8 @@ The server's settings are in `.env`, and `.env.example` explains them. If the se
 node -p "crypto.randomBytes(32).toString('base64')"
 ```
 
+`SOURCE_URL` is where the source code of the server is. The avatar menu and the pages for signing in link to it, next to the version. If you run a modified version, change it to the address of your own code: the [license](LICENSE) asks you to offer that code to everyone who uses your server. Without this setting, the link leads to the original Sisyphus.
+
 The server limits sign-ins, to stop people from guessing passwords. Both limits give the same answer, and people who are already signed in don't notice them:
 
 - **For each client address:** 5 attempts in a minute, whether they work or not.

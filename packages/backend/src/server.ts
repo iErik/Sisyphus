@@ -58,6 +58,7 @@ export async function startServer(
       browserOrigins: browserOrigins(config),
       webUiFolder: config.webUiFolder,
       mailer,
+      sourceUrl: config.sourceUrl,
       auth: {
         publicUrl: config.publicUrl,
         authSecret: config.authSecret,

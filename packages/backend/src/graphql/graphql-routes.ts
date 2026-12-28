@@ -24,6 +24,8 @@ export interface GraphqlOptions {
   stopping: AbortSignal;
   /** Missing when the server has no settings for email. */
   mailer?: Mailer | undefined;
+  /** Where the source code of this server is. Missing when nobody changed it. */
+  sourceUrl?: string | undefined;
 }
 
 // Reading and parsing a query keeps the server from answering anyone else. 1 MB leaves plenty of room
@@ -85,6 +87,7 @@ export function graphqlRoutes(options: GraphqlOptions): Hono {
       database,
       publicUrl: options.auth.publicUrl,
       mailer: options.mailer,
+      sourceUrl: options.sourceUrl,
       authSecret: options.auth.authSecret,
       account: undefined,
       session: undefined,

@@ -10,7 +10,7 @@ image=${1-}
 cd "$(dirname "$0")/.."
 
 # The shell's own settings would win over those in the .env file.
-unset PUBLIC_URL DATABASE_PASSWORD AUTH_SECRET TRUSTED_PROXIES LISTEN_ADDRESS
+unset PUBLIC_URL DATABASE_PASSWORD AUTH_SECRET TRUSTED_PROXIES SOURCE_URL LISTEN_ADDRESS
 unset SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD SMTP_FROM SMTP_ENCRYPTION
 unset "${!COMPOSE_@}"
 # Below the ports that systems hand out, so that nothing takes it in the meantime. Docker's own choice
@@ -150,8 +150,9 @@ start
 equal 'ports of the database' "$(docker inspect --format '{{.HostConfig.PortBindings}}' "$(compose ps --quiet database)")" 'map[]'
 equal 'a page' "$(status_of --header 'accept: text/html' "http://$address/any/page")" 200
 equal 'an unknown API path' "$(status_of --header 'accept: text/html' "http://$address/auth/nothing")" 404
-equal 'its version' "$(curl --silent --max-time 10 --json '{"query":"{ server { version } }"}' "http://$address/graphql")" \
-  "{\"data\":{\"server\":{\"version\":\"$version\"}}}"
+about_server() { curl --silent --max-time 10 --json '{"query":"{ server { version sourceUrl } }"}' "http://$address/graphql"; }
+equal 'its version and source code' "$(about_server)" \
+  "{\"data\":{\"server\":{\"version\":\"$version\",\"sourceUrl\":\"https://github.com/iErik/Sisyphus\"}}}"
 
 echo '== Image'
 [ "$(in_app id -u)" != 0 ] || fail 'it runs as root'
@@ -257,7 +258,9 @@ echo "services: { caddy: { ports: !override ['127.0.0.1:$secure_port:443'] } }" 
 COMPOSE_FILE+=:$copy/compose.override.yml:$copy/ports.yml
 # For this name, Caddy makes a certificate of its own instead of asking for a real one.
 sed 's#^PUBLIC_URL=.*#PUBLIC_URL=https://localhost#' <<<"$settings" >"$copy/.env"
+echo 'SOURCE_URL=https://git.example.com/fork' >>"$copy/.env"
 start
+[[ $(about_server) == *'"sourceUrl":"https://git.example.com/fork"'* ]] || fail "SOURCE_URL doesn't reach the server"
 compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$work/root.crt" 2>/dev/null || fail 'Caddy has no certificate'
 secure=(--cacert "$work/root.crt" --connect-to "localhost:443:127.0.0.1:$secure_port")
 equal 'the HTTP version' "$(curl --silent --max-time 10 "${secure[@]}" --output /dev/null --write-out '%{http_version}' https://localhost/health)" 2
