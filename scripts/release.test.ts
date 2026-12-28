@@ -28,7 +28,7 @@ const commit = (message: string) => { git('commit', '--allow-empty', '--message'
 const merge = () => {
   commit('Theirs');
   git('push', 'origin', 'master');
-  git('reset', '--hard', 'HEAD~1');
+  git('reset', '--keep', 'HEAD~1');
   git('update-ref', 'refs/remotes/origin/master', 'HEAD');
 };
 
@@ -103,14 +103,14 @@ test.each<[string, () => unknown, string[], string]>([
 test('starting again works, as the README describes, when someone merged before the push', () => {
   release('0.2.0');
   const mine = git('rev-parse', 'HEAD');
-  git('reset', '--hard', 'HEAD~1');
+  git('reset', '--keep', 'HEAD~1');
   merge();
-  git('reset', '--hard', mine);
+  git('reset', '--keep', mine);
   expect(() => git('push', '--atomic', 'origin', 'master', 'v0.2.0')).toThrow('atomic push failed');
   expect(onGitHub('v0.2.0')).toBe('');
 
   git('tag', '--delete', 'v0.2.0');
-  git('reset', '--hard', 'origin/master');
+  git('reset', '--keep', 'origin/master');
   git('pull', 'origin', 'master');
   expect(release('0.2.0', '--push').status).toBe(0);
   expect(git('log', '-3', '--format=%s')).toBe('Release v0.2.0\nTheirs\nStart');

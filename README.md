@@ -197,6 +197,6 @@ If someone merged in the meantime, GitHub refuses the push and nothing is releas
 
 ```bash
 git tag --delete v0.2.0
-git reset --hard origin/master
+git reset --keep origin/master
 git pull origin master
 ```
