@@ -14,22 +14,25 @@ COPY packages/shared/package.json packages/shared/
 FROM packages AS web-ui
 RUN pnpm install --frozen-lockfile
 COPY packages packages
-RUN pnpm --filter @sisyphus/frontend build
+RUN pnpm --filter @sisyphus/frontend build && chmod -R u=rwX,go=rX packages/frontend/dist
 
 # Keeps the workspace's folders. `pnpm deploy` would copy packages/shared into node_modules, where Node
 # doesn't run TypeScript.
 FROM packages AS server-packages
 RUN pnpm install --frozen-lockfile --prod --filter @sisyphus/backend...
+COPY LICENSE ./
+COPY packages/shared packages/shared
+COPY packages/backend packages/backend
+# Files can be private to whoever cloned the repository, and the server runs as another user. Not with
+# `COPY --chmod`, because Docker 28.0 then makes folders that nobody can open.
+RUN chmod -R u=rwX,go=rX LICENSE package.json pnpm-lock.yaml pnpm-workspace.yaml packages
 
 # Takes only Node itself, because the node image also has npm, Yarn and Corepack.
 FROM debian:trixie-slim
 COPY --from=packages /usr/local/bin/node /usr/local/bin/
 RUN useradd --uid 1000 --user-group --no-create-home sisyphus
 WORKDIR /app
-COPY LICENSE ./
 COPY --from=server-packages /app ./
-COPY packages/shared packages/shared
-COPY packages/backend packages/backend
 COPY --from=web-ui /app/packages/frontend/dist packages/frontend/dist
 # A new volume belongs to whoever owns the folder it covers.
 RUN install --directory --owner=sisyphus --group=sisyphus /data/attachments
