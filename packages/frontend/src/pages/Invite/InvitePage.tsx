@@ -17,8 +17,10 @@ const FIELD_ANSWERS = {
 
 /** Where an invite link leads: creates an account, or says why it can't. */
 export function InvitePage() {
-  const { account, deadCode, onSignOut } = useRouteContext({ from: '/invite' });
-  if (deadCode) return <DeadInvite key={deadCode} code={deadCode} isSignedIn={account !== null} />;
+  const { account, deadInviteCode, onSignOut } = useRouteContext({ from: '/invite' });
+  if (deadInviteCode) {
+    return <DeadInvite key={deadInviteCode} code={deadInviteCode} isSignedIn={account !== null} />;
+  }
   if (account) return <AlreadySignedIn account={account} onSignOut={onSignOut} />;
   return <InviteForm />;
 }

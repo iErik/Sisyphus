@@ -1,5 +1,5 @@
 import { ACCOUNT_LIMITS, accountDetails, countCharacters, type AccountDetails } from '@sisyphus/shared';
-import type { FieldErrors } from '../components/AccountForm/AccountForm.tsx';
+import type { FieldErrors } from './field-errors.ts';
 
 const { name: nameLimits, email: emailLimits, password: passwordLimits } = ACCOUNT_LIMITS;
 

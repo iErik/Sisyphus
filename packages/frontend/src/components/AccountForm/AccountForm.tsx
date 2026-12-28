@@ -2,11 +2,9 @@ import { useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { RequestError } from '../../utils/api.ts';
+import type { FieldErrors } from '../../utils/field-errors.ts';
 import { Notice } from '../Notice/Notice.tsx';
 import { PrimaryButton } from '../PrimaryButton/PrimaryButton.tsx';
-
-/** What is wrong with each field, if anything. */
-export type FieldErrors<Details> = Partial<Record<keyof Details, string | undefined>>;
 
 interface AccountFormProps<Details, Answer> {
   /** Checks what someone typed, before it's sent. */

@@ -134,7 +134,7 @@ const inviteRoute = createRoute({
     if (place.name === 'setup') goTo('/setup');
     return {
       account: place.name === 'app' ? place.account : null,
-      deadCode: await checkInviteLink(context.api, location.hash),
+      deadInviteCode: await checkInviteLink(context.api, location.hash),
     };
   },
 });

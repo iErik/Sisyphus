@@ -96,6 +96,22 @@ test('lets someone who is signed in sign out and use the invite', async ({ page,
   for (const tab of [page, otherTab]) await expect(menuButton(tab, GRACE)).toBeVisible();
 });
 
+test('explains that the invite was revoked while someone was typing', async ({ page, browser, baseURL }) => {
+  await createAccount(page);
+  await using context = await browser.newContext({ baseURL: baseURL ?? '' });
+  const guest = await context.newPage();
+  await guest.goto(await createInvite(page));
+  await fillInAccount(guest, GRACE);
+
+  await page.goto('/members');
+  await page.getByRole('button', { name: /^Revoke/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Revoke/ }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await guest.keyboard.press('Enter');
+  await expect(title(guest, 'This invite was revoked')).toBeFocused();
+  await expectAccessible(guest);
+});
+
 test('checks every link that opens in the same tab, also after the server was unreachable', async ({ page }) => {
   await createAccount(page);
   const link = await createInvite(page);
@@ -104,7 +120,17 @@ test('checks every link that opens in the same tab, also after the server was un
   await page.goto(link);
   await expect(title(page, 'Sisyphus can’t open')).toBeVisible();
   await page.unroute('**/auth/invite/check');
+  await expectAccessible(page);
+
+  const check = Promise.withResolvers<undefined>();
+  await page.route('**/auth/invite/check', async (route) => {
+    await check.promise;
+    await route.continue();
+  });
   await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(title(page, 'Checking your invite…')).toBeVisible();
+  await expectAccessible(page);
+  check.resolve(undefined);
   await expect(title(page, 'Create your account')).toBeVisible();
 
   // Only what's after the `#` changes, so the browser doesn't load the page again.

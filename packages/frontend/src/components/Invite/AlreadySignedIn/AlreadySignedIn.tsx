@@ -28,7 +28,7 @@ export function AlreadySignedIn({ account, onSignOut }: AlreadySignedInProps) {
         <PrimaryButton autoFocus onClick={() => void navigate({ to: '/', replace: true })}>
           Go to Sisyphus
         </PrimaryButton>
-        <Button look="secondary" isWide isBusy={signOut.isPending} onClick={signOut.start}>
+        <Button look="secondary" isLarge isBusy={signOut.isPending} onClick={signOut.start}>
           {signOut.isPending ? 'Signing out…' : 'Sign out and use the invite'}
         </Button>
       </div>

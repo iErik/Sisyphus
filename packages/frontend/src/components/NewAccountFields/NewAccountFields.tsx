@@ -1,5 +1,5 @@
 import { ACCOUNT_LIMITS, type AccountDetails } from '@sisyphus/shared';
-import type { FieldErrors } from '../AccountForm/AccountForm.tsx';
+import type { FieldErrors } from '../../utils/field-errors.ts';
 import { TextField } from '../TextField/TextField.tsx';
 
 /** What everyone fills in for a new account. */
