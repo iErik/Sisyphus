@@ -205,7 +205,11 @@ As after installing, you should see `Healthy` at the end. People stay signed in.
 
 ### Go back to an older version
 
-Always restore the backup from before the update too. The older version may start with the newer database, but it doesn't know what changed there. Replace `abc1234` with the version you wrote down:
+Always restore the backup from before the update too. An older version refuses to start if a newer one changed the database, and says so in the log. Versions from before this check start without a warning, but they don't know what changed.
+
+If Sisyphus already refused to start, first go back to the newer version with `git switch master`, and [start it](#start-sisyphus). You can only make a new backup while it runs.
+
+Replace `abc1234` with the version you wrote down:
 
 ```
 git switch --detach abc1234
