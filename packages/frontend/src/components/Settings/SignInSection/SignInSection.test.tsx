@@ -61,7 +61,7 @@ async function waitUntilClosed() {
   });
 }
 
-test('changes the email, and shows it on the page and in the avatar menu', async () => {
+test('changes the email, and shows it on the page', async () => {
   await openWindow(EMAIL);
   fetchMock.mockResolvedValueOnce(changed('king@example.com'));
   submit(EMAIL.details);

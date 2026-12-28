@@ -5,7 +5,7 @@ import { test } from './installation.ts';
 
 const menuButton = (page: Page, name: string) =>
   page.getByRole('button', { name: `account menu for ${name}` });
-const passwordField = (page: Page, name: string) => page.getByRole('textbox', { name });
+const textField = (page: Page, name: string) => page.getByRole('textbox', { name });
 const NEW = { email: 'king@example.com', password: 'roll it down again' };
 const nameField = (page: Page) => page.getByRole('textbox', { name: 'Name' });
 
@@ -124,7 +124,7 @@ test('changes your email and password with the keyboard alone, and signs in with
   await keyboard.type(NEW.password);
   // Clicking outside keeps what someone typed.
   await page.mouse.click(5, 5);
-  await passwordField(page, 'New password').press('Enter');
+  await textField(page, 'New password').press('Enter');
   await expect(dialog).toBeHidden();
   await expect(focused).toHaveText('Change password');
   await expect(page.getByRole('alert')).toContainText('your other devices were signed out');
@@ -135,6 +135,23 @@ test('changes your email and password with the keyboard alone, and signs in with
   await signIn(device, NEW);
   await expect(menuButton(device, ADA.name)).toBeVisible();
   await device.close();
+});
+
+test('shows a new email in every tab, without loading them again', async ({ page, context }) => {
+  await createAccount(page);
+  const members = await context.newPage();
+  await members.goto('/members');
+  await expect(members.getByRole('listitem')).toContainText(ADA.email);
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Change email' }).click();
+  await textField(page, 'New email').fill(NEW.email);
+  await textField(page, 'Current password').fill(ADA.password);
+  await textField(page, 'Current password').press('Enter');
+  await expect(members.getByRole('listitem')).toContainText(NEW.email);
+  for (const tab of [page, members]) {
+    await menuButton(tab, ADA.name).click();
+    await expect(tab.getByRole('menu')).toContainText(NEW.email);
+  }
 });
 
 test('signs out other devices, but no other tab, when the password changes', async ({ page, context, browser, baseURL }) => {
@@ -203,7 +220,7 @@ test('fits the windows and shows the message on a small phone', async ({ page })
 
 async function changePassword(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Change password' }).click();
-  await passwordField(page, 'Current password').fill(ADA.password);
-  await passwordField(page, 'New password').fill(NEW.password);
-  await passwordField(page, 'New password').press('Enter');
+  await textField(page, 'Current password').fill(ADA.password);
+  await textField(page, 'New password').fill(NEW.password);
+  await textField(page, 'New password').press('Enter');
 }

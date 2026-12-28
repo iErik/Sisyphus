@@ -31,8 +31,12 @@ interface SignInSectionProps {
 /** What someone signs in with. */
 export function SignInSection({ account, onMessage }: SignInSectionProps) {
   const [changing, setChanging] = useState<(typeof DETAILS)[number]>();
-  const show = (detail: typeof changing, message?: string) => {
+  const open = (detail: typeof changing) => {
     setChanging(detail);
+    onMessage(undefined);
+  };
+  const close = (message?: string) => {
+    setChanging(undefined);
     onMessage(message);
   };
   return (
@@ -45,7 +49,7 @@ export function SignInSection({ account, onMessage }: SignInSectionProps) {
               <h3 className="font-semibold">{detail.title}</h3>
               <p className="mt-0.75 wrap-anywhere text-muted">{detail.help ?? account.email}</p>
             </div>
-            <Button look="secondary" onClick={() => { show(detail); }}>
+            <Button look="secondary" onClick={() => { open(detail); }}>
               {detail.action}
             </Button>
           </div>
@@ -54,8 +58,8 @@ export function SignInSection({ account, onMessage }: SignInSectionProps) {
       {changing && (
         <changing.Window
           account={account}
-          onClose={() => { show(undefined); }}
-          onChanged={() => { show(undefined, changing.changed); }}
+          onClose={() => { close(); }}
+          onChanged={() => { close(changing.changed); }}
         />
       )}
     </PageSection>

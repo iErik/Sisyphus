@@ -22,11 +22,3 @@ export function CurrentPasswordField({ email, error }: CurrentPasswordFieldProps
     </>
   );
 }
-
-/** What to show next to the field when it's still empty. */
-export function findCurrentPasswordError(typed: string): string | undefined {
-  return typed === '' ? 'Enter your current password' : undefined;
-}
-
-/** What the server's answer about this password shows next to the field. */
-export const WRONG_PASSWORD = { currentPassword: 'This isn’t your current password.' };
