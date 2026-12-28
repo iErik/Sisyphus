@@ -12,6 +12,7 @@ import { ExpectedError } from '../errors.ts';
 import { needsAccount } from './access.ts';
 import type { Context } from './builder.ts';
 import { fieldLimitRule } from './field-limit.ts';
+import { introspectionLimitsRule } from './introspection-limits.ts';
 import { createSessionGuard } from './live-sessions.ts';
 import { limitQuerySize } from './query-size.ts';
 
@@ -33,9 +34,10 @@ export interface GraphqlOptions {
 // for long descriptions and comments.
 const MAX_REQUEST_BYTES = 1_000_000;
 
-const limitFields: Plugin = {
+const limitContent: Plugin = {
   onValidate: ({ addValidationRule }) => {
     addValidationRule(fieldLimitRule);
+    addValidationRule(introspectionLimitsRule);
   },
 };
 
@@ -101,7 +103,7 @@ export function graphqlRoutes(options: GraphqlOptions): Hono {
     // It would log every expected error too. `toClientError` logs the ones that matter.
     logging: false,
     maxRequestBodySize: MAX_REQUEST_BYTES,
-    plugins: [limitQuerySize, limitFields, checkAccess(database, auth)],
+    plugins: [limitQuerySize, limitContent, checkAccess(database, auth)],
   });
 
   const routes = new Hono();
