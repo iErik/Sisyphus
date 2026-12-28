@@ -52,17 +52,56 @@ interface AppliedMigration {
   when: number;
 }
 
+// Every version has to use the same number, so never change it.
+const MIGRATIONS_LOCK = 8_300_107;
+
 /**
  * Applies the migrations that this database doesn't have yet. It fails before changing anything if the
  * database has one that this version doesn't know, or if Drizzle would skip one. In development, where
  * branches often share a database, an unknown one is only a warning.
+ *
+ * Servers that start at the same time take turns, so each makes the checks after the one before it is
+ * done. One connection does everything: losing it stops the migrations and ends the lock together.
  */
 export async function applyMigrations(
   database: Database,
   folder: string,
   { isDevelopment = false } = {},
 ): Promise<void> {
-  const applied = await readAppliedMigrations(database);
+  const connection = await database.$client.connect();
+  // Without a listener, losing the connection would stop the whole process. The next query fails anyway.
+  connection.on('error', () => undefined);
+  try {
+    await takeTurn(connection);
+    try {
+      await checkAndMigrate(connection, folder, isDevelopment);
+    } finally {
+      // Waits for this, so that a server that starts right afterwards doesn't have to wait.
+      await connection.query('select pg_advisory_unlock($1)', [MIGRATIONS_LOCK]).catch(() => undefined);
+    }
+  } finally {
+    // Closes it instead of giving it back, so that the lock ends even if that failed.
+    connection.release(true);
+  }
+}
+
+/** Waits for as long as it takes. If a server dies, PostgreSQL ends its lock. */
+async function takeTurn(connection: pg.PoolClient): Promise<void> {
+  const { rows } = await connection.query<{ taken: boolean }>(
+    'select pg_try_advisory_lock($1) as taken',
+    [MIGRATIONS_LOCK],
+  );
+  if (rows[0]?.taken) return;
+  console.log('Another Sisyphus server is preparing this database. Waiting for it to finish.');
+  await connection.query('select pg_advisory_lock($1)', [MIGRATIONS_LOCK]);
+}
+
+async function checkAndMigrate(
+  connection: pg.PoolClient,
+  folder: string,
+  isDevelopment: boolean,
+): Promise<void> {
+  const applied = await readAppliedMigrations(connection);
   const entries = await readIndex(folder);
 
   if (hasUnknownMigration(applied, entries)) {
@@ -84,15 +123,15 @@ export async function applyMigrations(
         'Nothing was changed. See "Change the database tables" in the README.',
     );
   }
-  await migrate(database, { migrationsFolder: folder });
+  await migrate(drizzle(connection), { migrationsFolder: folder });
 }
 
-async function readAppliedMigrations(database: Database): Promise<AppliedMigration[]> {
-  const table = await database.$client.query<{ exists: boolean }>(
+async function readAppliedMigrations(connection: pg.PoolClient): Promise<AppliedMigration[]> {
+  const table = await connection.query<{ exists: boolean }>(
     "select to_regclass('drizzle.__drizzle_migrations') is not null as exists",
   );
   if (!table.rows[0]?.exists) return [];
-  const { rows } = await database.$client.query<{ hash: string; created_at: string }>(
+  const { rows } = await connection.query<{ hash: string; created_at: string }>(
     'select hash, created_at from drizzle.__drizzle_migrations',
   );
   return rows.map(({ hash, created_at }) => ({ hash, when: Number(created_at) }));

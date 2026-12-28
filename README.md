@@ -145,7 +145,7 @@ Edit the tables in `packages/backend`, then create the migration and commit it:
 pnpm db:generate
 ```
 
-The server applies new migrations when it starts. Drizzle, which applies them, skips any that aren't dated later than the last one a database has. These checks catch those:
+The server applies new migrations when it starts. If several start at the same time, they take turns. Drizzle, which applies them, skips any that aren't dated later than the last one a database has. These checks catch those:
 
 - **On pull requests**, new migrations must be dated later than those on the base branch and listed after them, and not in the future. Migrations that are already there can't be changed or deleted, and every SQL file must be in Drizzle's index, `meta/_journal.json`.
 - **When the server starts**, it stops if the database would never get one of the migrations. It names them and changes nothing.
