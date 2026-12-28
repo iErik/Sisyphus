@@ -66,7 +66,16 @@ test.each([
 });
 
 test('lets clients read the schema', async () => {
-  const { answer } = await send(publicSchema, getIntrospectionQuery());
+  const query = getIntrospectionQuery({
+    descriptions: true,
+    specifiedByUrl: true,
+    directiveIsRepeatable: true,
+    schemaDescription: true,
+    inputValueDeprecation: true,
+    experimentalDirectiveDeprecation: true,
+    oneOf: true,
+  });
+  const { answer } = await send(publicSchema, query);
   expect(answer.errors).toBeUndefined();
   expect(answer.data).toHaveProperty('__schema');
 });
