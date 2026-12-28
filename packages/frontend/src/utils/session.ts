@@ -48,12 +48,12 @@ export function updateAccount(
   const account = queryClient.getQueryData(sessionQuery(api).queryKey)?.account;
   if (!account) return;
   const updated = { ...account, name, email };
-  showAccount(queryClient, api, updated);
+  updateAccountHere(queryClient, api, updated);
   tellOtherTabs(updated);
 }
 
-/** Shows new details of the person who is already signed in. The session, and what's cached, stay. */
-export function showAccount(queryClient: QueryClient, api: Api, account: Account): void {
+/** Does the same for this tab only. The session, and what else is cached, stay. */
+export function updateAccountHere(queryClient: QueryClient, api: Api, account: Account): void {
   const { queryKey } = sessionQuery(api);
   const before = queryClient.getQueryData(queryKey)?.account;
   if (before?.name === account.name && before.email === account.email) return;

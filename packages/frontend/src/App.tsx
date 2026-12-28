@@ -5,7 +5,7 @@ import { createAppRouter } from './router.tsx';
 import { createApi, ApiContext, useApi } from './utils/api.ts';
 import { listenToOtherTabs } from './utils/other-tabs.ts';
 import { createQueryClient } from './utils/query-client.ts';
-import { sessionQuery, showAccount, type LastSession } from './utils/session.ts';
+import { sessionQuery, updateAccountHere, type LastSession } from './utils/session.ts';
 
 interface AppProps {
   /** Where the Sisyphus server is, such as https://sisyphus.example.com. */
@@ -66,8 +66,9 @@ function Pages({ lastSession, onNewVisit }: PagesProps) {
     () =>
       listenToOtherTabs((account) => {
         const session = queryClient.getQueryData(sessionQuery(api).queryKey);
-        if (session && session.account?.id === account?.id) {
-          if (account) showAccount(queryClient, api, account);
+        // A tab of an older version tells only an ID, which has no ID itself, so this tab starts again.
+        if (session && (session.account?.id ?? null) === (account && account.id)) {
+          if (account) updateAccountHere(queryClient, api, account);
           return;
         }
         // Without an account here, this tab starts again where it is: it was at sign-in, or still

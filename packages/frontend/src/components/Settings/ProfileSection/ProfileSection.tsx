@@ -58,7 +58,7 @@ export function ProfileSection({ account }: { account: Account }) {
   };
 
   return (
-    <PageSection title="Profile" description="How everyone here sees you." padding="p-7 max-sm:px-5">
+    <PageSection title="Profile" description="How everyone here sees you." contents="form">
       <form noValidate className="grid grid-cols-1 gap-6" onSubmit={submit}>
         <TextField
           ref={fieldRef}
@@ -69,6 +69,7 @@ export function ProfileSection({ account }: { account: Account }) {
           onChange={({ target }) => {
             setTyped(target.value);
             setError(undefined);
+            if (change.isError) change.reset();
           }}
           error={error}
           {...(isSaved && { help: 'Saved' })}

@@ -51,16 +51,21 @@ test('shows a new name in every tab, without loading them again', async ({ page,
   await typing.goto('/settings');
   await nameField(typing).fill('Half a na');
 
-  await page.goto('/settings');
+  const open = async (name: string) => {
+    await menuButton(page, '').click();
+    await page.getByRole('menuitem', { name }).click();
+  };
+  await open('Members');
+  await expect(page.getByRole('listitem')).toContainText(`${ADA.name} (you)`);
+  await open('Settings');
   await nameField(page).fill('Ada King');
   await nameField(page).press('Enter');
   await expect(members.getByRole('listitem')).toContainText(`Ada King (you)${ADA.email}`);
   for (const tab of [page, members, typing]) await expect(menuButton(tab, 'Ada King')).toBeVisible();
   await expect(nameField(typing)).toHaveValue('Half a na');
 
-  // The list was loaded before the change, and the menu leads back to it.
-  await menuButton(page, 'Ada King').click();
-  await page.getByRole('menuitem', { name: 'Members' }).click();
+  // This tab loaded the list before the change.
+  await open('Members');
   await expect(page.getByRole('listitem')).toContainText('Ada King (you)');
 });
 

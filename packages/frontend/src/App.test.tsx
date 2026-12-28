@@ -235,6 +235,18 @@ test('follows another tab that signs in or out before this one is signed in', as
   expect(window.location.search).toBe('?from=here');
 });
 
+test('starts again when a tab of an older version tells only the ID of who signed in', async () => {
+  fetchMock.mockImplementation(() => Promise.resolve(Response.json(VERSION)));
+  server.account = null;
+  openApp();
+  await screen.findByRole('heading', { name: 'Sign in' });
+  server.account = GRACE;
+  const olderTab = new BroadcastChannel('signed-in-account');
+  olderTab.postMessage(GRACE.id);
+  await screen.findByRole('button', { name: /Grace/ });
+  olderTab.close();
+});
+
 test('tells the other tabs who signed in or out', async () => {
   const heard = vi.fn();
   const stop = listenToOtherTabs(heard);

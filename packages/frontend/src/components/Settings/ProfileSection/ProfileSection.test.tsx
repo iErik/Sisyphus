@@ -78,6 +78,10 @@ test('says why saving failed, keeps what someone typed, and can try again', asyn
   sendForm({ Name: 'Ada King' }, SAVE);
   expect((await screen.findByRole('alert')).textContent).toContain('Can’t reach the server');
   expect(field('Name').value).toBe('Ada King');
+  // An old error would be announced again when someone goes back to their name and types on.
+  type('Ada');
+  type('Ada King');
+  expect(screen.queryByRole('alert')).toBeNull();
   fetchMock.mockResolvedValueOnce(saved('Ada King'));
   fireEvent.click(button());
   await waitFor(() => {
