@@ -1,7 +1,7 @@
 # Run your own server
 
-<!-- scripts/check-image.sh runs the blocks marked `bash` and `yaml`, and finds them by the heading above
-them. It leaves out the ones without a mark. -->
+<!-- scripts/check-image.sh tries the blocks marked `bash`, `yaml` and `env`, and finds them by the
+heading above them. It leaves out the ones without a mark. -->
 
 This guide sets up Sisyphus on a computer of your own, and keeps it running. You type every command in a terminal, in the folder that has `compose.yml`.
 
@@ -10,6 +10,7 @@ This guide sets up Sisyphus on a computer of your own, and keeps it running. You
 - [Create the admin account](#create-the-admin-account)
 - [Open it to your home network](#open-it-to-your-home-network)
 - [Open it to the internet](#open-it-to-the-internet)
+- [Send links by email](#send-links-by-email)
 - [Back up](#back-up)
 - [Update](#update)
 - [Restore a backup](#restore-a-backup)
@@ -165,6 +166,44 @@ Then start Sisyphus again, with the same command as [before](#start-sisyphus). O
 If the page doesn't open, `docker compose logs caddy` says what went wrong. Most often, the name doesn't lead to the server yet, or a firewall blocks port 80 or 443.
 
 **Don't add other addresses to `TRUSTED_PROXIES`,** and above all not the one of Docker's own gateway. Whoever connects from a listed address can pretend to be any visitor, and so get around the limit on sign-in attempts.
+
+## Send links by email
+
+You can skip this. Admins can always copy invite and reset links, and send them in any way they like. With a mail server, they can also email them from Sisyphus.
+
+You need a mail server that accepts email from programs. Most mail providers have one, and call it SMTP. Look up its name, its port and your login. Some providers want a separate password for programs, often called an app password.
+
+Add these lines to `.env`, with your own values:
+
+```env
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USER=sisyphus@example.com
+SMTP_PASSWORD='pa$word'
+SMTP_FROM=sisyphus@example.com
+```
+
+- **Keep the single quotes around the password.** Without them, a password with a `$`, or with a space before a `#`, gets cut short. If the password itself has a single quote, write `\'` for it.
+- `SMTP_FROM` is the address that the emails come from. Your provider has to allow it for your login.
+- `SMTP_PORT` is 587 or 465 with most providers. Sisyphus encrypts the connection on every port, and checks the mail server's certificate.
+
+Then start Sisyphus again, with the same command as [before](#start-sisyphus). Wait 15 seconds, and look at what it said:
+
+```
+docker compose logs --tail 50 app
+```
+
+A line with `Can't send email` ends with the reason. `Invalid login`, for example, means that the user or password is wrong, or that the quotes are missing.
+
+If there's no such line, it works so far. Now invite yourself: reload the members page, create an invite, type your address under the link and press "Send". If the email doesn't arrive, look in the spam folder.
+
+Each link can be emailed once, and each admin can send 20 emails an hour.
+
+### Use a mail server on the same machine
+
+In `SMTP_HOST`, put the machine's own address in your network, such as `192.168.1.20`. With Docker Desktop, use `host.docker.internal`. `localhost` doesn't work, because there it means the container. The mail server also has to accept connections from Docker's networks.
+
+If it can't encrypt, or has no certificate for that address, add `SMTP_ENCRYPTION=off`. **Never do that for a mail server on another machine:** others on the way could read the password and the links.
 
 ## Back up
 
@@ -342,6 +381,10 @@ These are in `.env`. After changing one, start Sisyphus again with the same comm
 | `LISTEN_ADDRESS` | Who can connect: only this machine (`127.0.0.1`, the default) or others too (`0.0.0.0`). |
 | `LISTEN_PORT` | The port, 3000 by default. Without Caddy, change it in `PUBLIC_URL` too. |
 | `SOURCE_URL` | Where the link "Source code" leads. If you run a modified version, add it with the address of your own code, because the license asks you to offer that code. |
+| `SMTP_HOST`, `SMTP_PORT` | The [mail server](#send-links-by-email), and its port, 587 by default. |
+| `SMTP_USER`, `SMTP_PASSWORD` | The login for the mail server. Leave out both if it needs none. |
+| `SMTP_FROM` | The address that emails come from. |
+| `SMTP_ENCRYPTION` | `on` by default. `off` is only for a mail server on the same machine. |
 
 - If a value has a `$` in it, put single quotes around the value: `'pa$word'`. Otherwise, what follows the `$` gets lost.
 - Sisyphus runs in a container. There, `localhost` means the container itself, not your server.
@@ -361,5 +404,6 @@ docker compose logs --tail 50 app
   echo "alter user sisyphus password :'password'" | docker compose exec -T database sh -c 'psql --username sisyphus --set password="$POSTGRES_PASSWORD"'
   ```
 
+- **`Can't send email`:** Sisyphus runs, but can't use the mail server. The line ends with the reason. Compare your settings with [Send links by email](#send-links-by-email). Until it works, admins can still copy the links.
 - **A message that networks overlap:** another Docker network on your server uses the same addresses as the one for Caddy. In `compose.override.yml`, replace `10.213.64` everywhere with something else, such as `10.213.65`.
 - **The disk fills up:** Docker keeps the old versions of Sisyphus after updates. `docker image prune` deletes all images on the machine that have no name and that nothing uses, also those of other programs.

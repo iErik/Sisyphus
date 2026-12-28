@@ -4,6 +4,7 @@ import { Button } from '../../Button/Button.tsx';
 import { Icon } from '../../Icon/Icon.tsx';
 import { Notice } from '../../Notice/Notice.tsx';
 import { SmallWindow } from '../../SmallWindow/SmallWindow.tsx';
+import { EmailLink, type LinkEmail } from '../EmailLink/EmailLink.tsx';
 
 interface OneTimeLinkProps {
   title: string;
@@ -11,19 +12,25 @@ interface OneTimeLinkProps {
   /** Names the field with the link, for screen readers. */
   label: string;
   link: string;
+  /** How to email the link, on servers that can. */
+  email: LinkEmail;
   onClose: () => void;
 }
 
-/** A window with a link that nobody can see again. Until it's copied, only "Done" closes the window. */
-export function OneTimeLink({ title, description, label, link, onClose }: OneTimeLinkProps) {
+/** A window with a link that nobody can see again. Until it's copied or emailed, only "Done" closes the window. */
+export function OneTimeLink({ title, description, label, link, email, onClose }: OneTimeLinkProps) {
   const fieldRef = useRef<HTMLInputElement>(null);
   const [copying, setCopying] = useState<'not-yet' | 'done' | 'failed'>('not-yet');
+  const [emailing, setEmailing] = useState<'not-yet' | 'busy' | 'done'>('not-yet');
   const isCopied = copying === 'done';
+  const isShared = isCopied || emailing === 'done';
+  // Or nobody would learn that the email failed.
+  const isBusy = emailing === 'busy';
   const copy = async () => {
     if (fieldRef.current) setCopying((await copyText(fieldRef.current)) ? 'done' : 'failed');
   };
   return (
-    <SmallWindow title={title} description={description} staysOpen={!isCopied} onClose={onClose}>
+    <SmallWindow title={title} description={description} staysOpen={isBusy || !isShared} onClose={onClose}>
       <div className="mt-5 flex h-11 items-center gap-2 rounded-2xl border border-line bg-field pr-1.5 pl-3.75 has-[input:focus]:border-primary">
         <input
           ref={fieldRef}
@@ -58,8 +65,15 @@ export function OneTimeLink({ title, description, label, link, onClose }: OneTim
           <Notice kind="error" message="Your browser didn’t copy it. The link is selected, so copy it with your keyboard." />
         )}
       </div>
+      <EmailLink {...email} link={link} onChange={setEmailing} />
       <div className="mt-7 flex justify-end">
-        <Button look={isCopied ? 'main' : 'secondary'} onClick={onClose}>
+        <Button
+          look={isShared ? 'main' : 'secondary'}
+          isBusy={isBusy}
+          onClick={() => {
+            if (!isBusy) onClose();
+          }}
+        >
           Done
         </Button>
       </div>

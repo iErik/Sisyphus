@@ -1,4 +1,4 @@
-import { useId, useState, type ComponentProps } from 'react';
+import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { Icon } from '../Icon/Icon.tsx';
 
 interface TextFieldProps extends Omit<ComponentProps<'input'>, 'id' | 'className' | 'type'> {
@@ -8,10 +8,12 @@ interface TextFieldProps extends Omit<ComponentProps<'input'>, 'id' | 'className
   help?: string;
   /** Takes the place of the help. */
   error?: string | undefined;
+  /** A button at the end of the field. It takes the place of the lock. */
+  button?: ReactNode;
 }
 
 /** A field with its label. A password has a button to show it, and a read-only field has a lock. */
-export function TextField({ label, type = 'text', help, error, ...input }: TextFieldProps) {
+export function TextField({ label, type = 'text', help, error, button, ...input }: TextFieldProps) {
   const id = useId();
   const noteId = `${id}-note`;
   const [isShown, setIsShown] = useState(false);
@@ -21,13 +23,14 @@ export function TextField({ label, type = 'text', help, error, ...input }: TextF
     ? 'border-danger-line inset-ring-danger-line has-[input:focus]:inset-ring-1'
     : 'border-line inset-ring-primary has-[input:focus]:border-primary has-[input:focus]:inset-ring-[0.5px]';
   const fill = input.readOnly ? 'bg-card text-muted' : 'bg-field';
+  const end = button ? 'pr-1.5' : isPassword ? 'pr-2' : 'pr-3.75';
   return (
     <div>
       <label htmlFor={id} className="text-xs font-semibold">
         {label}
       </label>
       <div
-        className={`mt-2 flex h-11 items-center gap-2 rounded-2xl border pl-3.75 ${isPassword ? 'pr-2' : 'pr-3.75'} ${line} ${fill}`}
+        className={`mt-2 flex h-11 items-center gap-2 rounded-2xl border pl-3.75 ${end} ${line} ${fill}`}
       >
         <input
           {...input}
@@ -37,7 +40,8 @@ export function TextField({ label, type = 'text', help, error, ...input }: TextF
           aria-describedby={note && noteId}
           className="h-full min-w-0 flex-1 outline-none"
         />
-        {input.readOnly && <Icon name="lock" />}
+        {button}
+        {input.readOnly && !button && <Icon name="lock" />}
         {isPassword && (
           <button
             type="button"

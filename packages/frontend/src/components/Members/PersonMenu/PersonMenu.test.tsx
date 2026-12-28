@@ -2,13 +2,13 @@ import { dehydrate, QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import '../../../testing/dialogs.ts';
-import { answerMembersPage, type Answer } from '../../../testing/members-page.ts';
+import { answerMembersPage, type Answer, NEVER } from '../../../testing/members-page.ts';
+import { noteOf } from '../../../testing/forms.ts';
 import { mockFetch, openApp } from '../../../testing/open-app.tsx';
 
 const fetchMock = mockFetch();
 afterEach(() => { vi.restoreAllMocks(); });
 
-const NEVER = new Promise<object>(() => undefined);
 const GRACE = { name: 'Grace', email: 'grace@example.com', role: 'MEMBER' };
 const PEOPLE = { data: { accounts: [{ name: 'Ada', email: 'ada@example.com', role: 'ADMIN' }, GRACE] } };
 const inHours = (hours: number) => new Date(Date.now() + (hours + 0.5) * 60 * 60 * 1000).toISOString();
@@ -21,14 +21,15 @@ const created = (resetLink: object) =>
 const refusal = (code: string, message: string) => ({ errors: [{ message, extensions: { code } }] });
 
 /** Opens the page. Its first request for the reset links gets the first of `links`, and so on. */
-async function openPage({ links, ...answers }: { links: Answer[]; create?: Answer; revoke?: Answer }) {
+async function openPage({ links, ...answers }: { links: Answer[]; create?: Answer; revoke?: Answer; email?: Answer }) {
   const sent: object[] = [];
   answerMembersPage(fetchMock, (name, variables) => {
     if (name === 'Accounts') return PEOPLE;
     if (name === 'ResetLinks') return links.shift() ?? NEVER;
+    if (name === 'CanEmailLinks') return { data: { canEmailLinks: answers.email !== undefined } };
     if (!name.endsWith('ResetLink')) return undefined;
     sent.push({ name, ...variables });
-    return name === 'CreateResetLink' ? answers.create : answers.revoke;
+    return { CreateResetLink: answers.create, RevokeResetLink: answers.revoke, EmailResetLink: answers.email }[name];
   });
   openApp('/members');
   await findButton();
@@ -83,6 +84,23 @@ test('creates and lists one link, however often someone presses, and forgets it'
   expect(document.activeElement).toBe(await findButton());
   expect(document.documentElement.outerHTML).not.toContain('secret');
   expect(await openMenu()).toEqual(['Replace reset link', 'Revoke reset link']);
+});
+
+test('emails a link to the address of the account, and refreshes the list when that fails', async () => {
+  const email = refusal('RESET_LINK_REVOKED', 'This reset link has been revoked.');
+  const { sent } = await openPage({ links: [list(), list(NEW), list()], create: created(NEW), email });
+  await openMenu();
+  fireEvent.click(item('Create reset link'));
+  await screen.findByText('Reset link expires in 23 hours');
+  const button = await screen.findByRole('button', { name: 'Send' });
+  expect(noteOf('Email it (optional)')).toBe('The address of their account.');
+  fireEvent.click(button);
+  await screen.findByRole('button', { name: 'Try again' });
+  expect(noteOf('Email it (optional)')).toBe('This reset link has been revoked.');
+  expect(sent.at(-1)).toEqual({ name: 'EmailResetLink', token: 'secret' });
+  await waitFor(() => {
+    expect(screen.queryByText(/^Reset link expires/)).toBeNull();
+  });
 });
 
 test('replaces a link, also while an older list is on its way', async () => {

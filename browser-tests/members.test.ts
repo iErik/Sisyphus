@@ -145,6 +145,8 @@ test('creates an invite with the keyboard alone', async ({ page }) => {
   await keyboard.press('Enter');
 
   const dialog = page.getByRole('dialog', { name: 'Your invite link is ready' });
+  // This server has no settings for email.
+  await expect(dialog.getByText(/email/i)).toHaveCount(0);
   await expect(dialog).toHaveAccessibleDescription(/creates one admin account/);
   await expect(focused).toHaveAccessibleName('Invite link');
   await expectAccessible(page);

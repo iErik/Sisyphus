@@ -25,6 +25,14 @@ export type CreateInviteMutationVariables = Exact<{
 
 export type CreateInviteMutation = { createInvite: { link: string, invite: { id: string, note: string | null, role: Role, expiresAt: string } } };
 
+export type EmailInviteMutationVariables = Exact<{
+  token: string;
+  email: string;
+}>;
+
+
+export type EmailInviteMutation = { emailInvite: { id: string } };
+
 export type AccountsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -43,6 +51,13 @@ export type RevokeResetLinkMutationVariables = Exact<{
 
 
 export type RevokeResetLinkMutation = { revokeResetLink: { id: string } };
+
+export type EmailResetLinkMutationVariables = Exact<{
+  token: string;
+}>;
+
+
+export type EmailResetLinkMutation = { emailResetLink: { id: string } };
 
 export type ChangeMyEmailMutationVariables = Exact<{
   email: string;
@@ -71,6 +86,11 @@ export type ServerVersionQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type ServerVersionQuery = { server: { version: string } };
+
+export type CanEmailLinksQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type CanEmailLinksQuery = { canEmailLinks: boolean };
 
 export type InvitesQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -126,6 +146,13 @@ export const CreateInviteDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<CreateInviteMutation, CreateInviteMutationVariables>;
+export const EmailInviteDocument = new TypedDocumentString(`
+    mutation EmailInvite($token: String!, $email: String!) {
+  emailInvite(token: $token, email: $email) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<EmailInviteMutation, EmailInviteMutationVariables>;
 export const AccountsDocument = new TypedDocumentString(`
     query Accounts {
   accounts {
@@ -154,6 +181,13 @@ export const RevokeResetLinkDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<RevokeResetLinkMutation, RevokeResetLinkMutationVariables>;
+export const EmailResetLinkDocument = new TypedDocumentString(`
+    mutation EmailResetLink($token: String!) {
+  emailResetLink(token: $token) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<EmailResetLinkMutation, EmailResetLinkMutationVariables>;
 export const ChangeMyEmailDocument = new TypedDocumentString(`
     mutation ChangeMyEmail($email: String!, $currentPassword: String!) {
   changeMyEmail(email: $email, currentPassword: $currentPassword) {
@@ -184,6 +218,11 @@ export const ServerVersionDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<ServerVersionQuery, ServerVersionQueryVariables>;
+export const CanEmailLinksDocument = new TypedDocumentString(`
+    query CanEmailLinks {
+  canEmailLinks
+}
+    `) as unknown as TypedDocumentString<CanEmailLinksQuery, CanEmailLinksQueryVariables>;
 export const InvitesDocument = new TypedDocumentString(`
     query Invites {
   invites {
