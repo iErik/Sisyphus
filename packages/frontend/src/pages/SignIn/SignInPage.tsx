@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouteContext, useRouter } from '@tanstack/react-router';
-import { AccountForm, type FieldErrors } from '../../components/AccountForm/AccountForm.tsx';
+import { AccountForm } from '../../components/AccountForm/AccountForm.tsx';
 import { CardLayout } from '../../components/CardLayout/CardLayout.tsx';
 import { Notice } from '../../components/Notice/Notice.tsx';
 import { TextField } from '../../components/TextField/TextField.tsx';
 import { useApi } from '../../utils/api.ts';
-import { findEmailError } from '../../utils/find-email-error.ts';
+import type { FieldErrors } from '../../utils/field-errors.ts';
+import { findAccountErrors } from '../../utils/find-account-errors.ts';
 import { startSession, type Account } from '../../utils/session.ts';
 
 interface Credentials {
@@ -66,7 +67,7 @@ export function SignInPage() {
 
 function findCredentialsErrors({ email, password }: Credentials): FieldErrors<Credentials> {
   return {
-    email: findEmailError(email),
+    email: findAccountErrors({ email }).email,
     password: password === '' ? 'Enter your password' : undefined,
   };
 }

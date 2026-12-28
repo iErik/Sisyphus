@@ -1,19 +1,18 @@
-import { ACCOUNT_LIMITS, accountDetails, countCharacters, type AccountDetails } from '@sisyphus/shared';
+import type { AccountDetails } from '@sisyphus/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouteContext } from '@tanstack/react-router';
-import { AccountForm, type FieldErrors } from '../../components/AccountForm/AccountForm.tsx';
+import { AccountForm } from '../../components/AccountForm/AccountForm.tsx';
 import { CardLayout } from '../../components/CardLayout/CardLayout.tsx';
+import { NewAccountFields } from '../../components/NewAccountFields/NewAccountFields.tsx';
 import { PrimaryButton } from '../../components/PrimaryButton/PrimaryButton.tsx';
 import { TextField } from '../../components/TextField/TextField.tsx';
 import { RequestError, useApi } from '../../utils/api.ts';
-import { findEmailError } from '../../utils/find-email-error.ts';
+import { findAccountErrors } from '../../utils/find-account-errors.ts';
 import { startSession, type Account } from '../../utils/session.ts';
 import { setupQuery } from '../../utils/setup.ts';
 
 // Someone else finished the setup in the meantime, so trying again can't help.
 const ALREADY_DONE = 'SETUP_ALREADY_DONE';
-
-const { name: nameLimits, password: passwordLimits } = ACCOUNT_LIMITS;
 
 /** Creates the first account of a new server, then offers to invite people. */
 export function SetupPage() {
@@ -57,7 +56,7 @@ export function SetupPage() {
       description="This is the first account on this server. It manages projects and invites everyone else."
     >
       <AccountForm
-        findErrors={findDetailsErrors}
+        findErrors={findAccountErrors}
         mutation={create}
         completeAnswers={[ALREADY_DONE]}
         submitLabel="Create account"
@@ -65,22 +64,7 @@ export function SetupPage() {
       >
         {(errors) => (
           <>
-            <TextField label="Name" name="name" autoComplete="name" autoFocus error={errors.name} />
-            <TextField
-              label="Email"
-              name="email"
-              type="email"
-              autoComplete="username"
-              error={errors.email}
-            />
-            <TextField
-              label="Password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              help={`At least ${passwordLimits.min.toString()} characters`}
-              error={errors.password}
-            />
+            <NewAccountFields errors={errors} />
             <TextField
               label="Public address"
               readOnly
@@ -101,25 +85,4 @@ export function SetupPage() {
 
 function isAlreadyDone(error: Error | null): boolean {
   return error instanceof RequestError && error.code === ALREADY_DONE;
-}
-
-function findDetailsErrors(typed: AccountDetails): FieldErrors<AccountDetails> {
-  const errors: FieldErrors<AccountDetails> = {};
-  for (const { path, code } of accountDetails.safeParse(typed).error?.issues ?? []) {
-    if (path[0] === 'name') {
-      const isMissing = code === 'too_small';
-      errors.name = isMissing
-        ? 'Enter your name'
-        : `Use up to ${nameLimits.max.toString()} characters, on one line`;
-    } else if (path[0] === 'email') {
-      errors.email = findEmailError(typed.email);
-    } else if (path[0] === 'password') {
-      const limit =
-        code === 'too_big'
-          ? `At most ${passwordLimits.max.toString()}`
-          : `At least ${passwordLimits.min.toString()}`;
-      errors.password = `${limit} characters. This one has ${countCharacters(typed.password).toString()}.`;
-    }
-  }
-  return errors;
 }

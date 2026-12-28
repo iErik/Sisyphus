@@ -1,9 +1,8 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { DropdownMenu } from 'radix-ui';
 import { useState } from 'react';
-import { useApi } from '../../utils/api.ts';
-import { endSession, isSigningOut, SIGN_OUT_KEY, type Account } from '../../utils/session.ts';
+import type { Account } from '../../utils/session.ts';
+import { useSignOut } from '../../utils/use-sign-out.ts';
 import { Avatar, findInitials } from '../Avatar/Avatar.tsx';
 import { Icon } from '../Icon/Icon.tsx';
 
@@ -19,14 +18,8 @@ const ITEM_LOOK =
 
 /** The initials of whoever is signed in, which open a menu. */
 export function AvatarMenu({ account, onSignOut }: AvatarMenuProps) {
-  const api = useApi();
-  const queryClient = useQueryClient();
   const [isOpen, setIsOpen] = useState(false);
-  const signOut = useMutation({
-    mutationKey: SIGN_OUT_KEY,
-    mutationFn: () => endSession(api),
-    onSuccess: onSignOut,
-  });
+  const signOut = useSignOut(onSignOut);
   return (
     // Radix keeps the page still behind a modal menu with a style that the server's security policy blocks.
     <DropdownMenu.Root
@@ -75,7 +68,7 @@ export function AvatarMenu({ account, onSignOut }: AvatarMenuProps) {
           onSelect={(event) => {
             // Keeps the menu open, so that it can say why it failed.
             event.preventDefault();
-            if (!isSigningOut(queryClient)) signOut.mutate();
+            signOut.start();
           }}
         >
           <Icon name="sign-out" />
