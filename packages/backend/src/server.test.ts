@@ -18,6 +18,7 @@ import { useTestDatabase } from './testing/test-database.ts';
 const growing = useTestDatabase();
 const failing = useTestDatabase();
 const newer = useTestDatabase();
+const waiting = useTestDatabase();
 const stopping = useTestDatabase();
 const limited = useTestDatabase();
 const ENVIRONMENT = { PORT: '0', PUBLIC_URL: AUTH_SETTINGS.publicUrl, AUTH_SECRET: AUTH_SETTINGS.authSecret };
@@ -129,6 +130,40 @@ test('starts on a database from a newer version only in development', async () =
   expect(warn).toHaveBeenCalledOnce();
   warn.mockRestore();
 });
+
+test('stops at once while it waits for another server', async () => {
+  const captured = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  await writeStatements(['select pg_advisory_xact_lock(1);']);
+  const gate = new pg.Client({ connectionString: waiting.url });
+  await gate.connect();
+  onTestFinished(() => gate.end());
+  await gate.query('select pg_advisory_lock(1)');
+  const waitingFor = async (count: number) => {
+    await vi.waitFor(async () => {
+      const { rowCount } = await gate.query(
+        `select from pg_locks where locktype = 'advisory' and not granted
+         and database = (select oid from pg_database where datname = current_database())`,
+      );
+      expect(rowCount).toBe(count);
+    }, 10_000);
+  };
+  const config = { databaseUrl: waiting.url, port: 0, ...AUTH_SETTINGS, isDevelopment: false };
+  const holder = startServer(config, { migrationsFolder: migrations });
+  await waitingFor(1);
+
+  const server = spawnEntryPoint({ DATABASE_URL: waiting.url, ...ENVIRONMENT });
+  onTestFinished(() => void server.kill('SIGKILL'));
+  const output = text(server.stdout);
+  await waitingFor(2);
+  const exited = once(server, 'close', { signal: AbortSignal.timeout(8000) });
+  server.kill('SIGTERM');
+  await exited;
+  expect(await output).toBe('Another Sisyphus server is preparing this database. Waiting for it to finish.\n');
+
+  await gate.query('select pg_advisory_unlock(1)');
+  await (await holder).close();
+  expect(captured).not.toHaveBeenCalled();
+}, 30_000);
 
 test("doesn't start when a migration fails", async () => {
   // Every way to open a port goes through this, also an HTTP server's.
