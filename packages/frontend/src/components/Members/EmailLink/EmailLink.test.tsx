@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { field, noteOf, sendForm } from '../../../testing/forms.ts';
@@ -9,13 +10,14 @@ afterEach(cleanup);
 const LABEL = 'Email it (optional)';
 const SENT = 'Sent. If it doesn’t arrive, copy the link instead.';
 
-function open({ canEmail = true, ...email }: { canEmail?: boolean | Error } & Partial<LinkEmail> = {}) {
+function open({ canEmail = true, ...email }: { canEmail?: boolean | Error } & Partial<LinkEmail> = {}, cache?: QueryClient) {
   const send = vi.fn<LinkEmail['send']>(email.send ?? (() => Promise.resolve()));
   const onFailed = vi.fn();
   const onChange = vi.fn();
   const queryClient = renderWithEmail(
     <EmailLink help="Help" {...email} send={send} onFailed={onFailed} link="https://a.example/invite#secret" onChange={onChange} />,
     canEmail,
+    cache,
   );
   return { send, onFailed, onChange, queryClient };
 }
@@ -58,6 +60,18 @@ test('sends once, then locks the address and keeps the focus', async () => {
   const cached = JSON.stringify(queryClient.getMutationCache().getAll().map(({ state }) => state));
   expect(cached).toContain('"status":"success"');
   expect(cached).not.toMatch(/secret|noor/);
+});
+
+test('can send another link while an earlier email is still on its way', async () => {
+  const { queryClient } = open({ address: 'ada@example.com', send: () => new Promise(() => undefined) });
+  fireEvent.click(await findButton('Send'));
+  await findButton('Sending…');
+  // Someone leaves the page, comes back and opens another window.
+  cleanup();
+  const { send } = open({ address: 'grace@example.com' }, queryClient);
+  fireEvent.click(await findButton('Send'));
+  await findButton('Sent');
+  expect(send).toHaveBeenCalledOnce();
 });
 
 test('sends nothing until there is a full address', async () => {

@@ -1,12 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState, type SubmitEvent } from 'react';
 import { useApi } from '../../../utils/api.ts';
 import { canEmailLinksQuery } from '../../../utils/can-email-links.ts';
 import { findAccountErrors } from '../../../utils/find-account-errors.ts';
 import { Icon } from '../../Icon/Icon.tsx';
 import { TextField } from '../../TextField/TextField.tsx';
-
-const EMAIL_KEY = ['email-link'];
 
 export interface LinkEmail {
   /** The only address that the link may go to. Without one, someone types it. */
@@ -25,18 +23,19 @@ interface EmailLinkProps extends LinkEmail {
 
 /** Emails a link, once. Shows nothing if the server can't, or doesn't say whether it can. */
 export function EmailLink({ address, help, send, onFailed, link, onChange }: EmailLinkProps) {
-  const queryClient = useQueryClient();
   const canEmail = useQuery(canEmailLinksQuery(useApi())).data?.canEmailLinks;
   const fieldRef = useRef<HTMLInputElement>(null);
+  // Known at once, unlike `isPending`, so that two quick presses send only one email.
+  const isSendingRef = useRef(false);
   const [typed, setTyped] = useState(address ?? '');
   const [typedError, setTypedError] = useState<string>();
   const email = useMutation({
-    mutationKey: EMAIL_KEY,
     // Without variables, because the cache would keep them.
     mutationFn: async () => {
       await send(new URL(link).hash.slice(1), typed);
     },
     onSettled: (_, error) => {
+      isSendingRef.current = false;
       onChange(error ? 'not-yet' : 'done');
       if (error) onFailed();
     },
@@ -47,13 +46,14 @@ export function EmailLink({ address, help, send, onFailed, link, onChange }: Ema
   const isOff = typed === '' || isPending || isSuccess;
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isOff || queryClient.isMutating({ mutationKey: EMAIL_KEY }) > 0) return;
+    if (isOff || isSendingRef.current) return;
     const { email: error } = findAccountErrors({ email: typed });
     setTypedError(error);
     if (error) {
       fieldRef.current?.focus();
       return;
     }
+    isSendingRef.current = true;
     onChange('busy');
     email.mutate();
   };
