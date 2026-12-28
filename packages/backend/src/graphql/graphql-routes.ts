@@ -34,7 +34,7 @@ export interface GraphqlOptions {
 // for long descriptions and comments.
 const MAX_REQUEST_BYTES = 1_000_000;
 
-const limitContent: Plugin = {
+const validationLimits: Plugin = {
   onValidate: ({ addValidationRule }) => {
     addValidationRule(fieldLimitRule);
     addValidationRule(introspectionLimitsRule);
@@ -103,7 +103,7 @@ export function graphqlRoutes(options: GraphqlOptions): Hono {
     // It would log every expected error too. `toClientError` logs the ones that matter.
     logging: false,
     maxRequestBodySize: MAX_REQUEST_BYTES,
-    plugins: [limitQuerySize, limitContent, checkAccess(database, auth)],
+    plugins: [limitQuerySize, validationLimits, checkAccess(database, auth)],
   });
 
   const routes = new Hono();

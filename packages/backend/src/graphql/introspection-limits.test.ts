@@ -120,28 +120,29 @@ test('keeps the answers close to the standard one, on a large schema', async () 
       schemaDescription: true,
       inputValueDeprecation: true,
       oneOf: true,
+      experimentalDirectiveDeprecation: true,
     }),
   );
   expect(standard).toMatch(/^\{"data":/);
 
-  const about = '__typename name description';
-  const old = 'isDeprecated deprecationReason';
+  const texts = '__typename name description';
+  const deprecation = 'isDeprecated deprecationReason';
   const type = (levels: number): string =>
-    `${about} kind specifiedByURL isOneOf ${levels > 0 ? `ofType { ${type(levels - 1)} }` : ''}`;
-  const all = '(includeDeprecated: true)';
-  const values = `${about} defaultValue ${old} type { ${type(3)} }`;
-  const args = `args${all} { ${values} }`;
+    `${texts} kind specifiedByURL isOneOf ${levels > 0 ? `ofType { ${type(levels - 1)} }` : ''}`;
+  const withDeprecated = '(includeDeprecated: true)';
+  const inputValue = `${texts} defaultValue ${deprecation} type { ${type(3)} }`;
+  const args = `args${withDeprecated} { ${inputValue} }`;
   const largest = await read(`{ __schema {
     __typename description queryType { ${type(0)} }
     types {
       ${type(0)}
-      fields${all} { ${about} ${old} ${args} type { ${type(3)} } }
-      inputFields${all} { ${values} }
+      fields${withDeprecated} { ${texts} ${deprecation} ${args} type { ${type(3)} } }
+      inputFields${withDeprecated} { ${inputValue} }
       interfaces { ${type(0)} }
       possibleTypes { ${type(0)} }
-      enumValues${all} { ${about} ${old} }
+      enumValues${withDeprecated} { ${texts} ${deprecation} }
     }
-    directives { ${about} isRepeatable locations ${args} }
+    directives { ${texts} isRepeatable locations ${args} }
   } }`);
   expect(largest).toMatch(/^\{"data":/);
   expect(largest.length).toBeGreaterThan(standard.length);
