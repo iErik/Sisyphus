@@ -296,6 +296,16 @@ docker compose up --build --detach --wait
 
 Now sign in, with the password you had when you made the backup.
 
+## Let someone back in
+
+Someone who forgot their password can ask an admin for a reset link. If no admin can sign in, create one here, on the server, while Sisyphus runs. Replace the email with the one of the account:
+
+```bash
+docker compose exec app node packages/backend/src/reset-links/create-reset-link.ts ada@example.com
+```
+
+Open the link in a browser and choose a new password. The link works once, for 24 hours, and until a newer one replaces it. The old password keeps working until there's a new one. Whoever has the link can get into the account, so only give it to the person whose account it is.
+
 ## Stop or remove
 
 ### Stop

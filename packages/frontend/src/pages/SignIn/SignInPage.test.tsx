@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { field, noteOf, sendForm } from '../../testing/forms.ts';
 import { ADA, errorResponse, mockFetch, openApp, server } from '../../testing/open-app.tsx';
@@ -63,4 +63,23 @@ test.each([
   expect(document.querySelectorAll('[aria-invalid=true]')).toHaveLength(0);
   expect(field('Email').value).toBe(CREDENTIALS.Email);
   expect(field('Password').value).toBe(CREDENTIALS.Password);
+});
+
+test('opens and closes a hint for a forgotten password', async () => {
+  openApp('/sign-in');
+  const button = await screen.findByRole('button', { name: 'Forgot your password?' });
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(button);
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Ask an admin for a reset link. If no admin can sign in, whoever runs the server can create one there.',
+  );
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(button);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test("doesn't say that the password changed because of an address", async () => {
+  openApp('/sign-in?isPasswordChanged=true#isPasswordChanged');
+  await screen.findByRole('heading', { name: 'Sign in' });
+  expect(screen.queryByRole('alert')).toBeNull();
 });

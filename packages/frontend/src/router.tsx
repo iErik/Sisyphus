@@ -13,6 +13,7 @@ import { CheckingInvite, InvitePage } from './pages/Invite/InvitePage.tsx';
 import { LoadErrorPage } from './pages/LoadError/LoadErrorPage.tsx';
 import { MembersPage } from './pages/Members/MembersPage.tsx';
 import { NotFoundPage } from './pages/NotFound/NotFoundPage.tsx';
+import { CheckingResetLink, ResetPage } from './pages/Reset/ResetPage.tsx';
 import { SettingsPage } from './pages/Settings/SettingsPage.tsx';
 import { SetupPage } from './pages/Setup/SetupPage.tsx';
 import { SignInPage } from './pages/SignIn/SignInPage.tsx';
@@ -128,7 +129,7 @@ const signInRoute = createRoute({
   },
 });
 
-// Works with and without an account. The token stays in the address until the account exists, so that
+// These two work with and without an account. The token stays in the address until it's used, so that
 // reloading the page works.
 const inviteRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -137,20 +138,38 @@ const inviteRoute = createRoute({
   pendingComponent: CheckingInvite,
   pendingMs: 500,
   beforeLoad: async ({ context, location }) => {
-    const place = await findPlace(context);
-    if (place.name === 'setup') goTo('/setup');
-    return {
-      account: place.name === 'app' ? place.account : null,
-      link: await checkLink(context.api, 'invite', location.hash),
-    };
+    const account = await findAccount(context);
+    return { account, link: await checkLink(context.api, 'invite', location.hash) };
   },
 });
+
+const resetRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/reset',
+  component: ResetPage,
+  pendingComponent: CheckingResetLink,
+  pendingMs: 500,
+  beforeLoad: async ({ context, location }) => {
+    const account = await findAccount(context);
+    // The page saves with the token that was checked, so that the email it shows is always the right one.
+    const token = location.hash;
+    return { account, token, link: await checkLink(context.api, 'reset-link', token) };
+  },
+});
+
+/** Whoever is signed in, if anyone is. A server without accounts leads to setup. */
+async function findAccount(context: RouterContext): Promise<Account | null> {
+  const place = await findPlace(context);
+  if (place.name === 'setup') goTo('/setup');
+  return place.name === 'app' ? place.account : null;
+}
 
 const routeTree = rootRoute.addChildren([
   appRoute.addChildren([homeRoute, membersRoute, settingsRoute, unknownRoute]),
   setupRoute,
   signInRoute,
   inviteRoute,
+  resetRoute,
 ]);
 
 export function createAppRouter(context: RouterContext) {
@@ -161,5 +180,9 @@ export function createAppRouter(context: RouterContext) {
 declare module '@tanstack/react-router' {
   interface Register {
     router: ReturnType<typeof createAppRouter>;
+  }
+  interface HistoryState {
+    /** For sign-in, after someone used a reset link. Unlike the address, a link can't set this. */
+    isPasswordChanged?: boolean;
   }
 }

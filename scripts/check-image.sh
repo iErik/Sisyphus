@@ -194,7 +194,8 @@ echo '== Reset link'
 # Shows neither the link nor the rest of the output, because the link would let anyone in.
 create_link=(node packages/backend/src/reset-links/create-reset-link.ts)
 has_link() { grep -qE '^http://localhost:3000/reset#[A-Za-z0-9_-]{43}$'; }
-in_app "${create_link[@]}" ada@example.com | has_link || fail 'the command prints no link while the server runs'
+follow 'Let someone back in' >"$work/link"
+has_link <"$work/link" || fail 'the command prints no link while the server runs'
 if message=$(in_app "${create_link[@]}" nobody@example.com 2>&1); then fail 'it accepts an unknown email'; fi
 [[ $message == *'no account with this email'* ]] || fail "with an unknown email, it only says: $message"
 log=$(compose logs app)
