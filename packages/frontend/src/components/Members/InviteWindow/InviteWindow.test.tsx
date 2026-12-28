@@ -2,7 +2,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { pressEscape } from '../../../testing/dialogs.ts';
 import { field, noteOf, sendForm } from '../../../testing/forms.ts';
-import { mockFetch, openApp, readQuery, server } from '../../../testing/open-app.tsx';
+import { answerMembersPage, type Answer } from '../../../testing/members-page.ts';
+import { mockFetch, openApp, server } from '../../../testing/open-app.tsx';
 
 const fetchMock = mockFetch();
 const DAY = 24 * 60 * 60 * 1000;
@@ -11,19 +12,16 @@ const ANA = { id: '1', note: 'Ana, design', role: 'ADMIN', expiresAt: new Date(D
 const CREATED = { data: { createInvite: { link: 'https://sisyphus.example.com/invite#secret', invite: ANA } } };
 const refusal = (code: string, message: string) => ({ errors: [{ message, extensions: { code } }] });
 const list = (...invites: object[]) => ({ data: { invites } });
-type Answer = object | Promise<object>;
 const NEVER = new Promise<object>(() => undefined);
 
 /** Opens the window. The page's first request for the invites gets the first of `invites`, and so on. */
 async function openWindow({ create = CREATED, invites = [list(), NEVER] }: { create?: Answer; invites?: Answer[] }) {
   const sent: object[] = [];
-  fetchMock.mockImplementation(async (_, init) => {
-    const { name, variables } = readQuery(init);
-    if (name === 'CreateInvite') sent.push(variables);
-    const answers: Record<string, Answer | undefined> = {
-      Accounts: { data: { accounts: [] } }, ResetLinks: { data: { resetLinks: [] } }, CreateInvite: create,
-    };
-    return Response.json(await Promise.resolve(name === 'Invites' ? invites.shift() : answers[name]));
+  answerMembersPage(fetchMock, (name, variables) => {
+    if (name === 'Invites') return invites.shift();
+    if (name !== 'CreateInvite') return undefined;
+    sent.push(variables);
+    return create;
   });
   openApp('/members?invite=true');
   const dialog = await screen.findByRole<HTMLDialogElement>('dialog', { name: 'Invite someone' });

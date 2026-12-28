@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { pressEscape } from '../../../testing/dialogs.ts';
-import { ADA, mockFetch, openApp, readQuery, server } from '../../../testing/open-app.tsx';
+import { answerMembersPage, type Answer } from '../../../testing/members-page.ts';
+import { ADA, mockFetch, openApp, server } from '../../../testing/open-app.tsx';
 
 const fetchMock = mockFetch();
 
@@ -11,23 +12,16 @@ const NO_NOTE = { id: '2', note: null, role: 'ADMIN', expiresAt: inDays(1) };
 const REVOKED = { data: { revokeInvite: { id: ANA.id } } };
 const refusal = (code: string, message: string) => ({ errors: [{ message, extensions: { code } }] });
 
-type Answer = object | Promise<Response>;
-
-const NEVER = new Promise<Response>(() => undefined);
-const send = (answer: Answer) =>
-  answer instanceof Promise ? answer : Promise.resolve(Response.json(answer));
+const NEVER = new Promise<object>(() => undefined);
 
 /** Answers the questions of the page. `invites` are the answers to its first, second… time asking. */
 function answer({ invites, revoke = REVOKED }: { invites: [Answer, ...Answer[]]; revoke?: Answer }) {
   const asked: string[] = [];
   const answers = [...invites];
-  fetchMock.mockImplementation((_, init) => {
-    const { name } = readQuery(init);
+  answerMembersPage(fetchMock, (name) => {
     asked.push(name);
-    if (name === 'Accounts') return Promise.resolve(Response.json({ data: { accounts: [] } }));
-    if (name === 'ResetLinks') return send({ data: { resetLinks: [] } });
-    if (name !== 'Invites') return send(revoke);
-    return send((answers.length > 1 ? answers.shift() : answers[0]) ?? {});
+    if (name === 'RevokeInvite') return revoke;
+    return name === 'Invites' ? (answers.length > 1 ? answers.shift() : answers[0]) : undefined;
   });
   return { timesAsked: (name: string) => asked.filter((other) => other === name).length };
 }
@@ -92,8 +86,8 @@ test('revokes nothing until someone confirms', async () => {
 });
 
 test('revokes once and stays open until the server answers', async () => {
-  let finish!: (response: Response) => void;
-  const revoke = new Promise<Response>((resolve) => (finish = resolve));
+  let finish!: (answer: object) => void;
+  const revoke = new Promise<object>((resolve) => (finish = resolve));
   const { timesAsked } = answer({ invites: [list(ANA, NO_NOTE), list(NO_NOTE)], revoke });
   const dialog = await openWindow();
   confirm();
@@ -107,7 +101,7 @@ test('revokes once and stays open until the server answers', async () => {
   expect(screen.getByRole('dialog')).toBe(dialog);
   expect(timesAsked('RevokeInvite')).toBe(1);
 
-  finish(Response.json(REVOKED));
+  finish(REVOKED);
   await waitFor(() => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });

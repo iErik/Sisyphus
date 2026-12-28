@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { ADA, mockFetch, openApp, readQuery, server } from '../../../testing/open-app.tsx';
+import { answerMembersPage } from '../../../testing/members-page.ts';
+import { ADA, mockFetch, openApp, server } from '../../../testing/open-app.tsx';
 
 // Not an admin, so that the page asks only for the people.
 const fetchMock = mockFetch({ setup: { needed: false }, account: { ...ADA, role: 'member' } });
@@ -19,9 +20,10 @@ const linkFor = (email: string, minutes: number) =>
 /** Answers an admin, who also sees the reset links. */
 function answerAdmin(resetLinks: () => object) {
   server.account = ADA;
-  const answers: Record<string, () => object> = { Accounts: () => PEOPLE, ResetLinks: resetLinks };
-  fetchMock.mockImplementation((_, init) =>
-    Promise.resolve(Response.json(answers[readQuery(init).name]?.() ?? { data: { invites: [] } })));
+  answerMembersPage(fetchMock, (name) => {
+    if (name === 'Accounts') return PEOPLE;
+    return name === 'ResetLinks' ? resetLinks() : undefined;
+  });
 }
 
 afterEach(() => { vi.useRealTimers(); });

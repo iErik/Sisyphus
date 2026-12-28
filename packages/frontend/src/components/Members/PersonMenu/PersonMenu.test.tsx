@@ -2,12 +2,12 @@ import { dehydrate, QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import '../../../testing/dialogs.ts';
-import { mockFetch, openApp, readQuery } from '../../../testing/open-app.tsx';
+import { answerMembersPage, type Answer } from '../../../testing/members-page.ts';
+import { mockFetch, openApp } from '../../../testing/open-app.tsx';
 
 const fetchMock = mockFetch();
 afterEach(() => { vi.restoreAllMocks(); });
 
-type Answer = object | Promise<object>;
 const NEVER = new Promise<object>(() => undefined);
 const GRACE = { name: 'Grace', email: 'grace@example.com', role: 'MEMBER' };
 const PEOPLE = { data: { accounts: [{ name: 'Ada', email: 'ada@example.com', role: 'ADMIN' }, GRACE] } };
@@ -23,15 +23,12 @@ const refusal = (code: string, message: string) => ({ errors: [{ message, extens
 /** Opens the page. Its first request for the reset links gets the first of `links`, and so on. */
 async function openPage({ links, ...answers }: { links: Answer[]; create?: Answer; revoke?: Answer }) {
   const sent: object[] = [];
-  fetchMock.mockImplementation(async (_, init) => {
-    const { name, variables } = readQuery(init);
-    if (name.endsWith('ResetLink')) sent.push({ name, ...variables });
-    const byName: Record<string, Answer | undefined> = {
-      Accounts: PEOPLE,
-      Invites: { data: { invites: [] } },
-      CreateResetLink: answers.create, RevokeResetLink: answers.revoke,
-    };
-    return Response.json(await Promise.resolve(name === 'ResetLinks' ? (links.shift() ?? NEVER) : byName[name]));
+  answerMembersPage(fetchMock, (name, variables) => {
+    if (name === 'Accounts') return PEOPLE;
+    if (name === 'ResetLinks') return links.shift() ?? NEVER;
+    if (!name.endsWith('ResetLink')) return undefined;
+    sent.push({ name, ...variables });
+    return name === 'CreateResetLink' ? answers.create : answers.revoke;
   });
   openApp('/members');
   await findButton();
