@@ -59,10 +59,34 @@ test.each(DEAD)('explains %s to someone who is signed in too, and leads back', a
   await screen.findByText('Connected to Sisyphus 1.2.3');
 });
 
+test('gives the new title the focus when another link doesn’t work either', async () => {
+  refuseOnce('INVITE_EXPIRED');
+  openApp('/invite#secret');
+  (await findTitle('This invite has expired')).blur();
+  refuseOnce('INVITE_UNKNOWN');
+  window.location.hash = '#other';
+  const shown = await findTitle('This link doesn’t work');
+  expect(document.activeElement).toBe(shown);
+});
+
+test('tells someone who is signed in what the invite is for, and lets them sign out to use it', async () => {
+  server.account = ADA;
+  answerOnce({ open: true });
+  openApp('/invite#secret');
+  await findTitle('You’re already signed in');
+  screen.getByText('This invite creates a new account. To use it, sign out first. The link will still work.');
+  answerOnce({});
+  answerOnce({ open: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out and use the invite' }));
+  server.account = null;
+  await findTitle('Create your account');
+});
+
 test('leads from a used invite to sign-in', async () => {
   refuseOnce('INVITE_USED');
   openApp('/invite#secret');
   await findTitle('This invite was already used');
+  screen.getByText(/^Each link creates one account\. If you used it, sign in\./);
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   await findTitle('Sign in');
 });

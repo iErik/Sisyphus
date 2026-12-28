@@ -1,18 +1,29 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { useApi } from '../../../utils/api.ts';
+import { graphql } from '../../../graphql/index.ts';
+import { useApi, type Api } from '../../../utils/api.ts';
 import { formatDaysLeft } from '../../../utils/dates.ts';
-import { invitesQuery, isInviteListed, type Invite } from '../../../utils/invites.ts';
+import { invitesQuery, isInviteListed, unlistInvite, type Invite } from '../../../utils/invites.ts';
+import { findDeadLinkReason } from '../../../utils/links.ts';
 import { ROLE_NAMES } from '../../../utils/role-names.ts';
 import { LoadStatus } from '../../LoadStatus/LoadStatus.tsx';
 import { PageSection } from '../../PageSection/PageSection.tsx';
-import { RevokeInviteWindow } from '../RevokeInviteWindow/RevokeInviteWindow.tsx';
+import { RevokeWindow } from '../RevokeWindow/RevokeWindow.tsx';
+
+const RevokeInvite = graphql(`
+  mutation RevokeInvite($id: ID!) {
+    revokeInvite(id: $id) {
+      id
+    }
+  }
+`);
 
 /** The invites that still work. Only for admins. */
 export function InviteList() {
+  const api = useApi();
   const queryClient = useQueryClient();
-  const invites = useQuery(invitesQuery(useApi()));
+  const invites = useQuery(invitesQuery(api));
   const [revoking, setRevoking] = useState<Invite>();
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -50,9 +61,34 @@ export function InviteList() {
           ))}
         </ul>
       )}
-      {revoking && <RevokeInviteWindow invite={revoking} onClose={closeWindow} />}
+      {revoking && (
+        <RevokeWindow
+          title="Revoke this invite?"
+          description={`${describeLink(revoking)} stops working right away. If they still need an account, create a new invite.`}
+          buttonLabel="Revoke invite"
+          onRevoke={() => revokeInvite(api, revoking.id)}
+          onDead={() => {
+            unlistInvite(queryClient, revoking.id);
+          }}
+          onClose={closeWindow}
+        />
+      )}
     </PageSection>
   );
+}
+
+async function revokeInvite(api: Api, id: string): Promise<void> {
+  try {
+    await api.query(RevokeInvite, { id });
+  } catch (error) {
+    // Another admin was first, or the answer to an earlier try got lost.
+    if (findDeadLinkReason(error) !== 'REVOKED') throw error;
+  }
+}
+
+function describeLink({ note, role, expiresAt }: Invite): string {
+  if (note) return `The link for “${note}”`;
+  return `The ${ROLE_NAMES[role].toLowerCase()} link that expires ${formatDaysLeft(new Date(expiresAt))}`;
 }
 
 function InviteRow({ invite, onRevoke }: { invite: Invite; onRevoke: () => void }) {
