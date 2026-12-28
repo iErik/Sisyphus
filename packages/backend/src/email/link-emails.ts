@@ -122,7 +122,7 @@ function sendOnce<Link extends { id: string }>(
       await database.delete(linkEmails).where(isThisTry);
       throw new ExpectedError(
         'EMAIL_FAILED',
-        "The email couldn't be sent. Try again, or copy the link and share it yourself.",
+        "The email couldn't be sent. Try again, or copy the link.",
       );
     }
     console.log(`${kind.name} ${link.id} was emailed by account ${admin.id}.`);

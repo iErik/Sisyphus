@@ -17,13 +17,16 @@ import * as types from './graphql';
 type Documents = {
     "\n  mutation RevokeInvite($id: ID!) {\n    revokeInvite(id: $id) {\n      id\n    }\n  }\n": typeof types.RevokeInviteDocument,
     "\n  mutation CreateInvite($role: Role!, $expiresAt: DateTime!, $note: String!) {\n    createInvite(role: $role, expiresAt: $expiresAt, note: $note) {\n      link\n      invite {\n        id\n        note\n        role\n        expiresAt\n      }\n    }\n  }\n": typeof types.CreateInviteDocument,
+    "\n  mutation EmailInvite($token: String!, $email: String!) {\n    emailInvite(token: $token, email: $email) {\n      id\n    }\n  }\n": typeof types.EmailInviteDocument,
     "\n  query Accounts {\n    accounts {\n      name\n      email\n      role\n    }\n  }\n": typeof types.AccountsDocument,
     "\n  mutation CreateResetLink($email: String!) {\n    createResetLink(email: $email) {\n      link\n      resetLink {\n        id\n        email\n        expiresAt\n      }\n    }\n  }\n": typeof types.CreateResetLinkDocument,
     "\n  mutation RevokeResetLink($id: ID!) {\n    revokeResetLink(id: $id) {\n      id\n    }\n  }\n": typeof types.RevokeResetLinkDocument,
+    "\n  mutation EmailResetLink($token: String!) {\n    emailResetLink(token: $token) {\n      id\n    }\n  }\n": typeof types.EmailResetLinkDocument,
     "\n  mutation ChangeMyEmail($email: String!, $currentPassword: String!) {\n    changeMyEmail(email: $email, currentPassword: $currentPassword) {\n      name\n      email\n    }\n  }\n": typeof types.ChangeMyEmailDocument,
     "\n  mutation ChangeMyPassword($newPassword: String!, $currentPassword: String!) {\n    changeMyPassword(newPassword: $newPassword, currentPassword: $currentPassword) {\n      email\n    }\n  }\n": typeof types.ChangeMyPasswordDocument,
     "\n  mutation ChangeMyName($name: String!) {\n    changeMyName(name: $name) {\n      name\n      email\n    }\n  }\n": typeof types.ChangeMyNameDocument,
     "\n  query ServerVersion {\n    server {\n      version\n    }\n  }\n": typeof types.ServerVersionDocument,
+    "\n  query CanEmailLinks {\n    canEmailLinks\n  }\n": typeof types.CanEmailLinksDocument,
     "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n": typeof types.InvitesDocument,
     "\n  query ResetLinks {\n    resetLinks {\n      id\n      email\n      expiresAt\n    }\n  }\n": typeof types.ResetLinksDocument,
     "\n  query ServerInfo {\n    server {\n      version\n      sourceUrl\n    }\n  }\n": typeof types.ServerInfoDocument,
@@ -31,13 +34,16 @@ type Documents = {
 const documents: Documents = {
     "\n  mutation RevokeInvite($id: ID!) {\n    revokeInvite(id: $id) {\n      id\n    }\n  }\n": types.RevokeInviteDocument,
     "\n  mutation CreateInvite($role: Role!, $expiresAt: DateTime!, $note: String!) {\n    createInvite(role: $role, expiresAt: $expiresAt, note: $note) {\n      link\n      invite {\n        id\n        note\n        role\n        expiresAt\n      }\n    }\n  }\n": types.CreateInviteDocument,
+    "\n  mutation EmailInvite($token: String!, $email: String!) {\n    emailInvite(token: $token, email: $email) {\n      id\n    }\n  }\n": types.EmailInviteDocument,
     "\n  query Accounts {\n    accounts {\n      name\n      email\n      role\n    }\n  }\n": types.AccountsDocument,
     "\n  mutation CreateResetLink($email: String!) {\n    createResetLink(email: $email) {\n      link\n      resetLink {\n        id\n        email\n        expiresAt\n      }\n    }\n  }\n": types.CreateResetLinkDocument,
     "\n  mutation RevokeResetLink($id: ID!) {\n    revokeResetLink(id: $id) {\n      id\n    }\n  }\n": types.RevokeResetLinkDocument,
+    "\n  mutation EmailResetLink($token: String!) {\n    emailResetLink(token: $token) {\n      id\n    }\n  }\n": types.EmailResetLinkDocument,
     "\n  mutation ChangeMyEmail($email: String!, $currentPassword: String!) {\n    changeMyEmail(email: $email, currentPassword: $currentPassword) {\n      name\n      email\n    }\n  }\n": types.ChangeMyEmailDocument,
     "\n  mutation ChangeMyPassword($newPassword: String!, $currentPassword: String!) {\n    changeMyPassword(newPassword: $newPassword, currentPassword: $currentPassword) {\n      email\n    }\n  }\n": types.ChangeMyPasswordDocument,
     "\n  mutation ChangeMyName($name: String!) {\n    changeMyName(name: $name) {\n      name\n      email\n    }\n  }\n": types.ChangeMyNameDocument,
     "\n  query ServerVersion {\n    server {\n      version\n    }\n  }\n": types.ServerVersionDocument,
+    "\n  query CanEmailLinks {\n    canEmailLinks\n  }\n": types.CanEmailLinksDocument,
     "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n": types.InvitesDocument,
     "\n  query ResetLinks {\n    resetLinks {\n      id\n      email\n      expiresAt\n    }\n  }\n": types.ResetLinksDocument,
     "\n  query ServerInfo {\n    server {\n      version\n      sourceUrl\n    }\n  }\n": types.ServerInfoDocument,
@@ -54,6 +60,10 @@ export function graphql(source: "\n  mutation CreateInvite($role: Role!, $expire
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
+export function graphql(source: "\n  mutation EmailInvite($token: String!, $email: String!) {\n    emailInvite(token: $token, email: $email) {\n      id\n    }\n  }\n"): typeof import('./graphql').EmailInviteDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
 export function graphql(source: "\n  query Accounts {\n    accounts {\n      name\n      email\n      role\n    }\n  }\n"): typeof import('./graphql').AccountsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -63,6 +73,10 @@ export function graphql(source: "\n  mutation CreateResetLink($email: String!) {
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation RevokeResetLink($id: ID!) {\n    revokeResetLink(id: $id) {\n      id\n    }\n  }\n"): typeof import('./graphql').RevokeResetLinkDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation EmailResetLink($token: String!) {\n    emailResetLink(token: $token) {\n      id\n    }\n  }\n"): typeof import('./graphql').EmailResetLinkDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -79,6 +93,10 @@ export function graphql(source: "\n  mutation ChangeMyName($name: String!) {\n  
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query ServerVersion {\n    server {\n      version\n    }\n  }\n"): typeof import('./graphql').ServerVersionDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query CanEmailLinks {\n    canEmailLinks\n  }\n"): typeof import('./graphql').CanEmailLinksDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

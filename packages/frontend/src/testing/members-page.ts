@@ -7,6 +7,7 @@ const EMPTY: Record<string, Answer | undefined> = {
   Accounts: { data: { accounts: [] } },
   Invites: { data: { invites: [] } },
   ResetLinks: { data: { resetLinks: [] } },
+  CanEmailLinks: { data: { canEmailLinks: false } },
 };
 
 /** Answers what the members page asks. Lists that `findAnswer` has no answer for are empty. */

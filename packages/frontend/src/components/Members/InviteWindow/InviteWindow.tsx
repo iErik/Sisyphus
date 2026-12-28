@@ -30,6 +30,14 @@ const CreateInvite = graphql(`
   }
 `);
 
+const EmailInvite = graphql(`
+  mutation EmailInvite($token: String!, $email: String!) {
+    emailInvite(token: $token, email: $email) {
+      id
+    }
+  }
+`);
+
 const CREATE_KEY = ['create-invite'];
 const { days: dayLimits, note: noteLimits } = INVITE_LIMITS;
 
@@ -42,6 +50,7 @@ export function InviteWindow({ onClose }: { onClose: () => void }) {
   const [noteError, setNoteError] = useState<string>();
   // Only here, and not in the cache that keeps every answer, so that closing the window forgets the link.
   const [created, setCreated] = useState<CreateInviteMutation['createInvite']>();
+  const refreshInvites = () => queryClient.invalidateQueries(invitesQuery(api));
   const create = useMutation({
     mutationKey: CREATE_KEY,
     mutationFn: async (note: string) => {
@@ -51,7 +60,7 @@ export function InviteWindow({ onClose }: { onClose: () => void }) {
       setCreated(createInvite);
     },
     // If only the answer got lost, the invite exists, and someone may want to revoke it.
-    onError: () => queryClient.invalidateQueries(invitesQuery(api)),
+    onError: refreshInvites,
   });
   const isCreating = () => queryClient.isMutating({ mutationKey: CREATE_KEY }) > 0;
 
@@ -63,6 +72,11 @@ export function InviteWindow({ onClose }: { onClose: () => void }) {
         description={`Send it to one person. It creates one ${ROLE_NAMES[invite.role].toLowerCase()} account, and works until ${formatDay(new Date(invite.expiresAt))}.`}
         label="Invite link"
         link={link}
+        email={{
+          help: 'Sends the link above to one address.',
+          send: (token, email) => api.query(EmailInvite, { token, email }),
+          onFailed: () => void refreshInvites(),
+        }}
         onClose={onClose}
       />
     );

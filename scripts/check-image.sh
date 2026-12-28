@@ -242,6 +242,12 @@ for setting in SMTP_HOST=mail SMTP_PORT=25 SMTP_USER=ada SMTP_PASSWORD=x SMTP_FR
   [[ $message == *'the other SMTP settings need it'* ]] || fail "with only ${setting%=*}, it says: $message"
 done
 
+# The guide's example has a password that needs its quotes.
+example=$(find_blocks 'Send links by email' env) || exit 1
+cat - "$example" <<<"$settings" >"$copy/.env"
+password=$(sed -n "s/^SMTP_PASSWORD='\(.*\)'$/\1/p" "$example")
+[[ $password == *'$'* ]] || fail "the guide's example has no password with a \$ in single quotes"
+equal 'the password for email' "$(compose run --rm --no-deps -T app node -p process.env.SMTP_PASSWORD)" "$password"
 echo "$settings" >"$copy/.env"
 
 echo '== Caddy'

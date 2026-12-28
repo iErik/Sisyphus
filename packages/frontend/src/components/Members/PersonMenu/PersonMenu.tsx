@@ -31,6 +31,14 @@ const RevokeResetLink = graphql(`
   }
 `);
 
+const EmailResetLink = graphql(`
+  mutation EmailResetLink($token: String!) {
+    emailResetLink(token: $token) {
+      id
+    }
+  }
+`);
+
 const ITEM_LOOK = 'cursor-pointer rounded-2xl px-3.5 py-2.75 outline-none data-highlighted:bg-menu-highlight';
 
 interface PersonMenuProps {
@@ -50,6 +58,7 @@ export function PersonMenu({ person: { name, email }, isYou, resetLink }: Person
   // Only here, and not in the cache that keeps every answer, so that closing the window forgets the link.
   const [newLink, setNewLink] = useState<string>();
 
+  const refreshLinks = () => queryClient.invalidateQueries(resetLinksQuery(api));
   const createKey = ['create-reset-link', email];
   const create = useMutation({
     mutationKey: createKey,
@@ -61,7 +70,7 @@ export function PersonMenu({ person: { name, email }, isYou, resetLink }: Person
       setIsOpen(false);
     },
     // If only the answer got lost, the link exists, and someone may want to revoke it.
-    onError: () => queryClient.invalidateQueries(resetLinksQuery(api)),
+    onError: refreshLinks,
   });
   // Also true for a request from before someone left the page and came back.
   const isCreating = useIsMutating({ mutationKey: createKey }) > 0;
@@ -142,6 +151,13 @@ export function PersonMenu({ person: { name, email }, isYou, resetLink }: Person
           }
           label="Reset link"
           link={newLink}
+          email={{
+            address: email,
+            help: `The address of ${isYou ? 'your' : 'their'} account.`,
+            // The server knows the address, and takes no other.
+            send: (token) => api.query(EmailResetLink, { token }),
+            onFailed: () => void refreshLinks(),
+          }}
           onClose={closeWindow}
         />
       )}

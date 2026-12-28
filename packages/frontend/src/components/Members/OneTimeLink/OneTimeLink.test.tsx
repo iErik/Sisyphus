@@ -1,13 +1,16 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { pressEscape } from '../../../testing/dialogs.ts';
+import { renderWithEmail } from '../../../testing/render-with-email.tsx';
 import { OneTimeLink } from './OneTimeLink.tsx';
 
 afterEach(cleanup);
 
-function open() {
+function open(send?: () => Promise<unknown>) {
   const onClose = vi.fn();
-  render(<OneTimeLink title="Ready" description="Send it" label="Link" link="https://a.example/#b" onClose={onClose} />);
+  const email = { address: 'ada@example.com', help: 'Help', send: send ?? vi.fn(), onFailed: vi.fn() };
+  const texts = { title: 'Ready', description: 'Send it', label: 'Link', link: 'https://a.example/#b' };
+  renderWithEmail(<OneTimeLink {...texts} email={email} onClose={onClose} />, send !== undefined);
   const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Link' });
   return { onClose, field, dialog: screen.getByRole<HTMLDialogElement>('dialog') };
 }
@@ -37,6 +40,42 @@ test.each([
   expect(document.activeElement).toBe(field);
   expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length]);
   expect(screen.queryByText('Copied')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+test('waits until the link is emailed, and then closes in every way', async () => {
+  const sending = Promise.withResolvers<undefined>();
+  const { onClose, dialog } = open(() => sending.promise);
+  const done = screen.getByRole('button', { name: 'Done' });
+  const lookBefore = done.className;
+  fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+  await screen.findByRole('button', { name: 'Sending…' });
+  expect(done.getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(done);
+  pressEscape(dialog);
+  expect(onClose).not.toHaveBeenCalled();
+  sending.resolve(undefined);
+  await screen.findByRole('button', { name: 'Sent' });
+  expect(done.getAttribute('aria-disabled')).toBe('false');
+  expect(done.className).not.toBe(lookBefore);
+  pressEscape(dialog);
+  fireEvent.click(done);
+  expect(onClose).toHaveBeenCalledTimes(2);
+});
+
+test('still copies the link while an email is being sent, and closes after it failed', async () => {
+  Object.assign(document, { execCommand: () => true });
+  const sending = Promise.withResolvers<undefined>();
+  const { onClose, dialog } = open(() => sending.promise);
+  fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+  await screen.findByRole('button', { name: 'Sending…' });
+  fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+  await screen.findByRole('button', { name: 'Copied' });
+  pressEscape(dialog);
+  expect(onClose).not.toHaveBeenCalled();
+  sending.reject(new Error('It failed.'));
+  await screen.findByRole('button', { name: 'Try again' });
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   expect(onClose).toHaveBeenCalledOnce();
 });

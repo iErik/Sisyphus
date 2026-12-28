@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { pressEscape } from '../../../testing/dialogs.ts';
 import { field, noteOf, sendForm } from '../../../testing/forms.ts';
 import { answerMembersPage, type Answer } from '../../../testing/members-page.ts';
@@ -8,6 +8,7 @@ import { mockFetch, openApp, server } from '../../../testing/open-app.tsx';
 const fetchMock = mockFetch();
 const DAY = 24 * 60 * 60 * 1000;
 const NOTE = 'Note (optional)';
+const EMAIL = 'Email it (optional)';
 const ANA = { id: '1', note: 'Ana, design', role: 'ADMIN', expiresAt: new Date(Date.now() + 7 * DAY) };
 const CREATED = { data: { createInvite: { link: 'https://sisyphus.example.com/invite#secret', invite: ANA } } };
 const refusal = (code: string, message: string) => ({ errors: [{ message, extensions: { code } }] });
@@ -95,4 +96,37 @@ test('leads to sign-in when the session ended in between', async () => {
   await screen.findByRole('heading', { name: 'Sign in' });
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(window.location.search).toBe(`?return=${encodeURIComponent('/members?invite=true')}`);
+});
+
+test('emails an invite by its token, and refreshes the list when that fails', async () => {
+  const sent: object[] = [];
+  const emails: Answer[] = [
+    refusal('INVITE_REVOKED', 'This invite has been revoked.'), { data: { emailInvite: { id: ANA.id } } },
+  ];
+  const invites = [list(), list(ANA), list()];
+  const canEmail = vi.fn(() => ({ data: { canEmailLinks: true } }));
+  answerMembersPage(fetchMock, (name, variables) => {
+    if (name === 'CanEmailLinks') return canEmail();
+    if (name === 'CreateInvite') return CREATED;
+    if (name === 'Invites') return invites.shift();
+    if (name !== 'EmailInvite') return undefined;
+    sent.push(variables);
+    return emails.shift();
+  });
+  openApp('/members?invite=true');
+  const createButton = await screen.findByRole('button', { name: 'Create link' });
+  // Before there's a link, so that its window doesn't grow later.
+  await waitFor(() => { expect(canEmail).toHaveBeenCalled(); });
+  fireEvent.click(createButton);
+  await screen.findByText('Ana, design');
+  await screen.findByRole('button', { name: 'Send' });
+  expect(noteOf(EMAIL)).toBe('Sends the link above to one address.');
+  sendForm({ [EMAIL]: 'noor@example.com' }, 'Send');
+  await screen.findByRole('button', { name: 'Try again' });
+  expect(noteOf(EMAIL)).toBe('This invite has been revoked.');
+  await screen.findByText(/^No open invites/);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByRole('button', { name: 'Sent' });
+  const request = { token: 'secret', email: 'noor@example.com' };
+  expect(sent).toEqual([request, request]);
 });
