@@ -25,7 +25,7 @@ COPY packages/shared packages/shared
 COPY packages/backend packages/backend
 # Files can be private to whoever cloned the repository, and the server runs as another user. Not with
 # `COPY --chmod`, because Docker 28.0 then makes folders that nobody can open.
-RUN chmod -R u=rwX,go=rX /app
+RUN chmod -R u=rwX,go=rX LICENSE package.json pnpm-lock.yaml pnpm-workspace.yaml packages
 
 # Takes only Node itself, because the node image also has npm, Yarn and Corepack.
 FROM debian:trixie-slim

@@ -246,10 +246,14 @@ Start the database, if it isn't running yet:
 docker compose up --detach --wait database
 ```
 
-Then read the whole backup, without changing anything. This has to say `The backup is complete`. If it doesn't, the file is damaged: use another backup.
+Then read both files from start to end, without changing anything. Each command has to say that its file is complete. If one doesn't, that file is damaged: use another backup.
 
 ```bash
-docker compose exec -T database pg_restore --file /dev/null < database.dump && echo "The backup is complete"
+docker compose exec -T database pg_restore --file /dev/null < database.dump && echo "The database file is complete"
+```
+
+```bash
+docker compose run --rm --no-deps -T app tar -t < attachments.tar > /dev/null && echo "The attachments file is complete"
 ```
 
 ### Put the backup back
@@ -278,10 +282,10 @@ Fill it with the backup. This shows nothing if it works. If it shows an error, t
 docker compose exec -T database pg_restore --username sisyphus --dbname sisyphus --single-transaction < database.dump
 ```
 
-Bring back the attachments:
+Delete the current attachments, and bring back the ones from the backup:
 
 ```bash
-docker compose run --rm --no-deps -T app tar -x -C /data < attachments.tar
+docker compose run --rm --no-deps -T app sh -c 'find /data/attachments -mindepth 1 -delete && tar -x -C /data' < attachments.tar
 ```
 
 Start Sisyphus. If it's newer than the backup, it updates the database now:

@@ -56,21 +56,28 @@ in_app() { compose exec -T app "$@"; }
 status_of() { curl --silent --max-time 10 --output /dev/null --write-out '%{http_code}' "$@" || true; }
 
 guide=docs/self-hosting.md
-# Writes the guide's blocks in one language under one heading to files, and prints their names.
+# Writes each of the guide's blocks that has a language to a file, and lists them: the language, the
+# heading above it and the file.
+mkdir "$work/blocks"
+awk -v folder="$work/blocks" '
+  /^ *```/ {
+    inside = !inside; file = ""; sub(/^ *```/, "")
+    if (inside && $0) { file = sprintf("%s/%03d", folder, ++count); printf "" > file; print $0 "\t" heading "\t" file }
+    next
+  }
+  !inside && /^#+ / { sub(/^#+ /, ""); heading = $0; next }
+  file { print > file }' "$guide" >"$work/list"
+# Prints the names of the files with the blocks in one language under one heading.
 find_blocks() {
-  local folder block
-  folder=$(mktemp -d "$work/blocks.XXXXXX")
-  awk -v heading="$1" -v start="\`\`\`$2" -v folder="$folder" '
-    /^ *```/ { wanted = !inside && here && $0 == start; inside = !inside; if (wanted) printf "" > (folder "/" ++count); next }
-    !inside && /^#+ / { sub(/^#+ /, ""); here = $0 == heading; if (here) found = 1; next }
-    wanted { print > (folder "/" count) }
-    END { exit !found }' "$guide" || fail "the guide has no heading '$1'"
-  [ -e "$folder/1" ] || fail "the guide has no $2 block under '$1'"
-  for block in "$folder"/*; do
+  local blocks block
+  blocks=$(awk -F '\t' -v language="$2" -v heading="$1" '$1 == language && $2 == heading { print $3 }' "$work/list")
+  [ -n "$blocks" ] || fail "the guide has no $2 block under the heading '$1'"
+  while IFS= read -r block; do
     grep -q '[^[:space:]]' "$block" || fail "the guide has an empty $2 block under '$1'"
-    echo "$block"
-  done
+  done <<<"$blocks"
+  echo "$blocks"
 }
+mode_of() { ls -l "$1" | cut -c 1-10; }
 # Stops unless a command of the guide would reach this check's own installation. Two things make sure of
 # that: the variables, and the name in the copy of compose.yml.
 check_target() {
@@ -86,10 +93,10 @@ tried=
 follow() {
   local blocks block
   blocks=$(find_blocks "$1" bash) || exit 1
-  for block in $blocks; do
+  while IFS= read -r block; do
     check_target "$block"
     (cd "$copy" && bash -euo pipefail "$block" </dev/null) || fail "a command under '$1' in the guide doesn't work: $(cat "$block")"
-  done
+  done <<<"$blocks"
   tried+="$1"$'\n'
 }
 start() {
@@ -102,13 +109,13 @@ start() {
 mkdir "$copy"
 git ls-files -z --cached --others --exclude-standard | COPYFILE_DISABLE=1 tar --null -T - -cf - |
   (umask 077 && tar -x --no-same-permissions -f - -C "$copy")
-equal 'who can read the copy' "$(ls -l "$copy/package.json" | cut -c 1-10)" '-rw-------'
+equal 'who can read the copy' "$(mode_of "$copy/package.json")" '-rw-------'
 sed "s/^name: sisyphus$/name: $project/" compose.yml >"$copy/compose.yml"
 
 echo '== Settings'
 follow 'Write the settings'
 settings=$(cat "$copy/.env")
-equal 'who can read .env' "$(ls -l "$copy/.env" | cut -c 1-10)" '-rw-------'
+equal 'who can read .env' "$(mode_of "$copy/.env")" '-rw-------'
 if (follow 'Write the settings') 2>/dev/null; then fail "the guide's command ran again over an existing file"; fi
 equal '.env after a second try' "$(cat "$copy/.env")" "$settings"
 for name in PUBLIC_URL DATABASE_PASSWORD AUTH_SECRET; do
@@ -158,19 +165,26 @@ echo '== Backup'
 query() { compose exec -T database psql --username sisyphus --no-align --tuples-only --command "$1" </dev/null; }
 follow 'Back up'
 query "update account set email = 'later@example.com'" >/dev/null
-in_app sh -c 'echo later >/data/attachments/file'
+in_app sh -c 'cd /data/attachments && echo later >file && echo new >new'
 cp "$copy"/database-*.dump "$copy/database.dump"
 cp "$copy"/attachments-*.tar "$copy/attachments.tar"
-equal 'who can read the backup' "$(ls -l "$copy"/database-*.dump | cut -c 1-10)" '-rw-------'
+equal 'who can read the backup' "$(mode_of "$copy"/database-*.dump)" '-rw-------'
 follow 'Prepare'
-# Without its end, a backup still starts like a whole one, so only reading all of it shows the damage.
-cp "$copy/database.dump" "$work/whole.dump"
-head -c $(($(wc -c <"$work/whole.dump") - 50)) "$work/whole.dump" >"$copy/database.dump"
-if (follow 'Check the backup') >/dev/null 2>&1; then fail "the guide doesn't notice a damaged backup"; fi
-cp "$work/whole.dump" "$copy/database.dump"
+# Leaves only the start of one of the files, which the guide has to notice before it deletes anything.
+check_damaged() {
+  mv "$copy/$1" "$work/whole"
+  head -c "$2" "$work/whole" >"$copy/$1"
+  if (follow 'Check the backup') >/dev/null 2>&1; then fail "the guide doesn't notice a damaged $1"; fi
+  mv "$work/whole" "$copy/$1"
+}
+# Without its end, it still starts like a whole one.
+check_damaged database.dump $(($(wc -c <"$copy/database.dump") - 50))
+# The names of the folder and the file, and a part of what's in the file.
+check_damaged attachments.tar 1026
 follow 'Check the backup'
 follow 'Put the backup back'
 check_data 'restoring over existing data'
+equal 'the attachments after restoring' "$(in_app ls /data/attachments)" file
 compose down --volumes
 follow 'Check the backup'
 follow 'Put the backup back'
@@ -212,7 +226,7 @@ yaml=$(find_blocks 'Add Caddy' yaml) || exit 1
 # The guide's own addresses may be in use here, by a real installation or another check. These are set
 # aside for tests of networks.
 range=198.$((18 + $$ / 256 % 2)).$(($$ % 256))
-sed "s/10\.213\.64\./$range./" "$yaml" >"$copy/compose.override.yml"
+sed "s/10\.213\.64\./$range./g" "$yaml" >"$copy/compose.override.yml"
 if grep -F 10.213. "$copy/compose.override.yml"; then fail "Caddy's file still has the guide's own addresses"; fi
 equal 'the services with the file from the guide' \
   "$(cd "$copy" && env -u COMPOSE_FILE docker compose --project-name "$project" config --services | sort | xargs)" 'app caddy database'
@@ -254,8 +268,8 @@ volumes() { docker volume ls --quiet --filter "label=com.docker.compose.project=
 follow 'Remove'
 equal 'its volumes after removing it' "$(volumes)" ''
 
-while read -r heading; do
+while IFS= read -r heading; do
   [[ $'\n'$tried == *$'\n'"$heading"$'\n'* ]] || fail "nothing tries the commands under '$heading' in the guide"
-done < <(awk '/^ *```/ { inside = !inside; if (inside && $0 == "```bash") print heading; next } !inside && /^#+ / { sub(/^#+ /, ""); heading = $0 }' "$guide" | uniq)
+done < <(awk -F '\t' '$1 == "bash" { print $2 }' "$work/list" | uniq)
 
 echo 'The image works'
