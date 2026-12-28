@@ -30,6 +30,20 @@ export type AccountsQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type AccountsQuery = { accounts: Array<{ name: string, email: string, role: Role }> };
 
+export type CreateResetLinkMutationVariables = Exact<{
+  email: string;
+}>;
+
+
+export type CreateResetLinkMutation = { createResetLink: { link: string, resetLink: { id: string, email: string, expiresAt: string } } };
+
+export type RevokeResetLinkMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type RevokeResetLinkMutation = { revokeResetLink: { id: string } };
+
 export type ChangeMyEmailMutationVariables = Exact<{
   email: string;
   currentPassword: string;
@@ -62,6 +76,11 @@ export type InvitesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type InvitesQuery = { invites: Array<{ id: string, note: string | null, role: Role, expiresAt: string }> };
+
+export type ResetLinksQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type ResetLinksQuery = { resetLinks: Array<{ id: string, email: string, expiresAt: string }> };
 
 export class TypedDocumentString<TResult, TVariables>
   extends String
@@ -111,6 +130,25 @@ export const AccountsDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<AccountsQuery, AccountsQueryVariables>;
+export const CreateResetLinkDocument = new TypedDocumentString(`
+    mutation CreateResetLink($email: String!) {
+  createResetLink(email: $email) {
+    link
+    resetLink {
+      id
+      email
+      expiresAt
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<CreateResetLinkMutation, CreateResetLinkMutationVariables>;
+export const RevokeResetLinkDocument = new TypedDocumentString(`
+    mutation RevokeResetLink($id: ID!) {
+  revokeResetLink(id: $id) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<RevokeResetLinkMutation, RevokeResetLinkMutationVariables>;
 export const ChangeMyEmailDocument = new TypedDocumentString(`
     mutation ChangeMyEmail($email: String!, $currentPassword: String!) {
   changeMyEmail(email: $email, currentPassword: $currentPassword) {
@@ -151,3 +189,12 @@ export const InvitesDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<InvitesQuery, InvitesQueryVariables>;
+export const ResetLinksDocument = new TypedDocumentString(`
+    query ResetLinks {
+  resetLinks {
+    id
+    email
+    expiresAt
+  }
+}
+    `) as unknown as TypedDocumentString<ResetLinksQuery, ResetLinksQueryVariables>;

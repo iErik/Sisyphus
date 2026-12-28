@@ -1,6 +1,6 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
-import { ADA, createAccount, createInvite, GRACE, inviteGrace, signIn } from './accounts.ts';
+import { ADA, createAccount, createInvite, createResetLink, GRACE, inviteGrace, signIn } from './accounts.ts';
 import { test } from './installation.ts';
 
 test('shows everyone to admins and members, opened with the keyboard alone', async ({ page }) => {
@@ -8,7 +8,12 @@ test('shows everyone to admins and members, opened with the keyboard alone', asy
   await createInvite(page, 'Contractor');
   await inviteGrace(page);
 
+  let timesAsked = 0;
+  page.on('request', (request) => {
+    if (request.postData()?.includes('resetLinks')) timesAsked++;
+  });
   for (const you of [ADA, GRACE]) {
+    timesAsked = 0;
     await page.context().clearCookies();
     await page.goto('/sign-in');
     await signIn(page, you);
@@ -24,7 +29,12 @@ test('shows everyone to admins and members, opened with the keyboard alone', asy
     await expect(page.getByRole('list').first().getByRole('listitem')).toHaveText([`AL${label(ADA)}Admin`, `GH${label(GRACE)}Member`]);
     await expect(page.getByRole('heading', { name: 'Open invites' })).toHaveCount(you === ADA ? 1 : 0);
     await expect(page.getByText('Contractor')).toHaveCount(you === ADA ? 1 : 0);
+    await expect(page.getByRole('button', { name: /^Actions/ })).toHaveCount(you === ADA ? 2 : 0);
     await expectAccessible(page);
+    expect(timesAsked).toBe(you === ADA ? 1 : 0);
+    // For the member's turn, when nobody may see it.
+    if (you === ADA) await createResetLink(page, GRACE.email);
+    else await expect(page.getByText(/reset/i)).toHaveCount(0);
   }
 });
 
@@ -38,7 +48,7 @@ test('revokes an invite with the keyboard alone, and keeps the focus where someo
   const revokeAna = page.getByRole('button', { name: 'Revoke Ana, design Expires in 7 days Member' });
   await expect(revokeAna).toBeVisible();
   await expectAccessible(page);
-  for (let press = 0; press < 4; press++) await keyboard.press('Tab');
+  for (let press = 0; press < 5; press++) await keyboard.press('Tab');
   await expect(revokeAna).toBeFocused();
 
   await keyboard.press('Enter');
@@ -148,6 +158,91 @@ test('creates an invite with the keyboard alone', async ({ page }) => {
   await expect(dialog).toBeHidden();
   await expect(focused).toHaveText('Invite people');
   await expect(page.getByRole('listitem').filter({ hasText: 'Ana, design' })).toContainText('Expires tomorrowAdmin');
+});
+
+/** Ends in the app as the admin, on an installation where Grace has an account too. */
+async function openWithTwoPeople(page: Page): Promise<void> {
+  await createAccount(page);
+  await inviteGrace(page);
+  await page.goto('/sign-in');
+  await signIn(page);
+  await expect(page.getByText(/^Connected to Sisyphus/)).toBeVisible();
+}
+
+test('creates, replaces and revokes a reset link with the keyboard alone', async ({ page }) => {
+  await openWithTwoPeople(page);
+  await page.goto('/members');
+  const { keyboard } = page;
+  const focused = page.locator(':focus');
+  const button = page.getByRole('button', { name: `Actions for ${GRACE.name}, ${GRACE.email}` });
+  const row = page.getByRole('listitem').filter({ hasText: GRACE.email });
+  const dialog = page.getByRole('dialog');
+  await expect(button).toBeVisible();
+  for (let press = 0; press < 5; press++) await keyboard.press('Tab');
+  await expect(button).toBeFocused();
+
+  const links: string[] = [];
+  for (const action of ['Create', 'Replace']) {
+    await keyboard.press('Enter');
+    await expect(focused).toHaveText(`${action} reset link`);
+    await expectAccessible(page);
+    await keyboard.press('Enter');
+    await expect(dialog).toHaveAccessibleName(`Reset link for ${GRACE.name}`);
+    await expect(focused).toHaveAccessibleName('Reset link');
+    links.push(await focused.inputValue());
+    await expectAccessible(page);
+    await keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await keyboard.press('ControlOrMeta+c');
+    await expect(dialog.getByRole('button', { name: 'Copied' })).toBeVisible();
+    await keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+    await expect(row).toContainText('Reset link expires in 23 hours');
+  }
+  const [first = '', second = ''] = links;
+  expect(first).toMatch(/\/reset#.{20}/);
+  expect(second).not.toBe(first);
+  expect(page.url() + (await page.content())).not.toContain(second.split('#')[1]);
+
+  for (const key of ['Enter', 'ArrowDown']) await keyboard.press(key);
+  await expect(focused).toHaveText('Revoke reset link');
+  await keyboard.press('Enter');
+  await expect(dialog).toHaveAccessibleName('Revoke this reset link?');
+  await expect(focused).toHaveText('Cancel');
+  await expectAccessible(page);
+  for (const key of ['Tab', 'Enter']) await keyboard.press(key);
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect(row).not.toContainText('Reset link');
+  await page.reload();
+  await expect(button).toBeVisible();
+  await expect(row).not.toContainText('Reset link');
+});
+
+test('has room for a reset link and a long name on a small phone', async ({ page }) => {
+  await openWithTwoPeople(page);
+  await createResetLink(page, GRACE.email);
+  await page.route('**/graphql', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replaceAll(GRACE.name, 'W'.repeat(60)) });
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/members');
+  const row = page.getByRole('listitem').filter({ hasText: 'WWW' });
+  const expiry = row.getByText('Reset link expires in 23 hours');
+  for (const part of [expiry, row.getByText('Member'), row.getByRole('button')]) {
+    await expect(part).toBeInViewport({ ratio: 1 });
+  }
+  // On one line.
+  expect((await expiry.boundingBox())?.height).toBeLessThan(25);
+  const isWider = (element: Element) => element.scrollWidth > element.clientWidth;
+  await row.getByRole('button').click();
+  await expect(page.getByRole('menu')).toBeInViewport({ ratio: 1 });
+  expect(await page.locator('html').evaluate(isWider)).toBe(false);
+  // The title of the window has room for all of the name.
+  await page.getByRole('menuitem', { name: 'Replace reset link' }).click();
+  expect(await page.getByRole('dialog', { name: /WWW/ }).evaluate(isWider)).toBe(false);
 });
 
 for (const hostname of ['127.0.0.1', 'sisyphus.test']) {

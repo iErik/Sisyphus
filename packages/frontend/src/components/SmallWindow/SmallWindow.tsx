@@ -52,7 +52,7 @@ export function SmallWindow({ title, description, staysOpen, onClose, children }
         focused?.focus();
       }}
     >
-      <h2 id={`${id}-title`} className="text-[28px]/[34px] font-medium tracking-[-0.02em]">
+      <h2 id={`${id}-title`} className="text-[28px]/[34px] font-medium tracking-[-0.02em] wrap-anywhere">
         {title}
       </h2>
       <p id={`${id}-description`} className="mt-3 text-[15px]/6 wrap-anywhere text-notice">
