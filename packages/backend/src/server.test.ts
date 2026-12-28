@@ -1,16 +1,15 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { connect } from 'node:net';
+import { connect, Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { startServer } from './server.ts';
 import { AUTH_SETTINGS } from './testing/auth-settings.ts';
-import { findFreePort } from './testing/find-free-port.ts';
 import { startRawServer } from './testing/mail-server.ts';
 import { writeMigrations } from './testing/sample-migrations.ts';
 import { useTestDatabase } from './testing/test-database.ts';
@@ -20,7 +19,7 @@ const growing = useTestDatabase();
 const failing = useTestDatabase();
 const stopping = useTestDatabase();
 const limited = useTestDatabase();
-const ENVIRONMENT = { PUBLIC_URL: AUTH_SETTINGS.publicUrl, AUTH_SECRET: AUTH_SETTINGS.authSecret };
+const ENVIRONMENT = { PORT: '0', PUBLIC_URL: AUTH_SETTINGS.publicUrl, AUTH_SECRET: AUTH_SETTINGS.authSecret };
 let migrations: string;
 
 beforeEach(async () => {
@@ -28,6 +27,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await rm(migrations, { recursive: true });
 });
 
@@ -53,6 +53,33 @@ async function query(url: string, statement: string): Promise<unknown[]> {
 function spawnEntryPoint(environment: NodeJS.ProcessEnv) {
   const file = fileURLToPath(new URL('index.ts', import.meta.url));
   return spawn(process.execPath, [file], { env: environment });
+}
+
+/** Runs it until the test ends. If it never accepts requests, this fails with what it said. */
+async function startEntryPoint(environment: NodeJS.ProcessEnv) {
+  const server = spawnEntryPoint(environment);
+  onTestFinished(() => void server.kill('SIGKILL'));
+  let [output, errors] = ['', ''];
+  server.stdout.setEncoding('utf8').on('data', (data: string) => { output += data; });
+  server.stderr.setEncoding('utf8').on('data', (data: string) => { errors += data; });
+  const port = await new Promise<number>((resolve, reject) => {
+    const fail = (problem: string) => {
+      reject(new Error(`The server ${problem}. It said: ${output}${errors}`));
+    };
+    // Less than these tests get, so that they fail with this instead.
+    const timer = setTimeout(fail, 10_000, "didn't start within 10 seconds");
+    server.once('close', () => {
+      clearTimeout(timer);
+      fail('stopped before it accepted requests');
+    });
+    server.stdout.on('data', () => {
+      const line = /^Sisyphus is listening on port (\d+)\n/m.exec(output);
+      if (!line) return;
+      clearTimeout(timer);
+      resolve(Number(line[1]));
+    });
+  });
+  return { server, port, errors: () => errors };
 }
 
 async function runEntryPoint(environment: NodeJS.ProcessEnv) {
@@ -82,15 +109,16 @@ test('applies new migrations at each start, and nothing twice', async () => {
 });
 
 test("doesn't start when a migration fails", async () => {
-  const port = await findFreePort();
+  // Every way to open a port goes through this, also an HTTP server's.
+  const listen = vi.spyOn(Server.prototype, 'listen');
   await writeStatements(['create table half_done (id int);', 'not sql;']);
 
   await expect(
-    startServer({ databaseUrl: failing.url, port, ...AUTH_SETTINGS, isDevelopment: false }, { migrationsFolder: migrations }),
+    startServer({ databaseUrl: failing.url, port: 0, ...AUTH_SETTINGS, isDevelopment: false }, { migrationsFolder: migrations }),
   ).rejects.toThrow(
     "Can't apply the database migrations",
   );
-  await expect(fetch(`http://127.0.0.1:${port.toString()}/health`)).rejects.toThrow();
+  expect(listen).not.toHaveBeenCalled();
   expect(await query(failing.url, "select to_regclass('half_done') as name")).toEqual([{ name: null }]);
 });
 
@@ -113,9 +141,8 @@ test('exits with an error without the web UI, before it needs the database', asy
 });
 
 test("exits with an error that hides the password when it can't reach the database", async () => {
-  const port = await findFreePort();
   const { errors, exitCode } = await runEntryPoint({
-    DATABASE_URL: `postgres://sisyphus:secret@127.0.0.1:${port.toString()}/sisyphus`,
+    DATABASE_URL: 'postgres://sisyphus:secret@127.0.0.1:1/sisyphus',
     ...ENVIRONMENT,
   });
   expect(exitCode).toBe(1);
@@ -124,65 +151,46 @@ test("exits with an error that hides the password when it can't reach the databa
 });
 
 test('stops cleanly on two signals, even with a request that never finishes', async () => {
-  const port = await findFreePort();
-  const server = spawnEntryPoint({ DATABASE_URL: stopping.url, PORT: port.toString(), ...ENVIRONMENT });
-  const errors = text(server.stderr);
-  await once(server.stdout, 'data');
+  const { server, port, errors } = await startEntryPoint({ DATABASE_URL: stopping.url, ...ENVIRONMENT });
 
   const client = connect(port, '127.0.0.1');
   client.on('error', () => undefined);
+  onTestFinished(() => void client.destroy());
   client.write('GET /health HTTP/1.1\r\n');
   // An answer on a second connection shows that the server has seen the first one.
   await fetch(`http://127.0.0.1:${port.toString()}/health`);
 
-  try {
-    const exited = once(server, 'exit', { signal: AbortSignal.timeout(8000) });
-    server.kill('SIGINT');
-    server.kill('SIGTERM');
-    await exited;
-    expect(await errors).toBe('');
-    expect(server.exitCode).toBe(0);
-  } finally {
-    client.destroy();
-    server.kill('SIGKILL');
-  }
+  const exited = once(server, 'close', { signal: AbortSignal.timeout(8000) });
+  server.kill('SIGINT');
+  server.kill('SIGTERM');
+  await exited;
+  expect(errors()).toBe('');
+  expect(server.exitCode).toBe(0);
 }, 15_000);
 
 const MAIL = { SMTP_HOST: 'localhost', SMTP_FROM: 'sisyphus@example.com', SMTP_ENCRYPTION: 'off' };
 
 test('starts without a working mail server, and warns about it', async () => {
-  const [port, closedPort] = [await findFreePort(), await findFreePort()];
-  const environment = { DATABASE_URL: stopping.url, PORT: port.toString(), ...ENVIRONMENT };
-  const server = spawnEntryPoint({ ...environment, ...MAIL, SMTP_PORT: closedPort.toString() });
-  try {
-    await once(server.stdout, 'data');
-    const [warning] = (await once(server.stderr, 'data')) as [Buffer];
-    expect(warning.toString()).toMatch(/^Can't send email: ECONNREFUSED.*\n$/);
-    expect((await fetch(`http://127.0.0.1:${port.toString()}/health`)).status).toBe(200);
-  } finally {
-    server.kill('SIGKILL');
-  }
+  const environment = { DATABASE_URL: stopping.url, ...ENVIRONMENT };
+  const { port, errors } = await startEntryPoint({ ...environment, ...MAIL, SMTP_PORT: '1' });
+  await vi.waitFor(() => {
+    expect(errors()).toMatch(/^Can't send email: ECONNREFUSED.*\n$/);
+  }, 5000);
+  expect((await fetch(`http://127.0.0.1:${port.toString()}/health`)).status).toBe(200);
 }, 15_000);
 
 test("stops at once while the mail server hasn't answered yet", async () => {
-  const port = await findFreePort();
   const mailServer = await startRawServer(() => undefined);
-  const environment = { DATABASE_URL: stopping.url, PORT: port.toString(), ...ENVIRONMENT };
-  const server = spawnEntryPoint({ ...environment, ...MAIL, SMTP_PORT: mailServer.port.toString() });
-  const errors = text(server.stderr);
-  try {
-    await once(server.stdout, 'data');
-    await vi.waitFor(() => {
-      expect(mailServer.sockets).toHaveLength(1);
-    });
-    const exited = once(server, 'exit', { signal: AbortSignal.timeout(1500) });
-    server.kill('SIGTERM');
-    await exited;
-    expect([server.exitCode, await errors]).toEqual([0, '']);
-  } finally {
-    server.kill('SIGKILL');
-    await mailServer.close();
-  }
+  onTestFinished(mailServer.close);
+  const environment = { DATABASE_URL: stopping.url, ...ENVIRONMENT };
+  const { server, errors } = await startEntryPoint({ ...environment, ...MAIL, SMTP_PORT: mailServer.port.toString() });
+  await vi.waitFor(() => {
+    expect(mailServer.sockets).toHaveLength(1);
+  });
+  const exited = once(server, 'close', { signal: AbortSignal.timeout(1500) });
+  server.kill('SIGTERM');
+  await exited;
+  expect([server.exitCode, errors()]).toEqual([0, '']);
 }, 15_000);
 
 // The library skips some of its own checks in tests, so this runs the server as in production.
@@ -191,34 +199,27 @@ test.each([
   ['the address that a trusted proxy gives', '127.0.0.1, ::1', '203.0.113.', 200],
   ['one shared count when a trusted proxy sends nonsense', '127.0.0.1, ::1', 'nonsense-', 429],
 ])('limits sign-ins by %s', async (_, TRUSTED_PROXIES, address, last) => {
-  const port = await findFreePort();
-  const server = spawnEntryPoint({
+  const { port } = await startEntryPoint({
     DATABASE_URL: limited.url,
-    PORT: port.toString(),
     NODE_ENV: 'production',
     TRUSTED_PROXIES,
     ...ENVIRONMENT,
   });
-  try {
-    await once(server.stdout, 'data');
-    const post = async (path: string, from: string) => {
-      const response = await fetch(`http://127.0.0.1:${port.toString()}/auth/${path}`, {
-        method: 'POST',
-        headers: {
-          'x-forwarded-for': from,
-          'x-real-ip': from,
-          'x-sisyphus-addresses': from,
-          forwarded: `for=${from}`,
-        },
-        body: JSON.stringify({ name: 'Ada', email: 'ada@example.com', password: 'push the boulder up' }),
-      });
-      return response.status;
-    };
-    await post('setup', `${address}1`);
-    const statuses = [];
-    for (let time = 1; time <= 6; time++) statuses.push(await post('sign-in', address + time.toString()));
-    expect(statuses).toEqual([200, 200, 200, 200, 200, last]);
-  } finally {
-    server.kill('SIGKILL');
-  }
+  const post = async (path: string, from: string) => {
+    const response = await fetch(`http://127.0.0.1:${port.toString()}/auth/${path}`, {
+      method: 'POST',
+      headers: {
+        'x-forwarded-for': from,
+        'x-real-ip': from,
+        'x-sisyphus-addresses': from,
+        forwarded: `for=${from}`,
+      },
+      body: JSON.stringify({ name: 'Ada', email: 'ada@example.com', password: 'push the boulder up' }),
+    });
+    return response.status;
+  };
+  await post('setup', `${address}1`);
+  const statuses = [];
+  for (let time = 1; time <= 6; time++) statuses.push(await post('sign-in', address + time.toString()));
+  expect(statuses).toEqual([200, 200, 200, 200, 200, last]);
 }, 15_000);

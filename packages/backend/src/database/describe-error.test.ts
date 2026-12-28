@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { expect, test } from 'vitest';
-import { findFreePort } from '../testing/find-free-port.ts';
 import { openDatabase } from './database.ts';
 import { describeError } from './describe-error.ts';
 
@@ -25,8 +24,7 @@ test('describes an error without a stack', () => {
 });
 
 test('says why the database is unreachable', async () => {
-  const port = (await findFreePort()).toString();
-  const database = openDatabase(`postgres://ada:hunter2@localhost:${port}/sisyphus`);
+  const database = openDatabase('postgres://ada:hunter2@localhost:1/sisyphus');
   const query = await database.execute(sql`select 1`).catch(describeError);
   expect(query).toMatch(/^A query failed: connect ECONNREFUSED/);
   const transaction = await database.transaction(() => Promise.resolve()).catch(describeError);

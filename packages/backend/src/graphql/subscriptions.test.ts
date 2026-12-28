@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { startServer, type Server } from '../server.ts';
 import { ADA, browserHeaders } from '../testing/accounts-app.ts';
 import { AUTH_SETTINGS } from '../testing/auth-settings.ts';
-import { findFreePort } from '../testing/find-free-port.ts';
 import { readStream } from '../testing/read-stream.ts';
 import { createSampleSchema } from '../testing/sample-schema.ts';
 import { useTestDatabase } from '../testing/test-database.ts';
@@ -14,14 +13,13 @@ let activity: { opened: number; closed: number };
 let newsListeners: Set<unknown>;
 
 beforeEach(async () => {
-  const port = await findFreePort();
   const sample = createSampleSchema();
   ({ activity, newsListeners } = sample);
   server = await startServer(
-    { databaseUrl: url, port, ...AUTH_SETTINGS, isDevelopment: false },
+    { databaseUrl: url, port: 0, ...AUTH_SETTINGS, isDevelopment: false },
     { schema: sample.schema },
   );
-  endpoint = `http://127.0.0.1:${port.toString()}/graphql`;
+  endpoint = `http://127.0.0.1:${server.port.toString()}/graphql`;
 });
 
 afterEach(() => server.close());
