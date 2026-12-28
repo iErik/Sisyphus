@@ -15,7 +15,7 @@ COPY --chmod=u=rwX,go=rX packages/shared/package.json packages/shared/
 
 FROM packages AS web-ui
 RUN pnpm install --frozen-lockfile
-COPY --chmod=u=rwX,go=rX packages packages
+COPY packages packages
 RUN pnpm --filter @sisyphus/frontend build
 
 # Keeps the workspace's folders. `pnpm deploy` would copy packages/shared into node_modules, where Node
@@ -32,7 +32,7 @@ COPY --chmod=u=rwX,go=rX LICENSE ./
 COPY --from=server-packages /app ./
 COPY --chmod=u=rwX,go=rX packages/shared packages/shared
 COPY --chmod=u=rwX,go=rX packages/backend packages/backend
-COPY --from=web-ui /app/packages/frontend/dist packages/frontend/dist
+COPY --chmod=u=rwX,go=rX --from=web-ui /app/packages/frontend/dist packages/frontend/dist
 # A new volume belongs to whoever owns the folder it covers.
 RUN install --directory --owner=sisyphus --group=sisyphus /data/attachments
 ENV NODE_ENV=production WEB_UI_FOLDER=/app/packages/frontend/dist
