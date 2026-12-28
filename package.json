@@ -18,7 +18,7 @@
     "db:check": "pnpm --filter @sisyphus/backend db:check",
     "schema:generate": "pnpm --filter @sisyphus/backend schema:generate",
     "queries:generate": "pnpm --filter @sisyphus/frontend queries:generate",
-    "lint": "eslint . && actionlint",
+    "lint": "eslint . && actionlint && shellcheck --severity warning scripts/*.sh",
     "typecheck": "pnpm --recursive typecheck && tsc --project browser-tests && tsc --project scripts",
     "test": "vitest run",
     "test:browser": "playwright test --config browser-tests",

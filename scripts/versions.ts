@@ -67,12 +67,11 @@ export function imageTags(version: Version, released: Version[]): string[] {
   if (version.preRelease.length > 0) return [exact];
   const [major, minor] = version.numbers;
   const newer = released.filter((other) => other.preRelease.length === 0 && compareVersions(other, version) > 0);
-  const isNewest = (length: number) =>
-    !newer.some(({ numbers }) => numbers.slice(0, length).join() === version.numbers.slice(0, length).join());
+  const isNewestOf = (...start: number[]) => !newer.some(({ numbers }) => start.every((number, index) => number === numbers[index]));
   return [
     exact,
-    ...(isNewest(2) ? [`${major.toString()}.${minor.toString()}`] : []),
-    ...(major > 0 && isNewest(1) ? [major.toString()] : []),
-    ...(isNewest(0) ? ['latest'] : []),
+    ...(isNewestOf(major, minor) ? [`${major.toString()}.${minor.toString()}`] : []),
+    ...(major > 0 && isNewestOf(major) ? [major.toString()] : []),
+    ...(isNewestOf() ? ['latest'] : []),
   ];
 }

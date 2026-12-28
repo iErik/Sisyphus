@@ -83,6 +83,7 @@ test('the first release can have the version in the code, without a commit', () 
 test.each<[string, () => unknown, string[], string]>([
   ['an invalid version', () => undefined, ['0.2'], "isn't a version"],
   ['no version', () => undefined, [], 'Usage'],
+  ['an unknown option', () => undefined, ['patch', '--dry-run'], "Unknown option '--dry-run'"],
   ['another branch', () => git('switch', '--create', 'other'), ['patch'], 'Switch to master'],
   ['a changed file', () => { writeFileSync(versionFile(), '{"version":"0.1.0"}'); }, ['patch'], 'Commit or remove'],
   ['a new file', () => { writeFileSync(join(work, 'new'), ''); }, ['patch'], 'Commit or remove'],
@@ -97,6 +98,7 @@ test.each<[string, () => unknown, string[], string]>([
   const before = state();
   const { status, output } = release(...args, '--push');
   expect(output).toContain(message);
+  expect(output).not.toContain('    at ');
   expect([status, state()]).toEqual([1, before]);
 });
 

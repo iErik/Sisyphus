@@ -19,6 +19,7 @@ done
 # Only a clear "not found" means that the version isn't published yet. After any other error, such as a
 # registry that's down for a moment, publishing could replace it.
 errors=$(mktemp)
+trap 'rm -f "$errors"' EXIT
 if published=$(docker buildx imagetools inspect --format '{{range .Manifest.Manifests}}{{println .Digest}}{{end}}' "$image:$version" 2>"$errors"); then
   [ "$(sort <<<"$published")" = "$(printf '%s\n' "${digests[@]}" | sort)" ] ||
     fail "$image:$version is already published, with another image. Release a new version instead."

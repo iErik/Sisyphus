@@ -4,10 +4,8 @@ import { parseArgs } from 'node:util';
 import { compareVersions, formatVersion, newestVersion, nextVersion, parseVersion, type Step, type Version } from './versions.ts';
 
 // The server reads its version from here too.
-export const VERSION_FILE = 'packages/backend/package.json';
+const VERSION_FILE = 'packages/backend/package.json';
 const USAGE = 'Usage: pnpm release <version, patch, minor or major> [--push]';
-
-class Refusal extends Error {}
 
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
@@ -23,26 +21,26 @@ export function readVersion(): string {
 function release(): void {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { push: { type: 'boolean' } } });
   const [wanted, ...others] = positionals;
-  if (!wanted || others.length > 0) throw new Refusal(USAGE);
+  if (!wanted || others.length > 0) throw new Error(USAGE);
   const isStep = (text: string): text is Step => ['patch', 'minor', 'major'].includes(text);
 
-  if (git('branch', '--show-current') !== 'master') throw new Refusal('Switch to master first.');
-  if (git('status', '--porcelain')) throw new Refusal('Commit or remove your changes first.');
+  if (git('branch', '--show-current') !== 'master') throw new Error('Switch to master first.');
+  if (git('status', '--porcelain')) throw new Error('Commit or remove your changes first.');
   git('fetch', '--quiet', '--tags', 'origin', '+refs/heads/master:refs/remotes/origin/master');
   if (git('rev-parse', 'HEAD') !== git('rev-parse', 'origin/master')) {
-    throw new Refusal('Your master is not the same as the one on GitHub. Pull or push first.');
+    throw new Error('Your master is not the same as the one on GitHub. Pull or push first.');
   }
 
   const inCode = parseVersion(readVersion());
-  if (!inCode) throw new Refusal(`The version in ${VERSION_FILE} isn't valid.`);
+  if (!inCode) throw new Error(`The version in ${VERSION_FILE} isn't valid.`);
   const released = releasedVersions();
   const version = isStep(wanted) ? nextVersion(wanted, released, inCode) : parseVersion(wanted);
-  if (!version) throw new Refusal(`"${wanted}" isn't a version, such as 0.2.0 or 0.2.0-rc.1.\n${USAGE}`);
+  if (!version) throw new Error(`"${wanted}" isn't a version, such as 0.2.0 or 0.2.0-rc.1.\n${USAGE}`);
   const text = formatVersion(version);
   // Not compared with the version in the code, which may never have been released.
   const newest = newestVersion(released);
   if (newest && compareVersions(version, newest) <= 0) {
-    throw new Refusal(`${text} has to be higher than ${formatVersion(newest)}, which already has a tag.`);
+    throw new Error(`${text} has to be higher than ${formatVersion(newest)}, which already has a tag.`);
   }
 
   const tag = `v${text}`;
@@ -66,8 +64,7 @@ if (import.meta.main) {
   try {
     release();
   } catch (error) {
-    const { stderr } = error as { stderr?: string };
-    console.error(error instanceof Refusal ? error.message : (stderr ?? error));
+    console.error((error as { stderr?: string }).stderr?.trim() || (error as Error).message);
     process.exitCode = 1;
   }
 }

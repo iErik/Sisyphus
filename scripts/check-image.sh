@@ -121,7 +121,12 @@ sed "s/^name: sisyphus$/name: $project/" compose.yml >"$copy/compose.yml"
 version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' packages/backend/package.json)
 if [ "$image" ]; then
   image_id=$(docker image inspect --format '{{.Id}}' "$image") || fail "there is no image $image on this machine"
-  version=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image")
+  label() { docker image inspect --format "{{index .Config.Labels \"org.opencontainers.image.$1\"}}" "$image"; }
+  # Only a release adds labels, and then all of them.
+  if [ "${GITHUB_REF_TYPE-}" = tag ] || [ "$(label version)" ]; then
+    for name in source version revision created licenses; do [ "$(label $name)" ] || fail "it has no label '$name'"; done
+    version=$(label version)
+  fi
   echo "services: { app: { image: '$image', pull_policy: never, build: !reset null } }" >"$copy/compose.check.yml"
   COMPOSE_FILE+=:$copy/compose.check.yml
 fi
