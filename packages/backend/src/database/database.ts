@@ -2,7 +2,7 @@ import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
-import { readIndex } from './migration-index.ts';
+import { type MigrationEntry, readIndex } from './migration-index.ts';
 
 export type Database = NodePgDatabase & { $client: pg.Pool };
 
@@ -46,12 +46,38 @@ export async function requireConnection(database: Database): Promise<void> {
   });
 }
 
+/** What Drizzle records about each migration that it applied. It leaves out the name. */
+interface AppliedMigration {
+  hash: string;
+  when: number;
+}
+
 /**
- * Applies the migrations that this database doesn't have yet. If Drizzle would skip one of them, this
- * fails before changing anything.
+ * Applies the migrations that this database doesn't have yet. It fails before changing anything if the
+ * database has one that this version doesn't know, or if Drizzle would skip one. In development, where
+ * branches often share a database, an unknown one is only a warning.
  */
-export async function applyMigrations(database: Database, folder: string): Promise<void> {
-  const skipped = await findSkippedMigrations(database, folder);
+export async function applyMigrations(
+  database: Database,
+  folder: string,
+  { isDevelopment = false } = {},
+): Promise<void> {
+  const applied = await readAppliedMigrations(database);
+  const entries = await readIndex(folder);
+
+  if (applied.some(({ when }) => !entries.some((entry) => entry.when === when))) {
+    if (!isDevelopment) {
+      throw new Error(
+        'A newer version of Sisyphus has already changed this database. Nothing was changed now. ' +
+          'Use the newer version again, or restore a backup from before the update.',
+      );
+    }
+    console.warn(
+      "This database has migrations that this branch doesn't have, probably from another branch. " +
+        'Something could fail. To avoid this, give this worktree a database of its own, as the README describes.',
+    );
+  }
+  const skipped = findSkippedMigrations(applied, entries, folder);
   if (skipped.length > 0) {
     throw new Error(
       `This database would never get ${skipped.join(', ')}, because it already has a later migration. ` +
@@ -61,8 +87,7 @@ export async function applyMigrations(database: Database, folder: string): Promi
   await migrate(database, { migrationsFolder: folder });
 }
 
-/** Drizzle ignores migrations that aren't dated later than the last one the database has. */
-async function findSkippedMigrations(database: Database, folder: string): Promise<string[]> {
+async function readAppliedMigrations(database: Database): Promise<AppliedMigration[]> {
   const table = await database.$client.query<{ exists: boolean }>(
     "select to_regclass('drizzle.__drizzle_migrations') is not null as exists",
   );
@@ -70,12 +95,19 @@ async function findSkippedMigrations(database: Database, folder: string): Promis
   const { rows } = await database.$client.query<{ hash: string; created_at: string }>(
     'select hash, created_at from drizzle.__drizzle_migrations',
   );
-  const applied = rows.map(({ hash, created_at }) => ({ hash, when: Number(created_at) }));
+  return rows.map(({ hash, created_at }) => ({ hash, when: Number(created_at) }));
+}
+
+/** Drizzle ignores migrations that aren't dated later than the last one the database has. */
+function findSkippedMigrations(
+  applied: AppliedMigration[],
+  entries: MigrationEntry[],
+  folder: string,
+): string[] {
   const last = Math.max(...applied.map(({ when }) => when));
 
   // Drizzle reads the files in the order of its index, but leaves out their names.
   const files = readMigrationFiles({ migrationsFolder: folder });
-  const entries = await readIndex(folder);
   return entries
     .filter(({ when }, position) => {
       if (when > last) return false;

@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { type SampleMigration, writeMigrations } from '../testing/sample-migrations.ts';
 import { useTestDatabase } from '../testing/test-database.ts';
 import { applyMigrations, type Database, openDatabase } from './database.ts';
@@ -11,6 +11,7 @@ let database: Database;
 let folder: string;
 
 beforeEach(async () => {
+  vi.restoreAllMocks();
   database = openDatabase(url);
   folder = await mkdtemp(join(tmpdir(), 'sisyphus-migrations-'));
 });
@@ -54,8 +55,15 @@ test.each([
 ])('changes nothing when it would skip a migration %s', async (_, migrations, skipped) => {
   await apply(first, third);
   const records = await readRecords();
+  const warn = vi.spyOn(console, 'warn');
 
-  await expect(apply(...migrations)).rejects.toThrow(`This database would never get ${skipped}, because`);
+  await writeMigrations(folder, migrations);
+  for (const isDevelopment of [false, true]) {
+    await expect(applyMigrations(database, folder, { isDevelopment })).rejects.toThrow(
+      `This database would never get ${skipped}, because`,
+    );
+  }
+  expect(warn).not.toHaveBeenCalled();
   expect(await readTables()).toEqual(['first', 'third']);
   expect(await readRecords()).toEqual(records);
 });
@@ -74,8 +82,45 @@ test('applies everything when an earlier start recorded nothing', async () => {
   expect(await readTables()).toEqual(['first']);
 });
 
-test('accepts a database with newer migrations than the code', async () => {
-  await apply(first, second, third);
+const fourth = { tag: 'fourth', when: 40 };
+
+test.each([
+  ['newer', [first, second], [first]],
+  ['older than the last known one', [first, second, third], [first, third]],
+  ['older, next to one it would apply', [first, second, third], [first, third, fourth]],
+  ['newer, next to one it would skip', [first, third], [first, second]],
+])('changes nothing when the database has an unknown migration that is %s', async (_, applied, known) => {
+  await apply(...applied);
+  const [tables, records] = [await readTables(), await readRecords()];
+
+  await expect(apply(...known)).rejects.toThrow('A newer version of Sisyphus has already changed this database.');
+  expect(await readTables()).toEqual(tables);
+  expect(await readRecords()).toEqual(records);
+});
+
+test('in development, warns about an unknown migration and applies its own', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   await apply(first, second);
-  expect(await readRecords()).toHaveLength(3);
+  await writeMigrations(folder, [first, third]);
+  await applyMigrations(database, folder, { isDevelopment: true });
+  expect(warn).toHaveBeenCalledOnce();
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("migrations that this branch doesn't have"));
+  expect(await readTables()).toEqual(['first', 'second', 'third']);
+});
+
+test('in development, still refuses to skip a migration when another one is unknown', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  await apply(first, third);
+  await writeMigrations(folder, [first, second]);
+  await expect(applyMigrations(database, folder, { isDevelopment: true })).rejects.toThrow(
+    'This database would never get second, because',
+  );
+  expect(warn).toHaveBeenCalledOnce();
+  expect(await readTables()).toEqual(['first', 'third']);
+});
+
+test('knows a migration by its date, even if its SQL changed', async () => {
+  await apply(first, second);
+  await apply(first, { ...second, sql: '-- Something else' });
+  expect(await readRecords()).toHaveLength(2);
 });

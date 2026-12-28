@@ -44,7 +44,7 @@ export async function startServer(
   const database = openDatabase(config.databaseUrl);
   try {
     await requireConnection(database);
-    await applyMigrations(database, migrationsFolder).catch((error: unknown) => {
+    await applyMigrations(database, migrationsFolder, config).catch((error: unknown) => {
       throw new Error("Can't apply the database migrations", { cause: error });
     });
 

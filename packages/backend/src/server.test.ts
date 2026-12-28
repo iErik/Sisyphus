@@ -18,6 +18,7 @@ import { useTestDatabase } from './testing/test-database.ts';
 // One each, because a database remembers which migrations it has.
 const growing = useTestDatabase();
 const failing = useTestDatabase();
+const newer = useTestDatabase();
 const stopping = useTestDatabase();
 const limited = useTestDatabase();
 const ENVIRONMENT = { PUBLIC_URL: AUTH_SETTINGS.publicUrl, AUTH_SECRET: AUTH_SETTINGS.authSecret };
@@ -79,6 +80,27 @@ test('applies new migrations at each start, and nothing twice', async () => {
   await writeStatements([first, second]);
   await start();
   expect(await query(growing.url, 'select id from boulder order by id')).toEqual([{ id: 1 }, { id: 2 }]);
+});
+
+test('starts on a database from a newer version only in development', async () => {
+  const start = async (isDevelopment: boolean) => {
+    const config = { databaseUrl: newer.url, port: 0, ...AUTH_SETTINGS, isDevelopment };
+    const server = await startServer(config, { migrationsFolder: migrations });
+    await server.close();
+  };
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  await writeStatements(['select 1;', 'select 2;']);
+  await start(false);
+  await writeStatements(['select 1;']);
+
+  await expect(start(false)).rejects.toMatchObject({
+    message: "Can't apply the database migrations",
+    cause: { message: expect.stringContaining('A newer version of Sisyphus') as string },
+  });
+  expect(warn).not.toHaveBeenCalled();
+  await start(true);
+  expect(warn).toHaveBeenCalledOnce();
+  warn.mockRestore();
 });
 
 test("doesn't start when a migration fails", async () => {
