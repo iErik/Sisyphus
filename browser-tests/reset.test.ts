@@ -62,6 +62,34 @@ test('sets a new password with the keyboard alone, and signs in with it', async 
   await expectAccessible(page);
 });
 
+test('leads from the members page to signing in with a new password', async ({ page, browser, baseURL }) => {
+  await createAccount(page);
+  await inviteGrace(page);
+  await page.goto('/sign-in');
+  await signIn(page, ADA);
+  await menuButton(page, ADA).click();
+  await page.getByRole('menuitem', { name: 'Members' }).click();
+  await page.getByRole('button', { name: `Actions for ${GRACE.name}, ${GRACE.email}` }).click();
+  await page.getByRole('menuitem', { name: 'Create reset link' }).click();
+  const link = await page.getByRole('textbox', { name: 'Reset link' }).inputValue();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByText(/^Reset link expires/)).toBeVisible();
+
+  await using context = await browser.newContext({ baseURL: baseURL ?? '' });
+  const guest = await context.newPage();
+  await guest.goto(link);
+  await newPassword(guest).fill(NEW_PASSWORD);
+  await guest.keyboard.press('Enter');
+  await expect(guest.getByRole('alert')).toHaveText(CHANGED);
+  await signIn(guest, { ...GRACE, password: NEW_PASSWORD });
+  await expect(menuButton(guest, GRACE)).toBeVisible();
+
+  // The admin sees that the link is gone, and stays signed in.
+  await page.reload();
+  await expect(page.getByRole('button', { name: `Actions for ${GRACE.name}, ${GRACE.email}` })).toBeVisible();
+  await expect(page.getByText(/^Reset link expires/)).toBeHidden();
+});
+
 test('signs the account out in every tab, and in other browsers', async ({ page, context, browser, baseURL }) => {
   await createAccount(page);
   await using elsewhere = await browser.newContext({ baseURL: baseURL ?? '' });
