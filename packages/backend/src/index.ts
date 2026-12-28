@@ -4,7 +4,7 @@ import { startServer } from './server.ts';
 try {
   const config = readConfig(process.env);
   const server = await startServer(config);
-  console.log(`Sisyphus is listening on port ${config.port.toString()}`);
+  console.log(`Sisyphus is listening on port ${server.port.toString()}`);
 
   const stop = () => void server.close();
   process.once('SIGINT', stop);

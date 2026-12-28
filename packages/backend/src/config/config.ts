@@ -16,7 +16,7 @@ const variables = z.object({
     .string()
     .regex(/^\d+$/, 'must be a port number')
     .transform(Number)
-    .refine((port) => port >= 1 && port <= 65_535, 'must be between 1 and 65535')
+    .refine((port) => port <= 65_535, 'must be between 1 and 65535')
     .default(DEFAULT_PORT),
   PUBLIC_URL: z.string().transform((value, context) => {
     const url = URL.parse(value);
@@ -51,6 +51,7 @@ function isMapped(entry: string): boolean {
 
 export interface Config {
   databaseUrl: string;
+  /** With 0, the system picks a free one. */
   port: number;
   /** Where people open Sisyphus in a browser, written the way browsers send it: without a final slash. */
   publicUrl: string;
@@ -77,6 +78,12 @@ export function readConfig(environment: NodeJS.ProcessEnv): Config {
     throw new Error(`Invalid configuration: ${problems.join('; ')}`);
   }
   const isDevelopment = result.data.NODE_ENV === 'development';
+  if (isDevelopment && result.data.PORT === 0) {
+    throw new Error(
+      "Invalid configuration: PORT can't be 0 in development, because the server has to know its " +
+        'address before it starts',
+    );
+  }
   if (!isDevelopment && result.data.AUTH_SECRET === PUBLIC_SECRET) {
     throw new Error(
       'Invalid configuration: AUTH_SECRET is the public one from .env.example, which only works in ' +

@@ -74,8 +74,15 @@ test('names every variable that is missing or invalid', () => {
   );
 });
 
-test.each(['', '0', '65536', '-1', '80.5'])('rejects %j as a port', (PORT) => {
+test.each(['', '65536', '-1', '80.5'])('rejects %j as a port', (PORT) => {
   expect(() => readConfig({ ...required, PORT })).toThrow('PORT must be');
+});
+
+test('lets the system pick a port, except in development', () => {
+  expect(readConfig({ ...required, PORT: '0' }).port).toBe(0);
+  expect(readConfig({ ...required, PORT: '0', NODE_ENV: 'production' }).port).toBe(0);
+  const read = () => readConfig({ ...required, PORT: '0', NODE_ENV: 'development' });
+  expect(read).toThrow("Invalid configuration: PORT can't be 0 in development");
 });
 
 test.each(['mysql://user:secret@localhost/db', 'user:secret@localhost', ''])(
