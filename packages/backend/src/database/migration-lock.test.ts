@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { type SampleMigration, writeMigrations } from '../testing/sample-migrations.ts';
 import { useTestDatabase } from '../testing/test-database.ts';
 import { applyMigrations, type Database, openDatabase } from './database.ts';
@@ -74,7 +74,7 @@ async function countWaiting(): Promise<{ gate: number; server: number }> {
 }
 
 /** Ends the connection of whoever waits for the gate, or for another server. */
-async function disconnect(waitingFor: 'gate' | 'server'): Promise<void> {
+async function disconnectWaiter(waitingFor: 'gate' | 'server'): Promise<void> {
   await database.$client.query(
     `select pg_terminate_backend(pid) from pg_locks where not granted and locktype = $1 and ${HERE}`,
     [LOCK_TYPES[waitingFor]],
@@ -113,7 +113,8 @@ test.each([
   ['a database that has some migrations', [first]],
 ])('servers that start together on %s apply each migration once', async (_, applied) => {
   const log = captureLog();
-  await start(...applied);
+  // Even without migrations, this would create the table that Drizzle keeps them in.
+  if (applied.length > 0) await start(...applied);
   await closeGate();
   const servers = [1, 2, 3, 4].map(() => start(first, second, third));
   await waitFor({ gate: 1, server: 3 });
@@ -136,7 +137,7 @@ test('a waiting server finishes when the one before it loses its connection half
   const next = start(first, second, third);
   await waitFor({ gate: 1, server: 1 });
 
-  await disconnect('gate');
+  await disconnectWaiter('gate');
   await lost;
   await waitFor({ gate: 1, server: 0 });
   await openGate?.();
@@ -152,7 +153,7 @@ test('a waiting server that loses its connection fails, without disturbing the o
   await waitFor({ gate: 1, server: 0 });
   const lost = expect(start(first, second)).rejects.toThrow();
   await waitFor({ gate: 1, server: 1 });
-  await disconnect('server');
+  await disconnectWaiter('server');
   await lost;
   await openGate?.();
   await holder;
@@ -207,9 +208,9 @@ test.each<[string, SampleMigration[], string]>([
 
 test('needs only one connection, and leaves the pool usable', async () => {
   const pool = new pg.Pool({ connectionString: url, max: 1, connectionTimeoutMillis: 3000 });
+  onTestFinished(() => pool.end());
   await writeMigrations(folder, [first, second]);
   await applyMigrations(drizzle(pool), folder);
   await expectNoLock();
   expect((await pool.query('select id from gate')).rows).toEqual([{ id: 1 }]);
-  await pool.end();
 });
