@@ -5,6 +5,7 @@ import { newTestDatabase } from './new-test-database.ts';
 export function useTestDatabase(): { url: string } {
   const { url, create, drop } = newTestDatabase();
   beforeAll(create);
-  afterAll(drop);
+  // PostgreSQL first writes everything to disk, which takes long while other tests run too.
+  afterAll(drop, 60_000);
   return { url };
 }
