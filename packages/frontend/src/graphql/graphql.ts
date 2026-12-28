@@ -9,6 +9,13 @@ export type Role =
   | 'ADMIN'
   | 'MEMBER';
 
+export type RevokeInviteMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type RevokeInviteMutation = { revokeInvite: { id: string } };
+
 export type CreateInviteMutationVariables = Exact<{
   role: Role;
   expiresAt: string;
@@ -22,13 +29,6 @@ export type AccountsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type AccountsQuery = { accounts: Array<{ name: string, email: string, role: Role }> };
-
-export type RevokeInviteMutationVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type RevokeInviteMutation = { revokeInvite: { id: string } };
 
 export type ChangeMyEmailMutationVariables = Exact<{
   email: string;
@@ -82,6 +82,13 @@ export class TypedDocumentString<TResult, TVariables>
   }
 }
 
+export const RevokeInviteDocument = new TypedDocumentString(`
+    mutation RevokeInvite($id: ID!) {
+  revokeInvite(id: $id) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<RevokeInviteMutation, RevokeInviteMutationVariables>;
 export const CreateInviteDocument = new TypedDocumentString(`
     mutation CreateInvite($role: Role!, $expiresAt: DateTime!, $note: String!) {
   createInvite(role: $role, expiresAt: $expiresAt, note: $note) {
@@ -104,13 +111,6 @@ export const AccountsDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<AccountsQuery, AccountsQueryVariables>;
-export const RevokeInviteDocument = new TypedDocumentString(`
-    mutation RevokeInvite($id: ID!) {
-  revokeInvite(id: $id) {
-    id
-  }
-}
-    `) as unknown as TypedDocumentString<RevokeInviteMutation, RevokeInviteMutationVariables>;
 export const ChangeMyEmailDocument = new TypedDocumentString(`
     mutation ChangeMyEmail($email: String!, $currentPassword: String!) {
   changeMyEmail(email: $email, currentPassword: $currentPassword) {

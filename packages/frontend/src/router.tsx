@@ -17,7 +17,7 @@ import { SettingsPage } from './pages/Settings/SettingsPage.tsx';
 import { SetupPage } from './pages/Setup/SetupPage.tsx';
 import { SignInPage } from './pages/SignIn/SignInPage.tsx';
 import type { Api } from './utils/api.ts';
-import { checkInviteLink } from './utils/invite-links.ts';
+import { checkLink } from './utils/links.ts';
 import { readReturnAddress } from './utils/return-address.ts';
 import { sessionQuery, useAccount, type Account, type LastSession } from './utils/session.ts';
 import { setupQuery } from './utils/setup.ts';
@@ -141,7 +141,7 @@ const inviteRoute = createRoute({
     if (place.name === 'setup') goTo('/setup');
     return {
       account: place.name === 'app' ? place.account : null,
-      deadInviteCode: await checkInviteLink(context.api, location.hash),
+      link: await checkLink(context.api, 'invite', location.hash),
     };
   },
 });
