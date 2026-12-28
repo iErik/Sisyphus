@@ -17,3 +17,8 @@ browser-tests/test-results/
 
 # Local settings
 .env
+compose.override.yml
+
+# Backups, which docs/self-hosting.md makes in this folder
+/*.dump
+/*.tar

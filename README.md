@@ -4,33 +4,7 @@ A self-hostable issue tracker with a web interface and a desktop app. It's in ea
 
 ## Run your own server
 
-You need Docker and a copy of this repository. On Linux, use Docker Engine 28 or later: older versions can let others on your network reach ports that are only meant for your machine.
-
-First write the settings to `.env`, with a random password and secret. If the file already exists, this changes nothing:
-
-```bash
-(umask 077; set -C; secret() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }; printf 'PUBLIC_URL=http://localhost:3000\nDATABASE_PASSWORD=%s\nAUTH_SECRET=%s\n' "$(secret)" "$(secret)" > .env)
-```
-
-Then build Sisyphus and start it:
-
-```bash
-docker compose up --build --detach --wait
-```
-
-Open http://localhost:3000. If it doesn't start, `docker compose logs app` says why.
-
-Keep `.env`: the database only accepts the password it was created with.
-
-Only your own machine can reach Sisyphus at first, because whoever opens a new server first becomes its admin. To open it to your network, change `.env` and run the second command again:
-
-- `LISTEN_ADDRESS=0.0.0.0` makes it reachable from other machines.
-- `PUBLIC_URL` has to be the address where people open it, such as `http://192.168.1.20:3000`. The server refuses requests from any other address.
-- `LISTEN_PORT` changes the port, which is 3000 by default. Change it in `PUBLIC_URL` too.
-
-[Run Sisyphus](#run-sisyphus) explains `TRUSTED_PROXIES`, for servers behind a reverse proxy.
-
-In a copy that you also develop in, `.env` already holds the development settings. Use a second copy for this.
+[The self-hosting guide](docs/self-hosting.md) explains how to install Sisyphus with Docker, open it to others, update it and back it up.
 
 ## Development
 
@@ -107,7 +81,7 @@ The server limits sign-ins, to stop people from guessing passwords. Both limits 
 - **For each client address:** 5 attempts in a minute, whether they work or not.
 - **For each email:** 10 failures in 15 minutes, from any address and whether or not it has an account.
 
-`TRUSTED_PROXIES` is for servers behind a reverse proxy, such as Caddy. All requests then come from the proxy's address, so without this setting everyone shares the first limit, and one person can keep the others from signing in. Set it to the address the proxy connects from, or a range such as `172.20.0.0/16`, with commas between several. The server then takes the client's address from the proxy's `X-Forwarded-For` header. List only proxies, and don't let anyone reach the server around them: whoever connects from a listed address can claim to be any client.
+`TRUSTED_PROXIES` lists the reverse proxies in front of the server, such as Caddy, as IP addresses or ranges with commas between them. All requests then come from the proxy's address, so without this setting everyone shares the first limit. The server takes the client's address from the `X-Forwarded-For` header of a listed proxy. List only proxies: whoever connects from a listed address can claim to be any client. [The guide](docs/self-hosting.md#open-it-to-the-internet) has a setup that works.
 
 In development, everyone shares one address, because requests come through Vite. If you get locked out, wait or clear the counts (with your own database's name, if it has another one):
 
@@ -141,7 +115,7 @@ The tests need PostgreSQL, so run `pnpm db:start` first. They create temporary d
 
 `pnpm test:browser` builds the web UI and opens it in Chromium, without a window. Each test gets a database and server of its own on free ports, so `pnpm dev` can keep running. If a test fails, its screenshot and trace are in `browser-tests/test-results/`. To look through a trace, drop its `trace.zip` on https://trace.playwright.dev, which reads it in your browser without uploading it.
 
-`pnpm test:image` builds the production image and tries it out with the commands under [Run your own server](#run-your-own-server). It uses containers, data and a port of its own, and deletes them at the end.
+`pnpm test:image` builds the production image and tries it out with the commands from [the self-hosting guide](docs/self-hosting.md), so a change to the guide needs it too. It works in a private copy of the repository, with containers, data, networks and ports of its own, and deletes them at the end.
 
 The browser comes from the Nix shell, so never install one with Playwright. It only works with the same version of `@playwright/test`. If an update of Nix's packages changes the browser, the tests stop and name the version to set in `package.json`.
 

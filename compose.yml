@@ -1,5 +1,4 @@
-# Runs Sisyphus for real use. "Run your own server" in README.md explains it. For development, use
-# compose.dev.yml.
+# Runs Sisyphus for real use. docs/self-hosting.md explains it. For development, use compose.dev.yml.
 
 # Different from the development one, so that they never share data.
 name: sisyphus
@@ -14,9 +13,9 @@ services:
       database:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://sisyphus:${DATABASE_PASSWORD:?run the command under "Run your own server" in README.md}@database:5432/sisyphus
-      PUBLIC_URL: ${PUBLIC_URL:?run the command under "Run your own server" in README.md}
-      AUTH_SECRET: ${AUTH_SECRET:?run the command under "Run your own server" in README.md}
+      DATABASE_URL: postgres://sisyphus:${DATABASE_PASSWORD:?run the command under "Write the settings" in docs/self-hosting.md}@database:5432/sisyphus
+      PUBLIC_URL: ${PUBLIC_URL:?run the command under "Write the settings" in docs/self-hosting.md}
+      AUTH_SECRET: ${AUTH_SECRET:?run the command under "Write the settings" in docs/self-hosting.md}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}
@@ -36,7 +35,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: sisyphus
-      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?run the command under "Run your own server" in README.md}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?run the command under "Write the settings" in docs/self-hosting.md}
       POSTGRES_DB: sisyphus
     volumes:
       # Not its `data` folder: since version 18, the data is in a folder named after the version.

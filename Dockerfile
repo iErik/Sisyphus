@@ -6,14 +6,16 @@ FROM node:24-trixie-slim AS packages
 ENV PNPM_CONFIG_PM_ON_FAIL=ignore
 RUN npm install --global pnpm@12.30.1
 WORKDIR /app
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY packages/backend/package.json packages/backend/
-COPY packages/frontend/package.json packages/frontend/
-COPY packages/shared/package.json packages/shared/
+# `--chmod`, here and below, because files can be private to whoever cloned the repository. The server
+# runs as another user, who couldn't read them.
+COPY --chmod=u=rwX,go=rX package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY --chmod=u=rwX,go=rX packages/backend/package.json packages/backend/
+COPY --chmod=u=rwX,go=rX packages/frontend/package.json packages/frontend/
+COPY --chmod=u=rwX,go=rX packages/shared/package.json packages/shared/
 
 FROM packages AS web-ui
 RUN pnpm install --frozen-lockfile
-COPY packages packages
+COPY --chmod=u=rwX,go=rX packages packages
 RUN pnpm --filter @sisyphus/frontend build
 
 # Keeps the workspace's folders. `pnpm deploy` would copy packages/shared into node_modules, where Node
@@ -26,10 +28,10 @@ FROM debian:trixie-slim
 COPY --from=packages /usr/local/bin/node /usr/local/bin/
 RUN useradd --uid 1000 --user-group --no-create-home sisyphus
 WORKDIR /app
-COPY LICENSE ./
+COPY --chmod=u=rwX,go=rX LICENSE ./
 COPY --from=server-packages /app ./
-COPY packages/shared packages/shared
-COPY packages/backend packages/backend
+COPY --chmod=u=rwX,go=rX packages/shared packages/shared
+COPY --chmod=u=rwX,go=rX packages/backend packages/backend
 COPY --from=web-ui /app/packages/frontend/dist packages/frontend/dist
 # A new volume belongs to whoever owns the folder it covers.
 RUN install --directory --owner=sisyphus --group=sisyphus /data/attachments
