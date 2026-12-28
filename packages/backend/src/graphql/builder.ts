@@ -27,8 +27,11 @@ export interface Context {
 /**
  * The most that one query may ask for. A field costs 1, and everything inside a list costs 10 times
  * as much. The cost limit is also the most fields a query can have, which `field-limit.ts` checks.
+ *
+ * Tokens are words and symbols. A text counts as one, however long it is. `brackets` is how many can be
+ * open at the same time. `query-size.ts` checks both before the query is parsed.
  */
-export const QUERY_LIMITS = { depth: 10, complexity: 1000 };
+export const QUERY_LIMITS = { depth: 10, complexity: 1000, tokens: 10_000, brackets: 100 };
 
 export function createBuilder() {
   const builder = new SchemaBuilder<{
