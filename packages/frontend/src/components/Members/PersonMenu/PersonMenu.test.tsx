@@ -2,14 +2,13 @@ import { dehydrate, QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import '../../../testing/dialogs.ts';
-import { answerMembersPage, type Answer } from '../../../testing/members-page.ts';
+import { answerMembersPage, type Answer, NEVER } from '../../../testing/members-page.ts';
 import { noteOf } from '../../../testing/forms.ts';
 import { mockFetch, openApp } from '../../../testing/open-app.tsx';
 
 const fetchMock = mockFetch();
 afterEach(() => { vi.restoreAllMocks(); });
 
-const NEVER = new Promise<object>(() => undefined);
 const GRACE = { name: 'Grace', email: 'grace@example.com', role: 'MEMBER' };
 const PEOPLE = { data: { accounts: [{ name: 'Ada', email: 'ada@example.com', role: 'ADMIN' }, GRACE] } };
 const inHours = (hours: number) => new Date(Date.now() + (hours + 0.5) * 60 * 60 * 1000).toISOString();

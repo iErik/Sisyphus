@@ -3,6 +3,9 @@ import { readQuery } from './open-app.tsx';
 
 export type Answer = object | Promise<object>;
 
+/** The answer to a request that stays on its way. */
+export const NEVER = new Promise<object>(() => undefined);
+
 const EMPTY: Record<string, Answer | undefined> = {
   Accounts: { data: { accounts: [] } },
   Invites: { data: { invites: [] } },

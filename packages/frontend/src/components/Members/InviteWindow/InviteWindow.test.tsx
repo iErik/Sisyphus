@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { pressEscape } from '../../../testing/dialogs.ts';
 import { field, noteOf, sendForm } from '../../../testing/forms.ts';
-import { answerMembersPage, type Answer } from '../../../testing/members-page.ts';
+import { answerMembersPage, type Answer, NEVER } from '../../../testing/members-page.ts';
 import { mockFetch, openApp, server } from '../../../testing/open-app.tsx';
 
 const fetchMock = mockFetch();
@@ -13,7 +13,6 @@ const ANA = { id: '1', note: 'Ana, design', role: 'ADMIN', expiresAt: new Date(D
 const CREATED = { data: { createInvite: { link: 'https://sisyphus.example.com/invite#secret', invite: ANA } } };
 const refusal = (code: string, message: string) => ({ errors: [{ message, extensions: { code } }] });
 const list = (...invites: object[]) => ({ data: { invites } });
-const NEVER = new Promise<object>(() => undefined);
 
 /** Opens the window. The page's first request for the invites gets the first of `invites`, and so on. */
 async function openWindow({ create = CREATED, invites = [list(), NEVER] }: { create?: Answer; invites?: Answer[] }) {

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { pressEscape } from '../../../testing/dialogs.ts';
-import { answerMembersPage, type Answer } from '../../../testing/members-page.ts';
+import { answerMembersPage, type Answer, NEVER } from '../../../testing/members-page.ts';
 import { ADA, mockFetch, openApp, server } from '../../../testing/open-app.tsx';
 
 const fetchMock = mockFetch();
@@ -12,7 +12,6 @@ const NO_NOTE = { id: '2', note: null, role: 'ADMIN', expiresAt: inDays(1) };
 const REVOKED = { data: { revokeInvite: { id: ANA.id } } };
 const refusal = (code: string, message: string) => ({ errors: [{ message, extensions: { code } }] });
 
-const NEVER = new Promise<object>(() => undefined);
 
 /** Answers the questions of the page. `invites` are the answers to its first, second… time asking. */
 function answer({ invites, revoke = REVOKED }: { invites: [Answer, ...Answer[]]; revoke?: Answer }) {
