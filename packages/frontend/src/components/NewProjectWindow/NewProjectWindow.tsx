@@ -9,11 +9,11 @@ import { RequestError, useApi, type Api } from '../../utils/api.ts';
 import { findProjectErrors } from '../../utils/find-project-errors.ts';
 import { listProject, PROJECT_COLORS, projectsQuery, type Project } from '../../utils/projects.ts';
 import { Button } from '../Button/Button.tsx';
+import { ColorChoice } from '../ColorChoice/ColorChoice.tsx';
 import { Notice } from '../Notice/Notice.tsx';
 import { SmallWindow } from '../SmallWindow/SmallWindow.tsx';
 import { TextArea } from '../TextArea/TextArea.tsx';
 import { TextField } from '../TextField/TextField.tsx';
-import { ColorChoice } from './ColorChoice/ColorChoice.tsx';
 
 const CreateProject = graphql(`
   mutation CreateProject($name: String!, $description: String, $color: ProjectColor!, $prefix: String!) {
@@ -168,7 +168,7 @@ export function NewProjectWindow({ title = 'New project', onClose }: NewProjectW
             }}
             help={
               shownPrefix
-                ? `Issues are numbered ${shownPrefix}-1, ${shownPrefix}-2 and so on. You can change this until the project has its first issue.`
+                ? `Issues are numbered ${shownPrefix}-1, ${shownPrefix}-2 and so on. You can change this while the project has no issues.`
                 : `Filled in from the name, with ${min.toString()} to ${max.toString()} letters or numbers.`
             }
             error={takenError?.message ?? errors.prefix}

@@ -85,6 +85,16 @@ export type SuggestedPrefixQueryVariables = Exact<{
 
 export type SuggestedPrefixQuery = { suggestedPrefix: string };
 
+export type ChangeProjectMutationVariables = Exact<{
+  id: string | number;
+  name?: string | null | undefined;
+  color?: ProjectColor | null | undefined;
+  prefix?: string | null | undefined;
+}>;
+
+
+export type ChangeProjectMutation = { changeProject: { id: string, name: string, color: ProjectColor, prefix: string, openIssueCount: number, hasIssues: boolean } };
+
 export type ChangeMyEmailMutationVariables = Exact<{
   email: string;
   currentPassword: string;
@@ -129,6 +139,13 @@ export type ProjectQueryVariables = Exact<{
 
 
 export type ProjectQuery = { project: { id: string, name: string, color: ProjectColor, prefix: string, openIssueCount: number } };
+
+export type ProjectSettingsQueryVariables = Exact<{
+  prefix: string;
+}>;
+
+
+export type ProjectSettingsQuery = { project: { id: string, name: string, color: ProjectColor, prefix: string, openIssueCount: number, hasIssues: boolean } };
 
 export type ResetLinksQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -242,6 +259,18 @@ export const SuggestedPrefixDocument = new TypedDocumentString(`
   suggestedPrefix(name: $name)
 }
     `) as unknown as TypedDocumentString<SuggestedPrefixQuery, SuggestedPrefixQueryVariables>;
+export const ChangeProjectDocument = new TypedDocumentString(`
+    mutation ChangeProject($id: ID!, $name: String, $color: ProjectColor, $prefix: String) {
+  changeProject(id: $id, name: $name, color: $color, prefix: $prefix) {
+    id
+    name
+    color
+    prefix
+    openIssueCount
+    hasIssues
+  }
+}
+    `) as unknown as TypedDocumentString<ChangeProjectMutation, ChangeProjectMutationVariables>;
 export const ChangeMyEmailDocument = new TypedDocumentString(`
     mutation ChangeMyEmail($email: String!, $currentPassword: String!) {
   changeMyEmail(email: $email, currentPassword: $currentPassword) {
@@ -302,6 +331,18 @@ export const ProjectDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<ProjectQuery, ProjectQueryVariables>;
+export const ProjectSettingsDocument = new TypedDocumentString(`
+    query ProjectSettings($prefix: String!) {
+  project(prefix: $prefix) {
+    id
+    name
+    color
+    prefix
+    openIssueCount
+    hasIssues
+  }
+}
+    `) as unknown as TypedDocumentString<ProjectSettingsQuery, ProjectSettingsQueryVariables>;
 export const ResetLinksDocument = new TypedDocumentString(`
     query ResetLinks {
   resetLinks {
