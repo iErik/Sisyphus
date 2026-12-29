@@ -17,3 +17,6 @@ export const projectDetails = z.object({
   prefix: z.string().check(z.trim(), z.refine(isIssuePrefix), z.toUpperCase()),
 });
 export type ProjectDetails = z.infer<typeof projectDetails>;
+
+/** The same rules, for a client that changes only some of the details. */
+export const projectChanges = z.partial(projectDetails);

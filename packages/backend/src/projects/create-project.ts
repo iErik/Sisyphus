@@ -9,7 +9,7 @@ import { readInput } from '../read-input.ts';
 import { projects, statuses } from './projects-tables.ts';
 import type { Project, Status } from './projects.ts';
 
-const PROJECT_RULES = {
+export const PROJECT_RULES = {
   name: `The name must have 1 to ${PROJECT_LIMITS.name.max.toString()} characters, on one line.`,
   description: `The description must have at most ${PROJECT_LIMITS.description.max.toString()} characters.`,
   prefix:
@@ -64,10 +64,13 @@ export async function createProject(
 
 /**
  * Names the project that has the prefix, which archived ones keep. Doesn't go through
- * `visibleProjects`, because only admins can create a project.
+ * `visibleProjects`, because only admins can create projects and change their prefix.
  */
-async function prefixInUse(transaction: Transaction, prefix: string): Promise<ExpectedError> {
-  const [holder] = await transaction.select().from(projects).where(eq(projects.prefix, prefix));
+export async function prefixInUse(
+  database: Database | Transaction,
+  prefix: string,
+): Promise<ExpectedError> {
+  const [holder] = await database.select().from(projects).where(eq(projects.prefix, prefix));
   const name = holder?.name ?? 'Another project';
   return new ExpectedError(
     'PREFIX_IN_USE',
