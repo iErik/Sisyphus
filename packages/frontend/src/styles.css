@@ -29,6 +29,8 @@
   --color-danger-line: #ff8f8fcc;
   --color-action: #f4f3f1;
   --color-on-action: #08080b;
+  --color-strip: #121217;
+  --color-strip-line: #ffffff29;
   --color-menu: #15151b;
   --color-menu-line: #ffffff1f;
   --color-menu-highlight: #23232b;
@@ -117,6 +119,11 @@
 }
 
 @layer base {
+  /* Leaves room for the strip at the top of the window when something scrolls into view. */
+  html {
+    @apply scroll-pt-18 scroll-pb-3.5;
+  }
+
   /* Keeps the page still behind a window. */
   html:has(dialog:modal) {
     overflow: hidden;

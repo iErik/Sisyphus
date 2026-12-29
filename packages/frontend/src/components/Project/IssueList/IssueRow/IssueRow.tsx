@@ -1,4 +1,5 @@
 import type { ListedIssue, StatusWithIssues } from '../../../../utils/issues.ts';
+import { ROW } from '../../../../utils/row-keys.ts';
 import { Avatar } from '../../../Avatar/Avatar.tsx';
 import { PriorityIcon } from '../../PriorityIcon/PriorityIcon.tsx';
 
@@ -12,12 +13,12 @@ const TITLES: Partial<Record<StatusWithIssues['category'], string>> = {
   CANCELED: 'text-muted line-through',
 };
 
-/** One issue in the list. It can take the focus, but only from code until it leads somewhere. */
+/** One issue in the list. The arrow keys, J and K move the focus here, but Tab doesn't until it leads somewhere. */
 export function IssueRow({ issue: { id, title, priority, assignee }, category }: IssueRowProps) {
   return (
     <li
-      tabIndex={-1}
-      className="flex h-10 items-center gap-3 rounded-[14px] px-3.5 outline-primary focus-visible:outline-2"
+      {...ROW}
+      className="flex h-10 items-center gap-3 rounded-[14px] px-3.5 -outline-offset-2 outline-primary focus-visible:outline-2"
     >
       <PriorityIcon priority={priority} />
       <span className="min-w-16 shrink-0 text-xs text-muted">{id}</span>

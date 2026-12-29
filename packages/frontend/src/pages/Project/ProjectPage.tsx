@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
+import { ConnectionStrip } from '../../components/ConnectionStrip/ConnectionStrip.tsx';
 import { LoadStatus } from '../../components/LoadStatus/LoadStatus.tsx';
 import { IssueList } from '../../components/Project/IssueList/IssueList.tsx';
 import { ListPlaceholder } from '../../components/Project/ListPlaceholder/ListPlaceholder.tsx';
 import { RequestError, useApi } from '../../utils/api.ts';
+import { useConnection } from '../../utils/connection.ts';
 import { issuesQuery } from '../../utils/issues.ts';
 import { useProject } from '../../utils/projects.ts';
 import { NotFoundPage } from '../NotFound/NotFoundPage.tsx';
@@ -13,6 +15,7 @@ export function ProjectPage() {
   const { prefix } = useParams({ from: '/app/projects/$prefix' });
   const project = useProject(prefix);
   const issues = useQuery(issuesQuery(useApi(), prefix));
+  const { isLost, isTrying, tryAgain } = useConnection([project, issues]);
   // Only the project's own answer says that it doesn't exist.
   if (project.error instanceof RequestError && project.error.code === 'NOT_FOUND') return <NotFoundPage />;
   // The page needs both. Either one can fail alone, and trying again asks for whatever is missing.
@@ -22,12 +25,24 @@ export function ProjectPage() {
     isFetching: project.isFetching || issues.isFetching,
     refetch: () => Promise.all([project, issues].filter(({ data }) => !data).map((query) => query.refetch())),
   };
+  // The page's main heading, unless the project's name already is.
+  const NotLoadedHeading = project.data ? 'h2' : 'h1';
   return (
     // At least as high as the window, without the top bar and the space around it.
     <div className="flex min-h-[calc(100dvh-5.25rem)] flex-col gap-3">
       {project.data && <h1 className="sr-only">{project.data.name}</h1>}
-      <LoadStatus query={page} loading="Loading the issues…" isLoadingHidden />
-      {page.isFetching && !page.data && <ListPlaceholder />}
+      {isLost ? (
+        <ConnectionStrip isTrying={isTrying} onTry={tryAgain} />
+      ) : (
+        <LoadStatus query={page} loading="Loading the issues…" isLoadingHidden />
+      )}
+      {!page.data && isLost && (
+        <div className="grid flex-1 place-content-center text-center">
+          <NotLoadedHeading className="text-base font-semibold">This page isn’t loaded yet</NotLoadedHeading>
+          <p className="mt-1.5 text-muted">It appears here as soon as the server can be reached.</p>
+        </div>
+      )}
+      {!page.data && !isLost && page.isFetching && <ListPlaceholder />}
       {/* Another project starts over with its own collapsed groups. */}
       {page.data && <IssueList key={page.data.id} project={page.data} prefix={prefix} />}
     </div>
