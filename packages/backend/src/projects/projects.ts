@@ -47,8 +47,36 @@ export async function findProject(
         .where(and(visible, eq(projects.prefix, prefix.toUpperCase())))
     : [];
   if (project) return project;
-  // The same for a project that the account may not see, so that nobody learns that it exists.
-  throw new ExpectedError('NOT_FOUND', 'There is no project with this prefix.');
+  throw projectNotFound();
+}
+
+/** Also for a project that the account may not see, so that nobody learns that it exists. */
+export const projectNotFound = () =>
+  new ExpectedError('NOT_FOUND', 'There is no project with this prefix.');
+
+/** These projects, in any order. Leaves out those that the account may not see. */
+export async function loadProjects(
+  database: Database,
+  asker: Account | undefined,
+  ids: string[],
+): Promise<Project[]> {
+  return database
+    .select()
+    .from(projects)
+    .where(and(visibleProjects(asker), inArray(projects.id, ids)));
+}
+
+/** These statuses, in any order. Leaves out those of projects that the account may not see. */
+export async function loadStatuses(
+  database: Database,
+  asker: Account | undefined,
+  ids: string[],
+): Promise<Status[]> {
+  const visible = database.select({ id: projects.id }).from(projects).where(visibleProjects(asker));
+  return database
+    .select()
+    .from(statuses)
+    .where(and(inArray(statuses.id, ids), inArray(statuses.projectId, visible)));
 }
 
 /** The statuses of all these projects together, each project's in its own order. */

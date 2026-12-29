@@ -1,0 +1,30 @@
+import { and, eq } from 'drizzle-orm';
+import type { Account } from '../accounts/accounts.ts';
+import type { Database } from '../database/database.ts';
+import { ExpectedError } from '../errors.ts';
+import { projects } from '../projects/projects-tables.ts';
+import { visibleProjects } from '../projects/projects.ts';
+import { parseIssueId } from '../issue-id.ts';
+import { issues } from './issues-tables.ts';
+
+/** An issue, with the prefix that its ID starts with. */
+export type Issue = typeof issues.$inferSelect & { prefix: string };
+
+/** The issue with this ID, such as SIS-12, also in an archived project. */
+export async function findIssue(
+  database: Database,
+  asker: Account | undefined,
+  id: string,
+): Promise<Issue> {
+  const visible = visibleProjects(asker);
+  const parts = parseIssueId(id);
+  const [found] = parts
+    ? await database
+        .select({ issue: issues, prefix: projects.prefix })
+        .from(issues)
+        .innerJoin(projects, eq(projects.id, issues.projectId))
+        .where(and(visible, eq(projects.prefix, parts.prefix), eq(issues.number, parts.number)))
+    : [];
+  if (found) return { ...found.issue, prefix: found.prefix };
+  throw new ExpectedError('NOT_FOUND', 'There is no issue with this ID.');
+}

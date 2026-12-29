@@ -3,5 +3,6 @@
 export * from '../accounts/accounts-tables.ts';
 export * from '../email/link-emails-tables.ts';
 export * from '../invites/invites-tables.ts';
+export * from '../issues/issues-tables.ts';
 export * from '../projects/projects-tables.ts';
 export * from '../reset-links/reset-links-tables.ts';

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, pgEnum, pgTable, text } from 'drizzle-orm/pg-core';
+import { check, integer, pgEnum, pgTable, text, unique } from 'drizzle-orm/pg-core';
 import { time } from '../database/columns.ts';
 
 export const projectColors = pgEnum('project_color', ['gray', 'blue', 'green', 'orange', 'pink', 'purple']);
@@ -28,6 +28,8 @@ export const projects = pgTable(
     color: projectColors().notNull(),
     /** What its issue IDs start with, such as the "SIS" in SIS-12. Archived projects keep theirs. */
     prefix: text().notNull().unique(),
+    /** The number of its newest issue, also if that was deleted, so that no number is used twice. */
+    lastIssueNumber: integer('last_issue_number').notNull().default(0),
     createdAt: time('created_at').notNull(),
     archivedAt: time('archived_at'),
   },
@@ -50,5 +52,6 @@ export const statuses = pgTable(
      */
     position: integer().notNull(),
   },
-  (table) => [index().on(table.projectId)],
+  // The ID is unique by itself. Issues refer to both, so that they can't have another project's status.
+  (table) => [unique().on(table.projectId, table.id)],
 );

@@ -3,3 +3,6 @@
  * name or a note.
  */
 export const ONE_LINE = /^\P{Cc}*$/u;
+
+/** Like `ONE_LINE`, but with line breaks and tabs. */
+export const SEVERAL_LINES = /^[\P{Cc}\n\r\t]*$/u;
