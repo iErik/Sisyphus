@@ -10,6 +10,7 @@
     "typecheck": "tsc"
   },
   "dependencies": {
+    "@fontsource-variable/doto": "6.0.0",
     "@fontsource-variable/host-grotesk": "^5.3.1",
     "@graphql-typed-document-node/core": "^3.3.0",
     "@sisyphus/shared": "workspace:*",

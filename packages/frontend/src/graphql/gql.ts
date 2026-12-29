@@ -29,6 +29,7 @@ type Documents = {
     "\n  mutation ChangeMyName($name: String!) {\n    changeMyName(name: $name) {\n      name\n      email\n    }\n  }\n": typeof types.ChangeMyNameDocument,
     "\n  query CanEmailLinks {\n    canEmailLinks\n  }\n": typeof types.CanEmailLinksDocument,
     "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n": typeof types.InvitesDocument,
+    "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          issues {\n            id\n            title\n            priority\n            assignee {\n              name\n              email\n            }\n          }\n        }\n      }\n    }\n  }\n": typeof types.ProjectIssuesDocument,
     "\n  query Projects {\n    projects {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n": typeof types.ProjectsDocument,
     "\n  query Project($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n": typeof types.ProjectDocument,
     "\n  query ResetLinks {\n    resetLinks {\n      id\n      email\n      expiresAt\n    }\n  }\n": typeof types.ResetLinksDocument,
@@ -49,6 +50,7 @@ const documents: Documents = {
     "\n  mutation ChangeMyName($name: String!) {\n    changeMyName(name: $name) {\n      name\n      email\n    }\n  }\n": types.ChangeMyNameDocument,
     "\n  query CanEmailLinks {\n    canEmailLinks\n  }\n": types.CanEmailLinksDocument,
     "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n": types.InvitesDocument,
+    "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          issues {\n            id\n            title\n            priority\n            assignee {\n              name\n              email\n            }\n          }\n        }\n      }\n    }\n  }\n": types.ProjectIssuesDocument,
     "\n  query Projects {\n    projects {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n": types.ProjectsDocument,
     "\n  query Project($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n": types.ProjectDocument,
     "\n  query ResetLinks {\n    resetLinks {\n      id\n      email\n      expiresAt\n    }\n  }\n": types.ResetLinksDocument,
@@ -111,6 +113,10 @@ export function graphql(source: "\n  query CanEmailLinks {\n    canEmailLinks\n 
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n"): typeof import('./graphql').InvitesDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          issues {\n            id\n            title\n            priority\n            assignee {\n              name\n              email\n            }\n          }\n        }\n      }\n    }\n  }\n"): typeof import('./graphql').ProjectIssuesDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
