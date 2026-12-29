@@ -117,6 +117,20 @@ type Mutation {
   """
   changeMyPassword(currentPassword: String!, newPassword: String!): Account!
 
+  """
+  Changes a project, and saves either everything or nothing. Whatever is left out stays as it is. Only for admins. Fails with `PREFIX_LOCKED` if the project has issues, with `PREFIX_IN_USE` if another project has the prefix, also an archived one, and with `PROJECT_ARCHIVED` if this one is archived.
+  """
+  changeProject(
+    color: ProjectColor
+
+    """The project's `id`, which stays the same when its prefix changes."""
+    id: ID!
+    name: String
+
+    """Needs a project without issues."""
+    prefix: String
+  ): Project!
+
   """Creates an invite. Only for admins."""
   createInvite(
     """At most 30 days away. 7 days if left out."""
@@ -233,6 +247,11 @@ type Project {
 
   """Plain text."""
   description: String
+
+  """
+  Whether it has any issues, also done and canceled ones. While it does, its prefix is locked.
+  """
+  hasIssues: Boolean!
   id: ID!
   name: String!
 
