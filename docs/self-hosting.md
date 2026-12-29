@@ -264,7 +264,7 @@ From then on, you stay on that version. To get the newest one again, remove the 
 
 ### Go back to an older version
 
-Always restore the backup from before the update too. An older version refuses to start if a newer one changed the database, and says so in the log. Versions from before this check start without a warning, but they don't know what changed.
+Always restore the backup from before the update too. An older version refuses to start if a newer one changed the database, and says so in the log.
 
 You can only make a new backup while Sisyphus runs. So if the older version already refused to start, first [choose](#choose-a-version) the newer one again.
 
@@ -434,4 +434,4 @@ docker compose logs --tail 50 app
 
 - **`Can't send email`:** Sisyphus runs, but can't use the mail server. The line ends with the reason. Compare your settings with [Send links by email](#send-links-by-email). Until it works, admins can still copy the links.
 - **A message that networks overlap:** another Docker network on your server uses the same addresses as the one for Caddy. In `compose.override.yml`, replace `10.213.64` everywhere with something else, such as `10.213.65`.
-- **The disk fills up:** Docker keeps the old versions of Sisyphus after updates. `docker image prune` deletes all images on the machine that have no name and that nothing uses, also those of other programs.
+- **The disk fills up:** Docker keeps the old versions of Sisyphus after updates. `docker image prune` deletes all images on the machine that have no name and that nothing uses, also those of other programs. A version that you [chose](#choose-a-version) keeps its name, so delete it with `docker image rm ghcr.io/ierik/sisyphus:0.1.0`, with its own number.
