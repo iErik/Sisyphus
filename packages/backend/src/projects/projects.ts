@@ -79,6 +79,18 @@ export async function loadStatuses(
     .where(and(inArray(statuses.id, ids), inArray(statuses.projectId, visible)));
 }
 
+/** The status with this ID, also of an archived project. */
+export async function findStatus(
+  database: Database,
+  asker: Account | undefined,
+  id: string,
+): Promise<Status> {
+  // PostgreSQL can't look for a text with a null character.
+  const [status] = await loadStatuses(database, asker, id.includes('\0') ? [] : [id]);
+  if (status) return status;
+  throw new ExpectedError('NOT_FOUND', 'There is no status with this ID.');
+}
+
 /** The statuses of all these projects together, each project's in its own order. */
 export async function listStatuses(
   database: Database,

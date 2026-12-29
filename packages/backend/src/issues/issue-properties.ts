@@ -1,5 +1,5 @@
 import { ISSUE_LIMITS, ONE_LINE } from '@sisyphus/shared';
-import { and, eq, min } from 'drizzle-orm';
+import { and, eq, inArray, min, sql } from 'drizzle-orm';
 import { accounts } from '../accounts/accounts-tables.ts';
 import type { Transaction } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
@@ -12,7 +12,7 @@ export const ISSUE_RULES = {
 };
 
 /** How far apart two neighbors start. Leaves room to move about 20 issues to the same place. */
-const POSITION_GAP = 2 ** 20;
+export const POSITION_GAP = 2 ** 20;
 
 /** Makes sure that the project has this status, or gives its first one. */
 export async function findStatus(
@@ -55,4 +55,12 @@ export async function findTop(
     // The index starts with the project, so PostgreSQL needs it to find the first one at once.
     .where(and(eq(issues.projectId, projectId), eq(issues.statusId, statusId)));
   return (first?.position ?? 0) - POSITION_GAP;
+}
+
+/** Tells whoever is loading these statuses in parts that the order of their issues changed. */
+export async function noteNewOrder(transaction: Transaction, ...statusIds: string[]): Promise<void> {
+  await transaction
+    .update(statuses)
+    .set({ orderVersion: sql`${statuses.orderVersion} + 1` })
+    .where(inArray(statuses.id, statusIds));
 }

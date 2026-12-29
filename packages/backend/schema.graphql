@@ -71,6 +71,16 @@ type Issue {
   updatedAt: DateTime!
 }
 
+"""Some of the issues of a status, in their order."""
+type IssuePart {
+  issues: [Issue!]!
+
+  """
+  What to pass as `after` for the issues that follow. Missing if these are the last.
+  """
+  next: String
+}
+
 type Mutation {
   """
   Changes an issue, and saves either everything or nothing. Whatever is left out stays as it is. A new status puts the issue at the top of that status. Fails with `DESCRIPTION_CHANGED` if there is a newer description than the one this is based on, and with `PROJECT_ARCHIVED` in an archived project.
@@ -185,6 +195,20 @@ type Mutation {
     token: String!
   ): ResetLink!
 
+  """
+  Moves an issue within its status or to another one. Fails with `PLACE_GONE` if the issue in `below` was deleted or no longer has that status, and with `PROJECT_ARCHIVED` in an archived project.
+  """
+  moveIssue(
+    """The issue to land directly under. The top of the status if left out."""
+    below: ID
+
+    """Such as SIS-12, in capitals or not."""
+    id: ID!
+
+    """One of the project's own."""
+    status: ID!
+  ): Issue!
+
   """Makes the link of an open invite stop working. Only for admins."""
   revokeInvite(id: ID!): Invite!
 
@@ -268,6 +292,11 @@ type Query {
   server: Server!
 
   """
+  One status, for loading more of its issues. Fails with `NOT_FOUND` if there is none.
+  """
+  status(id: ID!): Status!
+
+  """
   An issue prefix that no project has yet, made from the name of a new one. Only for admins.
   """
   suggestedPrefix(name: String!): String!
@@ -301,6 +330,17 @@ type Status {
   category: StatusCategory!
   color: StatusColor!
   id: ID!
+
+  """How many issues have this status."""
+  issueCount: Int!
+
+  """
+  Its first 50 issues, or the ones that follow `after`. Fails with `ORDER_CHANGED` if the order changed since `after`. Then load them from the start again.
+  """
+  issues(
+    """The `next` of the part before."""
+    after: String
+  ): IssuePart!
   name: String!
 }
 

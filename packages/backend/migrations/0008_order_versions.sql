@@ -1,0 +1,1 @@
+ALTER TABLE "status" ADD COLUMN "order_version" integer DEFAULT 0 NOT NULL;
