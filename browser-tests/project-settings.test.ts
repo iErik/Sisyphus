@@ -13,6 +13,8 @@ test('changes a project with the keyboard alone, until its first issue locks the
   await page.getByRole('button', { name: 'Boulder, project menu' }).focus();
   await keyboard.press('Enter');
   await expect(focused).toHaveAccessibleName('Find a project');
+  // Until the projects are there, the arrow keys lead elsewhere.
+  await expect(page.getByRole('option', { name: /^Boulder/ })).toBeVisible();
   for (const key of ['ArrowDown', 'ArrowDown', 'Enter']) await keyboard.press(key);
   await expect(page).toHaveURL('/projects/BLDR/settings');
   await expect(page.getByRole('heading', { name: 'Project settings' })).toBeVisible();
