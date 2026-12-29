@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from 'vitest';
 import { applyMigrations, openDatabase } from '../database/database.ts';
-import { applyMigrationsBefore, MIGRATIONS } from '../testing/sample-migrations.ts';
+import { applyMigrationsBefore, MIGRATIONS } from '../testing/own-migrations.ts';
 import { useTestDatabase } from '../testing/test-database.ts';
 
 const { url } = useTestDatabase();
