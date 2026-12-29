@@ -43,12 +43,12 @@ export function AvatarMenu({ account, onSignOut }: AvatarMenuProps) {
     >
       <DropdownMenu.Trigger
         aria-label={`${findInitials(account.name)}, account menu for ${account.name}`}
-        className="peer rounded-full outline-primary focus-visible:outline-2 data-[state=open]:outline-2"
+        className="peer/account rounded-full outline-primary focus-visible:outline-2 data-[state=open]:outline-2"
       >
         <Avatar account={account} size={36} />
       </DropdownMenu.Trigger>
       {/* Dims everything below the top bar. */}
-      <div className="fixed inset-x-0 top-15 bottom-0 z-10 hidden bg-page/55 peer-data-[state=open]:block" />
+      <div className="fixed inset-x-0 top-15 bottom-0 z-10 hidden bg-page/55 peer-data-[state=open]/account:block" />
       <DropdownMenu.Content
         align="end"
         sideOffset={10}

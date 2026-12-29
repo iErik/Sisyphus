@@ -24,7 +24,7 @@ export function HomePage() {
               params={{ prefix }}
               className="flex h-11.5 items-center gap-3 rounded-[18px] px-3.5 outline-primary hover:bg-menu-highlight focus-visible:outline-2"
             >
-              <ProjectIcon color={color} />
+              <ProjectIcon color={color} size={26} />
               <span className="truncate">{name}</span>
             </Link>
           </li>

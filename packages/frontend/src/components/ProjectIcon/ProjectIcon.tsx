@@ -9,16 +9,20 @@ const COLORS: Record<Project['color'], string> = {
   GRAY: 'bg-project-gray',
 };
 
+const SIZES = { 18: 'size-4.5 rounded-md', 26: 'size-6.5 rounded-[9px]' };
+
 interface ProjectIconProps {
   color: Project['color'];
+  /** In pixels. */
+  size: keyof typeof SIZES;
 }
 
 /** Only decorates the project's name next to it, so screen readers skip it. */
-export function ProjectIcon({ color }: ProjectIconProps) {
+export function ProjectIcon({ color, size }: ProjectIconProps) {
   return (
     <span
       aria-hidden="true"
-      className={`size-6.5 shrink-0 rounded-[9px] inset-ring inset-ring-project-line ${COLORS[color]}`}
+      className={`shrink-0 inset-ring inset-ring-project-line ${SIZES[size]} ${COLORS[color]}`}
     />
   );
 }

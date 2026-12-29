@@ -6,11 +6,13 @@ import { answerProjects } from '../../testing/projects.ts';
 const fetchMock = mockFetch();
 const BOULDER = project('Boulder', 'BLDR');
 
-test('shows the project of the address', async () => {
+test('shows the project of the address, and its menu in the top bar', async () => {
   answerProjects(fetchMock, [BOULDER]);
   openApp('/projects/BLDR');
   await screen.findByRole('heading', { name: 'Boulder' });
   expect(screen.getByRole('status').textContent).toBe('No issues yet');
+  screen.getByRole('button', { name: 'Boulder, project menu' });
+  expect(screen.queryByRole('link', { name: 'Sisyphus' })).toBeNull();
 });
 
 test('changes the prefix in the address to capitals, and keeps the rest', async () => {
@@ -25,6 +27,7 @@ test.each(['NONE', 'none'])('finds no page for the prefix %s', async (prefix) =>
   answerProjects(fetchMock, [BOULDER]);
   openApp(`/projects/${prefix}`);
   await screen.findByRole('heading', { name: 'Page not found' });
+  screen.getByRole('link', { name: 'Sisyphus' });
 });
 
 test.each(['not-a-prefix', 'ß'])('asks nothing about %s, which no project can have', async (prefix) => {

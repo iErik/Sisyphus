@@ -1,0 +1,154 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { Popover } from 'radix-ui';
+import { useEffect, useId, useState, type KeyboardEvent } from 'react';
+import { useApi } from '../../utils/api.ts';
+import { projectsQuery, type Project } from '../../utils/projects.ts';
+import { Icon } from '../Icon/Icon.tsx';
+import { LoadStatus } from '../LoadStatus/LoadStatus.tsx';
+import { ProjectIcon } from '../ProjectIcon/ProjectIcon.tsx';
+
+interface ProjectMenuProps {
+  /** The one that is open. */
+  project: Project;
+}
+
+/** The name of the open project, which opens a menu that leads to the others. */
+export function ProjectMenu({ project }: ProjectMenuProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  // Asks before the menu opens, so that the projects are there at once.
+  useQuery(projectsQuery(useApi()));
+  return (
+    <Popover.Root open={isOpen} onOpenChange={setIsOpen}>
+      <Popover.Trigger
+        aria-label={`${project.name}, project menu`}
+        className="peer/project flex h-9 min-w-0 items-center gap-2 rounded-full border border-line bg-menu pr-3 pl-3.25 font-semibold outline-primary focus-visible:outline-2 data-[state=open]:outline-2"
+      >
+        <ProjectIcon color={project.color} size={18} />
+        <span className="max-w-60 truncate">{project.name}</span>
+        <Icon name="chevron" />
+      </Popover.Trigger>
+      {/* Dims everything below the top bar. The name keeps other menus from opening it. */}
+      <div className="fixed inset-x-0 top-15 bottom-0 z-10 hidden bg-page/55 peer-data-[state=open]/project:block" />
+      <Popover.Content
+        align="start"
+        sideOffset={10}
+        aria-label="Project menu"
+        className="z-10 max-h-(--radix-popover-content-available-height) w-87 max-w-(--radix-popover-content-available-width) overflow-y-auto rounded-[28px] border border-menu-line bg-menu p-2.5 shadow-menu outline-none"
+      >
+        <ProjectSearch
+          open={project}
+          onLeave={() => {
+            setIsOpen(false);
+          }}
+        />
+      </Popover.Content>
+    </Popover.Root>
+  );
+}
+
+const OPTION_LOOK =
+  'flex h-11.5 items-center gap-3 rounded-[18px] px-3.5 outline-none aria-selected:bg-menu-highlight';
+
+interface ProjectSearchProps {
+  open: Project;
+  onLeave: () => void;
+}
+
+/** The focus stays in the field, and the arrow keys choose where Enter leads. */
+function ProjectSearch({ open, onLeave }: ProjectSearchProps) {
+  const query = useQuery(projectsQuery(useApi()));
+  const listId = useId();
+  const [search, setSearch] = useState('');
+  // Not chosen yet means the open project, or the first result of a search.
+  const [chosen, setChosen] = useState<number>();
+  const wanted = search.trim().toLowerCase();
+  const found = (query.data ?? []).filter(({ name, prefix }) =>
+    [name, prefix].some((text) => text.toLowerCase().includes(wanted)),
+  );
+  // Only without a search, so that Enter never leads there when no project matches.
+  const optionCount = found.length + (wanted ? 0 : 1);
+  const openIndex = wanted ? 0 : found.findIndex(({ prefix }) => prefix === open.prefix);
+  // The list can get shorter when it's refreshed.
+  const current = Math.min(chosen ?? Math.max(openIndex, 0), optionCount - 1);
+  const currentId = optionCount > 0 ? `${listId}-${current.toString()}` : undefined;
+
+  useEffect(() => {
+    if (currentId) document.getElementById(currentId)?.scrollIntoView({ block: 'nearest' });
+  }, [currentId]);
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    // Enter and the arrow keys also choose a word while someone types in languages such as Japanese.
+    if (event.nativeEvent.isComposing) return;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step && event.key !== 'Enter') return;
+    event.preventDefault();
+    if (!currentId) return;
+    if (step) setChosen((current + step + optionCount) % optionCount);
+    else document.getElementById(currentId)?.click();
+  };
+
+  const optionProps = (index: number) => ({
+    id: `${listId}-${index.toString()}`,
+    role: 'option',
+    tabIndex: -1,
+    'aria-selected': index === current,
+    className: OPTION_LOOK,
+    onClick: onLeave,
+    onPointerMove: () => {
+      setChosen(index);
+    },
+  });
+
+  return (
+    <>
+      <div className="mb-1.5 flex h-11 items-center gap-2.5 rounded-[18px] border border-line bg-card px-3.75 text-muted">
+        <Icon name="search" />
+        <input
+          role="combobox"
+          aria-label="Find a project"
+          aria-expanded={optionCount > 0}
+          aria-controls={listId}
+          aria-activedescendant={currentId}
+          aria-autocomplete="list"
+          autoComplete="off"
+          placeholder="Find a project"
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setChosen(undefined);
+          }}
+          onKeyDown={onKeyDown}
+          className="h-full min-w-0 flex-1 text-primary outline-none placeholder:text-muted"
+        />
+      </div>
+      <div className="px-3.5 not-has-[p:not(:empty)]:hidden">
+        <LoadStatus
+          query={query}
+          loading="Loading projects…"
+          loaded={found.length === 0 ? 'No project matches.' : undefined}
+        />
+      </div>
+      {optionCount > 0 && (
+        <div role="listbox" id={listId} aria-label="Projects">
+          {found.map(({ id, name, color, prefix }, index) => (
+            <Link key={id} to="/projects/$prefix" params={{ prefix }} {...optionProps(index)}>
+              <ProjectIcon color={color} size={26} />
+              <span className="min-w-0 flex-1 truncate">{name}</span>
+              {prefix === open.prefix && <Icon name="check" />}
+            </Link>
+          ))}
+          {!wanted && (
+            <>
+              <div aria-hidden="true" className="mx-3.5 my-2.5 h-px bg-line" />
+              <Link to="/" {...optionProps(found.length)}>
+                <Icon name="home" />
+                Home
+              </Link>
+            </>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
