@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { issues, status, type FakeStatus } from '../../testing/issues.ts';
-import { ADA, mockFetch, openApp, project } from '../../testing/open-app.tsx';
+import { ADA, mockFetch, openApp, project, readQuery } from '../../testing/open-app.tsx';
 import { answerProjects } from '../../testing/projects.ts';
 
 const fetchMock = mockFetch();
@@ -73,16 +73,19 @@ test('groups the issues by what comes next, below a tile for every status', asyn
   await openList([
     status('Backlog', 'NOT_STARTED', issues(1)),
     status('To do', 'NOT_STARTED', issues(2, 3)),
-    status('In progress', 'ACTIVE', issues(4)),
+    status('Doing', 'ACTIVE', issues(4)),
     status('In review', 'ACTIVE'),
+    status('Waiting', 'ACTIVE', issues(8)),
     status('Done', 'DONE', issues(5)),
+    status('Released', 'DONE', issues(9)),
     status('Canceled', 'CANCELED', issues(6, 7)),
   ]);
   const tiles = within(screen.getByRole('list', { name: 'Statuses' })).getAllByRole('listitem');
   expect(tiles.map(({ textContent }) => textContent)).toEqual(
-    ['Backlog 1', 'To do 2', 'In progress 1', 'In review 0', 'Done 1', 'Canceled 2'],
+    ['Backlog 1', 'To do 2', 'Doing 1', 'In review 0', 'Waiting 1', 'Done 1', 'Released 1', 'Canceled 2'],
   );
-  expect(headings()).toEqual(['In progress ', 'To do ', 'Backlog ', 'Done Show 1 issue', 'Canceled Show 2 issues']);
+  const closed = ['Done Show 1 issue', 'Released Show 1 issue', 'Canceled Show 2 issues'];
+  expect(headings()).toEqual(['Doing ', 'Waiting ', 'To do ', 'Backlog ', ...closed]);
   expect(rowsOf('To do')).toEqual(ids(2, 3));
 });
 
@@ -90,12 +93,16 @@ test('shows the priority, ID, title and assignee of an issue, and crosses out ca
   const [first, second] = [issues(1), issues(2)].map(([issue]) => ({ ...issue, priority: 'URGENT', assignee: ADA }));
   await openList([
     status('To do', 'NOT_STARTED', [first] as FakeStatus['issues']),
+    status('Done', 'DONE', issues(3)),
     status('Canceled', 'CANCELED', [second] as FakeStatus['issues']),
   ]);
   const row = within(screen.getByRole('list', { name: 'To do' })).getByRole('listitem');
   within(row).getByRole('img', { name: 'Urgent' });
   within(row).getByText('Assigned to Ada');
   expect(within(row).getByText('Push 1').className).not.toContain('line-through');
+  expect(within(row).getByText('Push 1').className).not.toContain('text-muted');
+  fireEvent.click(group('Done'));
+  expect(screen.getByText('Push 3').className).toContain('text-muted');
   fireEvent.click(group('Canceled'));
   expect(screen.getByText('Push 2').className).toContain('line-through');
 });
@@ -130,4 +137,52 @@ test('collapses groups also when the browser stores nothing', async () => {
   await openList([status('To do', 'NOT_STARTED', issues(1))]);
   fireEvent.click(group('To do'));
   expect(group('To do').ariaExpanded).toBe('false');
+});
+
+test('keeps what another tab collapsed when this one changes another group', async () => {
+  const statuses = [status('To do', 'NOT_STARTED', issues(1)), status('Doing', 'ACTIVE', issues(2))];
+  await openList(statuses);
+  fireEvent.click(group('To do'));
+  localStorage.setItem('sisyphus.collapsed-groups.BLDR', JSON.stringify({ 'To do': false }));
+  fireEvent.click(group('Doing'));
+  expect(group('To do').ariaExpanded).toBe('false');
+  cleanup();
+  await openList(statuses);
+  expect([group('To do').ariaExpanded, group('Doing').ariaExpanded]).toEqual(['true', 'false']);
+});
+
+test('says that a slow list is loading, and shows its shapes until then', async () => {
+  const late = Promise.withResolvers<undefined>();
+  answerProjects(fetchMock, [BOULDER], [status('To do', 'NOT_STARTED', issues(1))]);
+  const answer = fetchMock.getMockImplementation();
+  fetchMock.mockImplementation(async (url, init) => {
+    if (readQuery(init).name === 'ProjectIssues') await late.promise;
+    return (await answer?.(url, init)) ?? Response.error();
+  });
+  openApp('/projects/BLDR');
+  await screen.findByRole('heading', { name: 'Boulder' });
+  expect(screen.getByRole('status').textContent).toBe('Loading the issues…');
+  // They appear after a while, so that a fast answer doesn't make the page flicker.
+  expect(document.querySelectorAll('[aria-hidden="true"].animate-appear-late')).toHaveLength(1);
+  late.resolve(undefined);
+  await screen.findByText('Push 1');
+  expect(screen.getByRole('status').textContent).toBe('');
+  expect(document.querySelector('.animate-appear-late')).toBeNull();
+});
+
+test('tries again when the project fails that the menu already knows', async () => {
+  answerProjects(fetchMock, [BOULDER], [status('To do', 'NOT_STARTED', issues(1))]);
+  const answer = fetchMock.getMockImplementation();
+  let isBroken = true;
+  fetchMock.mockImplementation(async (url, init) => {
+    if (readQuery(init).name === 'Project' && isBroken) throw new TypeError('Failed to fetch');
+    return (await answer?.(url, init)) ?? Response.error();
+  });
+  openApp('/');
+  fireEvent.click(await screen.findByRole('link', { name: /^Boulder/ }));
+  await screen.findByRole('alert');
+  isBroken = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByText('Push 1');
+  expect(screen.queryByRole('alert')).toBeNull();
 });

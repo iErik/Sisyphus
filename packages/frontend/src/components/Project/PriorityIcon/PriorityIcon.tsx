@@ -1,4 +1,4 @@
-import type { Priority } from '../../graphql/graphql.ts';
+import type { Priority } from '../../../graphql/graphql.ts';
 
 const LEVELS = { LOW: 1, MEDIUM: 2, HIGH: 3 };
 const NAMES: Record<Priority, string> = {

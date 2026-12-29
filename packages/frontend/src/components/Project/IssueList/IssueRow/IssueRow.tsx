@@ -1,5 +1,5 @@
-import type { ListedIssue, StatusWithIssues } from '../../../utils/issues.ts';
-import { Avatar } from '../../Avatar/Avatar.tsx';
+import type { ListedIssue, StatusWithIssues } from '../../../../utils/issues.ts';
+import { Avatar } from '../../../Avatar/Avatar.tsx';
 import { PriorityIcon } from '../../PriorityIcon/PriorityIcon.tsx';
 
 interface IssueRowProps {

@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { StatusWithIssues } from '../../../utils/issues.ts';
+import type { StatusWithIssues } from '../../../../utils/issues.ts';
 import { StatusDot } from '../../StatusDot/StatusDot.tsx';
 import { IssueRow } from '../IssueRow/IssueRow.tsx';
 
