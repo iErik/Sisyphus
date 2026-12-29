@@ -15,6 +15,9 @@ const backend = `http://localhost:${port}`;
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Vite would put small files, such as fonts, into the stylesheet, where the server's security policy
+  // blocks them.
+  build: { assetsInlineLimit: 0 },
   server: {
     // The backend only trusts this address, so don't move to another port when it's taken.
     port: 5173,

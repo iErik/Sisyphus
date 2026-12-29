@@ -1,7 +1,8 @@
 const COLORS = ['bg-avatar-purple', 'bg-avatar-blue', 'bg-avatar-orange', 'bg-avatar-green'];
 
-// The larger one has smaller letters, as in the design.
+// The one of 36 pixels has smaller letters than the one of 30, as in the design.
 const SIZES = {
+  22: 'size-5.5 text-[9.5px]',
   30: 'size-7.5 text-[14.25px]',
   36: 'size-9 text-[9.5px]',
 };

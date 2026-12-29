@@ -36,12 +36,13 @@ export const PROJECT_COLORS = ['ORANGE', 'BLUE', 'GREEN', 'PURPLE', 'PINK', 'GRA
 /** What people call a color. */
 export const nameColor = (color: Project['color']) => color.charAt(0) + color.slice(1).toLowerCase();
 
-const KEY = ['projects'];
+/** What everything about projects in the cache starts with, followed by a prefix for a single one. */
+export const PROJECTS_KEY = ['projects'];
 
 /** The projects that aren't archived, by name. */
 export function projectsQuery(api: Api) {
   return queryOptions({
-    queryKey: KEY,
+    queryKey: PROJECTS_KEY,
     queryFn: async ({ signal }) => (await api.query(Projects, {}, signal)).projects,
   });
 }
@@ -51,7 +52,7 @@ export function useProject(prefix: string) {
   const api = useApi();
   const queryClient = useQueryClient();
   return useQuery({
-    queryKey: [...KEY, prefix],
+    queryKey: [...PROJECTS_KEY, prefix],
     queryFn: async ({ signal }) => {
       requirePossible(prefix);
       return (await api.query(OneProject, { prefix }, signal)).project;
@@ -80,14 +81,14 @@ function requirePossible(prefix: string): void {
 /** Puts a new project on the list right away, so that its page opens at once, and refreshes the rest. */
 export function listProject(queryClient: QueryClient, project: Project): void {
   // An answer that is still on its way may not have the new project.
-  void queryClient.cancelQueries({ queryKey: KEY });
+  void queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
   queryClient.setQueryData<Project[]>(
-    KEY,
+    PROJECTS_KEY,
     (old) => old && sortByName([...old, project]),
   );
   // Someone may have opened its address before it existed.
-  queryClient.setQueryData<Project>([...KEY, project.prefix], project);
-  void queryClient.invalidateQueries({ queryKey: KEY });
+  queryClient.setQueryData<Project>([...PROJECTS_KEY, project.prefix], project);
+  void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
 }
 
 const sortByName = (projects: Project[]) => projects.sort((one, other) => one.name.localeCompare(other.name));
@@ -110,7 +111,7 @@ export type ProjectSettings = ProjectSettingsQuery['project'];
 /** What the settings page shows. Asked anew for every visit, because issues lock the prefix. */
 export function projectSettingsQuery(api: Api, prefix: string) {
   return queryOptions({
-    queryKey: [...KEY, prefix, 'settings'],
+    queryKey: [...PROJECTS_KEY, prefix, 'settings'],
     queryFn: async ({ signal }) => {
       requirePossible(prefix);
       return (await api.query(ProjectSettings, { prefix }, signal)).project;
@@ -126,16 +127,16 @@ export async function updateProject(
   project: ProjectSettings,
   movePage: () => Promise<void>,
 ): Promise<void> {
-  await queryClient.cancelQueries({ queryKey: KEY });
+  await queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
   queryClient.setQueryData<Project[]>(
-    KEY,
+    PROJECTS_KEY,
     (old) => old && sortByName(old.map((one) => (one.id === project.id ? project : one))),
   );
-  queryClient.setQueryData<Project>([...KEY, project.prefix], project);
-  queryClient.setQueryData<ProjectSettings>([...KEY, project.prefix, 'settings'], project);
+  queryClient.setQueryData<Project>([...PROJECTS_KEY, project.prefix], project);
+  queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, project.prefix, 'settings'], project);
   if (project.prefix !== oldPrefix) {
     await movePage();
-    queryClient.removeQueries({ queryKey: [...KEY, oldPrefix] });
+    queryClient.removeQueries({ queryKey: [...PROJECTS_KEY, oldPrefix] });
   }
-  void queryClient.invalidateQueries({ queryKey: KEY });
+  void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
 }

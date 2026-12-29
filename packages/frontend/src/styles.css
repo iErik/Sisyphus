@@ -1,9 +1,13 @@
 /* Look for class names in this folder only. */
 @import 'tailwindcss' source('.');
 @import '@fontsource-variable/host-grotesk/wght.css';
+@import '@fontsource-variable/doto/full.css';
 
 @theme {
   --font-sans: 'Host Grotesk Variable', sans-serif;
+  /* Dot-matrix, for counts. */
+  --font-count: 'Doto Variable', monospace;
+  --font-count--font-variation-settings: 'ROND' 100;
   --text-xs: 13px;
   --text-xs--line-height: 1.4;
   --text-sm--line-height: 1.4;
@@ -57,6 +61,56 @@
   --background-image-project-gray:
     radial-gradient(ellipse 74.3% 74.3% at 50% 55%, #0e0e13 10%, #0e0e1300 60%),
     linear-gradient(135deg, #c9c7d2, #54525f);
+
+  /* The statuses: a plain color for dots, and a gradient with a dark center for tiles. */
+  --color-status-gray: #8c8a96;
+  --color-status-blue: #5b8cff;
+  --color-status-green: #35d09a;
+  --color-status-yellow: #f2c14b;
+  --color-status-orange: #ff6a3d;
+  --color-status-pink: #ff74b4;
+  --color-status-purple: #b07cff;
+  --color-status-red: #f2586b;
+  --color-status-line: #ffffff33;
+  --color-status-glow: #ffffff1f;
+  --background-image-tile-status-gray:
+    radial-gradient(ellipse 70% 60% at 50% 50%, #0b0b10, #0b0b1000),
+    linear-gradient(176deg, #5a5866 8%, #2c2b35 58%, #6b6977 92%);
+  --background-image-tile-status-blue:
+    radial-gradient(ellipse 62% 58% at 50% 50%, #03061c, #03061c00),
+    linear-gradient(178deg, #2f6bff 6%, #1330c8 54%, #69a5ff 94%);
+  --background-image-tile-status-green:
+    radial-gradient(ellipse 62% 58% at 50% 50%, #02140f, #02140f00),
+    linear-gradient(178deg, #1fa37c 6%, #0b5c4b 54%, #5bd8a0 94%);
+  --background-image-tile-status-yellow:
+    radial-gradient(ellipse 62% 58% at 50% 50%, #170e01, #170e0100),
+    linear-gradient(178deg, #c08a12 6%, #6b4703 54%, #f0c04a 94%);
+  --background-image-tile-status-orange:
+    radial-gradient(ellipse 52% 62% at 46% 54%, #1a0406, #1a0406bf 45%, #1a040600),
+    radial-gradient(ellipse 50% 80% at 100% 0%, #ffc38a, #ffc38a00),
+    linear-gradient(170deg, #ff6a3d 4%, #b8480f 59%, #ff7a45 96%);
+  --background-image-tile-status-pink:
+    radial-gradient(ellipse 62% 58% at 50% 50%, #230416, #23041600),
+    linear-gradient(178deg, #f0529c 6%, #96165a 54%, #ff93c6 94%);
+  --background-image-tile-status-purple:
+    radial-gradient(ellipse 62% 58% at 50% 50%, #10052a, #10052a00),
+    linear-gradient(178deg, #b565ff 6%, #5a22cc 54%, #e08bff 94%);
+  --background-image-tile-status-red:
+    radial-gradient(ellipse 62% 58% at 50% 50%, #170307, #17030700),
+    linear-gradient(178deg, #d32f45 6%, #660a1b 54%, #ff6b7c 94%);
+
+  --color-urgent: #ff6a3d;
+  --color-on-urgent: #08080b;
+  /* The gray shapes that stand in for what's still loading. */
+  --color-placeholder: #ffffff12;
+
+  /* Shows something only if it takes a while, so that a fast answer doesn't make the page flicker. */
+  --animate-appear-late: appear-late 0s 0.3s both;
+  @keyframes appear-late {
+    from {
+      visibility: hidden;
+    }
+  }
 
   --shadow-menu: 0 30px 80px var(--color-shadow);
   --shadow-window: 0 40px 120px var(--color-shadow);
