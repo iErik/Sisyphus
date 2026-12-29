@@ -10,7 +10,7 @@ image=${1-}
 cd "$(dirname "$0")/.."
 
 # The shell's own settings would win over those in the .env file.
-unset PUBLIC_URL DATABASE_PASSWORD AUTH_SECRET TRUSTED_PROXIES SOURCE_URL LISTEN_ADDRESS
+unset SISYPHUS_VERSION PUBLIC_URL DATABASE_PASSWORD AUTH_SECRET TRUSTED_PROXIES SOURCE_URL LISTEN_ADDRESS
 unset SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD SMTP_FROM SMTP_ENCRYPTION
 unset "${!COMPOSE_@}"
 # Below the ports that systems hand out, so that nothing takes it in the meantime. Docker's own choice
@@ -127,8 +127,11 @@ if [ "$image" ]; then
     for name in source version revision created licenses; do [ "$(label $name)" ] || fail "it has no label '$name'"; done
     version=$(label version)
   fi
-  echo "services: { app: { image: '$image', pull_policy: never, build: !reset null } }" >"$copy/compose.check.yml"
+  echo "services: { app: { image: '$image', pull_policy: never } }" >"$copy/compose.check.yml"
   COMPOSE_FILE+=:$copy/compose.check.yml
+else
+  # Replaces the published image, so the guide's command to start Sisyphus builds one instead.
+  COMPOSE_FILE+=:$copy/compose.build.yml
 fi
 
 echo '== Settings'
@@ -143,6 +146,10 @@ for name in PUBLIC_URL DATABASE_PASSWORD AUTH_SECRET; do
   [[ $message == *"$name"*"$guide"* ]] || fail "without $name, it only says: $message"
 done
 echo "$settings" >"$copy/.env"
+# What people get, who have only compose.yml.
+published() { COMPOSE_FILE=$copy/compose.yml compose config --images | grep sisyphus; }
+equal 'the image without a version' "$(published)" ghcr.io/ierik/sisyphus:latest
+equal 'the image with a version' "$(SISYPHUS_VERSION=0.1.0 published)" ghcr.io/ierik/sisyphus:0.1.0
 
 echo '== Start'
 touch "$work/started"

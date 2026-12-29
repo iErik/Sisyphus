@@ -119,6 +119,12 @@ The tests need PostgreSQL, so run `pnpm db:start` first. They create temporary d
 
 `pnpm test:image` builds the production image and tries it out with the commands from [the self-hosting guide](docs/self-hosting.md), so a change to the guide needs it too. It works in a private copy of the repository, with containers, data, networks and ports of its own, and deletes them at the end. To try an image that's already on your machine instead, add its name: `pnpm test:image sisyphus-app`.
 
+To run the image for real, with your own changes, build it with `compose.build.yml`. Without that file, `compose.yml` downloads the published version:
+
+```bash
+docker compose --file compose.yml --file compose.build.yml up --build --detach --wait
+```
+
 The browser comes from the Nix shell, so never install one with Playwright. It only works with the same version of `@playwright/test`. If an update of Nix's packages changes the browser, the tests stop and name the version to set in `package.json`.
 
 ### Change the GraphQL API
@@ -194,8 +200,6 @@ pnpm release 0.2.0
 It changes the version, and creates a commit and a tag on your machine. Check them, then run the `git push` that it prints. GitHub then runs all checks, builds the image, tries it on x86 and ARM, and publishes it with a release. A version such as `0.2.0-rc.1` is for trying things out: only people who ask for it get it.
 
 If a step fails on GitHub, open the run and choose "Re-run failed jobs". A published version is never replaced, so if the code has to change, release a new version.
-
-The first release stops at "Publish the image", because GitHub makes new packages private. On your GitHub profile, open Packages, `sisyphus` and Package settings, and make it public. **This can't be undone.** Then choose "Re-run failed jobs".
 
 If someone merged in the meantime, GitHub refuses the push and nothing is released. Remove the commit and the tag, and start again:
 

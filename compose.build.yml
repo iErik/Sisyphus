@@ -1,0 +1,6 @@
+# Builds Sisyphus from this copy of the repository, instead of downloading a published version:
+# docker compose --file compose.yml --file compose.build.yml up --build --detach --wait
+services:
+  app:
+    image: !reset null
+    build: .
