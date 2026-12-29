@@ -9,6 +9,8 @@ const BOULDER = project('Boulder', 'BLDR');
 
 beforeEach(() => {
   localStorage.clear();
+  // Most of these tests are about the list. The board has its own.
+  for (const id of ['BLDR', 'LAB']) localStorage.setItem(`sisyphus.project-view.${id}`, 'list');
 });
 
 test('shows the project of the address, and its menu in the top bar', async () => {
@@ -155,12 +157,14 @@ test.each(['no JSON', 'null', '{"To do":"yes"}'])('ignores %s in the browser’s
   expect(group('To do').ariaExpanded).toBe('true');
 });
 
-test('collapses groups also when the browser stores nothing', async () => {
+test('switches to the list and collapses groups also when the browser stores nothing', async () => {
   const refuse = () => {
     throw new DOMException('Refused', 'SecurityError');
   };
   vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse, clear: () => undefined });
-  await openList([status('To do', 'NOT_STARTED', issues(1))]);
+  answerProjects(fetchMock, [BOULDER], [status('To do', 'NOT_STARTED', issues(1))]);
+  openApp('/projects/BLDR');
+  fireEvent.click(await screen.findByRole('button', { name: 'List' }));
   fireEvent.click(group('To do'));
   expect(group('To do').ariaExpanded).toBe('false');
 });
@@ -168,6 +172,9 @@ test('collapses groups also when the browser stores nothing', async () => {
 test('shows more issues until there are no others, and moves the focus to the first new one', async () => {
   const { asked } = await openList([status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5, 6, 7))]);
   expect(rowsOf('To do')).toEqual(ids(1, 2, 3));
+  fireEvent.click(group('To do'));
+  expect(screen.queryByRole('button', { name: MORE })).toBeNull();
+  fireEvent.click(group('To do'));
   for (const [first, last] of [[4, 6], [7, 7]] as const) {
     const button = screen.getByRole('button', { name: MORE });
     button.focus();
@@ -276,6 +283,20 @@ test('moves the focus to the heading when there turn out to be no others, and ne
   expect(document.activeElement).toBe(document.body);
 });
 
+test('leaves the focus alone if someone collapsed the group while more issues load', async () => {
+  const late = Promise.withResolvers<object>();
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
+  await openList([todo], [late.promise]);
+  fireEvent.click(screen.getByRole('button', { name: MORE }));
+  fireEvent.click(group('To do'));
+  late.resolve({ data: { status: partOf(todo, '3') } });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(document.activeElement).toBe(document.body);
+  fireEvent.click(group('To do'));
+  screen.getByText('Push 4');
+  expect(document.activeElement).toBe(document.body);
+});
+
 test('forgets the error once a refresh leaves no others', async () => {
   const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
   await openList([todo], [refusal('INTERNAL_SERVER_ERROR')]);
@@ -286,6 +307,11 @@ test('forgets the error once a refresh leaves no others', async () => {
   await waitFor(() => {
     expect(screen.queryByRole('button', { name: MORE })).toBeNull();
   });
+  expect(screen.queryByRole('alert')).toBeNull();
+  // Not even once there are others again.
+  todo.issues = issues(1, 2, 3, 4, 5);
+  refresh();
+  await screen.findByRole('button', { name: MORE });
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -326,6 +352,7 @@ test('says that a slow list is loading, and shows its shapes until then', async 
   openApp('/projects/BLDR');
   await screen.findByRole('heading', { name: 'Boulder' });
   expect(screen.getByRole('status').textContent).toBe('Loading the issues…');
+  screen.getByRole('group', { name: 'View' });
   // They appear after a while, so that a fast answer doesn't make the page flicker.
   expect(document.querySelectorAll('[aria-hidden="true"].animate-appear-late')).toHaveLength(1);
   late.resolve(undefined);
@@ -435,4 +462,95 @@ test('keeps the strip when someone opens another project, until the server answe
   back.resolve(undefined);
   await screen.findByText('Push 1');
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+const VIEW = 'sisyphus.project-view.BLDR';
+const openBoard = async (statuses: FakeStatus[], projects = [BOULDER]) => {
+  // No other value than the list's changes what comes first.
+  localStorage.setItem(VIEW, 'timeline');
+  localStorage.removeItem('sisyphus.project-view.LAB');
+  answerProjects(fetchMock, projects, statuses);
+  openApp('/projects/BLDR');
+  await screen.findByRole('region', { name: 'Board' });
+};
+const press = (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name }));
+};
+const goTo = (path: string) => {
+  window.history.pushState(null, '', path);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+};
+
+test('switches to the list and back with the same issues, without asking for them again', async () => {
+  await openBoard([status('To do', 'NOT_STARTED', issues(3, 1, 2)), status('Doing', 'ACTIVE', issues(5, 4))]);
+  const shownIds = () => document.body.textContent.match(/BLDR-\d/g);
+  expect(shownIds()).toEqual(['BLDR-3', 'BLDR-1', 'BLDR-2', 'BLDR-5', 'BLDR-4']);
+  const isPressed = (name: string) => screen.getByRole('button', { name }).ariaPressed;
+  expect([isPressed('List'), isPressed('Board')]).toEqual(['false', 'true']);
+  press('List');
+  screen.getByRole('list', { name: 'Statuses' });
+  // The list starts with the active ones. Within a status, the order is the same.
+  expect(shownIds()).toEqual(['BLDR-5', 'BLDR-4', 'BLDR-3', 'BLDR-1', 'BLDR-2']);
+  expect(screen.queryByRole('region', { name: 'Board' })).toBeNull();
+  expect([isPressed('List'), isPressed('Board')]).toEqual(['true', 'false']);
+  press('Board');
+  screen.getByRole('region', { name: 'Board' });
+  expect(window.location.pathname + window.location.search).toBe('/projects/BLDR');
+  const asked = fetchMock.mock.calls.filter(([, init]) => readQuery(init).name === 'ProjectIssues');
+  expect(asked).toHaveLength(1);
+});
+
+test('remembers the choice for each project', async () => {
+  const homelab = project('Homelab', 'LAB');
+  await openBoard([], [BOULDER, homelab]);
+  press('List');
+  // Another project in the same tab keeps its own.
+  goTo('/projects/LAB');
+  await screen.findByRole('button', { name: 'Homelab, project menu' });
+  await screen.findByRole('region', { name: 'Board' });
+  cleanup();
+  answerProjects(fetchMock, [BOULDER, homelab]);
+  openApp('/projects/BLDR');
+  expect((await screen.findByRole('button', { name: 'List' })).ariaPressed).toBe('true');
+});
+
+test.each([
+  ['board', 5],
+  ['list', 6],
+])('shows the shapes of the %s before the server says anything', async (view, shapes) => {
+  localStorage.setItem(VIEW, view);
+  fetchMock.mockReturnValue(new Promise(() => undefined));
+  openApp('/projects/BLDR');
+  await screen.findByText('Loading the issues…');
+  const placeholder = document.querySelector('.animate-appear-late');
+  expect((view === 'board' ? placeholder : placeholder?.firstElementChild)?.childElementCount).toBe(shapes);
+});
+
+test('follows what another tab chose only when the project opens again', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1));
+  await openBoard([todo], [BOULDER, project('Homelab', 'LAB')]);
+  localStorage.setItem(VIEW, 'list');
+  todo.issues = issues(1, 2);
+  refresh();
+  await screen.findByText('Push 2');
+  screen.getByRole('region', { name: 'Board' });
+  goTo('/projects/LAB');
+  await screen.findByRole('button', { name: 'Homelab, project menu' });
+  goTo('/projects/BLDR');
+  await screen.findByRole('list', { name: 'Statuses' });
+});
+
+test.each([
+  ['the server can’t be reached', () => Promise.reject(new TypeError('Failed to fetch')), 'This page isn’t loaded yet'],
+  ['the server fails', () => Promise.resolve(Response.json({ errors: [{ message: 'Refused' }] })), 'Refused'],
+])('has no switch if %s, because there is nothing to switch', async (_, fail, message) => {
+  answerProjects(fetchMock, [BOULDER]);
+  const answer = fetchMock.getMockImplementation();
+  fetchMock.mockImplementation((url, init) =>
+    readQuery(init).name === 'ProjectIssues' ? fail() : (answer?.(url, init) ?? fail()),
+  );
+  openApp('/projects/BLDR');
+  await screen.findByRole('button', { name: 'Boulder, project menu' });
+  await screen.findByText(message);
+  expect(screen.queryByRole('group', { name: 'View' })).toBeNull();
 });

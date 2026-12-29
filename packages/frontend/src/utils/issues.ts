@@ -5,7 +5,7 @@ import { graphql } from '../graphql/index.ts';
 import { RequestError, useApi, type Api } from './api.ts';
 import { PROJECTS_KEY } from './projects.ts';
 
-// What the list shows of each issue. The queries below use it by its name.
+// What the list and the board show of each issue. The queries below use it by its name.
 graphql(`
   fragment IssuePart on IssuePart {
     issues {
