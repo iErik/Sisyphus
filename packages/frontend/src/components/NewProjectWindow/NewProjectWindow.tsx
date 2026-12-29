@@ -22,6 +22,7 @@ const CreateProject = graphql(`
       name
       color
       prefix
+      openIssueCount
     }
   }
 `);
@@ -47,8 +48,13 @@ function suggestionQuery(api: Api, name: string) {
   });
 }
 
+interface NewProjectWindowProps {
+  title?: string | undefined;
+  onClose: () => void;
+}
+
 /** Creates a project, then opens its page. Only for admins. */
-export function NewProjectWindow({ onClose }: { onClose: () => void }) {
+export function NewProjectWindow({ title = 'New project', onClose }: NewProjectWindowProps) {
   const api = useApi();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -123,7 +129,7 @@ export function NewProjectWindow({ onClose }: { onClose: () => void }) {
 
   return (
     <SmallWindow
-      title="New project"
+      title={title}
       description="It starts with six statuses, from Backlog to Canceled. You can change them later in project settings."
       staysOpen={create.isPending}
       onClose={onClose}

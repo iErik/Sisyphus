@@ -38,7 +38,7 @@ test('ignores a link that leads to another website after signing in', async ({ p
   await context.clearCookies();
   await page.goto('/sign-in?return=%2F%2Fevil.example%2Fprojects');
   await signIn(page);
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sisyphus is ready' })).toBeVisible();
   await expect(page).toHaveURL('/');
 });
 
@@ -65,13 +65,13 @@ test('keeps what was typed when the server is unreachable', async ({ page, conte
   await expect(page.getByRole('alert')).toContainText('Can’t reach the server');
   await page.unroute('**/auth/sign-in');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sisyphus is ready' })).toBeVisible();
 });
 
 test('leads to sign-in and back when the session ends while someone works', async ({ page, context }) => {
   await createAccount(page);
   await page.goto('/?view=board');
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sisyphus is ready' })).toBeVisible();
 
   await context.clearCookies();
   await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
@@ -79,7 +79,7 @@ test('leads to sign-in and back when the session ends while someone works', asyn
   await expectAccessible(page);
 
   await signIn(page);
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sisyphus is ready' })).toBeVisible();
   await expect(page).toHaveURL('/?view=board');
 });
 
@@ -113,5 +113,5 @@ test("doesn't take an unreachable server for being signed out", async ({ page })
   await expect(page.getByRole('alert')).toContainText('Can’t reach the server');
   await page.unroute('**/auth/session');
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sisyphus is ready' })).toBeVisible();
 });

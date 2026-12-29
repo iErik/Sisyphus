@@ -1,17 +1,17 @@
 import { expect } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
-import { createAccount, signIn } from './accounts.ts';
+import { createAccount, GRACE, inviteGrace, signIn } from './accounts.ts';
 import { test } from './installation.ts';
 import { createProject } from './projects.ts';
 
 test('switches projects with the keyboard alone', async ({ page }) => {
   await createAccount(page);
-  await expect(page.getByText('There are no projects yet')).toBeVisible();
   for (const [name, prefix] of [['Boulder', 'BLDR'], ['Field notes', 'FN']] as const) {
     await createProject(page, name, prefix);
   }
   await page.reload();
-  await expect(page.getByRole('listitem')).toHaveText(['Boulder', 'Field notes']);
+  await expect(page.getByRole('listitem')).toHaveText(['Boulder0 open', 'Field notes0 open']);
+  await expect(page.getByRole('link', { name: 'Boulder 0 open', exact: true })).toBeVisible();
   await expectAccessible(page);
 
   const { keyboard } = page;
@@ -23,7 +23,7 @@ test('switches projects with the keyboard alone', async ({ page }) => {
   await button.focus();
   await keyboard.press('Enter');
   await expect(focused).toHaveAccessibleName('Find a project');
-  await expect(page.getByRole('option', { selected: true })).toHaveText('Boulder');
+  await expect(page.getByRole('option', { selected: true })).toHaveText('Boulder0 open');
   await expectAccessible(page);
 
   // Already there while it's empty, because screen readers only announce changes inside it.
@@ -85,8 +85,9 @@ test('creates projects with the keyboard alone, from a new installation', async 
   await createAccount(page);
   const { keyboard } = page;
   const focused = page.locator(':focus');
-  const button = page.getByRole('button', { name: 'New project' });
-  await button.focus();
+  const button = page.getByRole('button', { name: 'Create your first project' });
+  await expect(button).toBeFocused();
+  await expectAccessible(page);
   await keyboard.press('Enter');
   await expect(focused).toHaveAccessibleName('Name');
   await expectAccessible(page);
@@ -126,4 +127,13 @@ test('creates projects with the keyboard alone, from a new installation', async 
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page).toHaveURL('/projects/LAB');
   await expect(page.getByRole('button', { name: 'Homelab, project menu' })).toBeFocused();
+});
+
+test('tells a member that an admin has to create the first project', async ({ page }) => {
+  await createAccount(page);
+  await inviteGrace(page);
+  await page.goto('/');
+  await signIn(page, GRACE);
+  await expect(page.getByRole('heading', { name: 'No projects yet' })).toBeVisible();
+  await expectAccessible(page);
 });

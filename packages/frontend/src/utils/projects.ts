@@ -11,6 +11,7 @@ const Projects = graphql(`
       name
       color
       prefix
+      openIssueCount
     }
   }
 `);
@@ -22,6 +23,7 @@ const OneProject = graphql(`
       name
       color
       prefix
+      openIssueCount
     }
   }
 `);
