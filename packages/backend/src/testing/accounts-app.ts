@@ -10,6 +10,7 @@ import type { Mailer } from '../email/mailer.ts';
 import { schema as publicSchema } from '../graphql/schema.ts';
 import { invites } from '../invites/invites-tables.ts';
 import { DESKTOP_ORIGINS } from '../origins/origins.ts';
+import { projects } from '../projects/projects-tables.ts';
 import { AUTH_SETTINGS } from './auth-settings.ts';
 import { useTestDatabase } from './test-database.ts';
 
@@ -20,7 +21,7 @@ export const SIGN_IN_WAYS: SignInWay[] = ['cookie', 'header'];
 export const PASSWORD = 'push the boulder up';
 export const ADA = { name: 'Ada', email: 'ada@example.com', password: PASSWORD };
 
-/** Gives a test file the whole server, and deletes every account, invite and count before each test. */
+/** Gives a test file the whole server, and deletes every account, invite, project and count before each test. */
 export function useAccountsApp(schema = publicSchema, mailer?: Mailer) {
   const { url } = useTestDatabase();
   const database = openDatabase(url);
@@ -32,6 +33,7 @@ export function useAccountsApp(schema = publicSchema, mailer?: Mailer) {
     vi.restoreAllMocks();
     await database.delete(accounts);
     await database.delete(invites);
+    await database.delete(projects);
     await database.delete(addressAttempts);
     await database.delete(failedSignIns);
   });

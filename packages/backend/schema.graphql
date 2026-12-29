@@ -91,6 +91,34 @@ type Mutation {
   revokeResetLink(id: ID!): ResetLink!
 }
 
+"""What issues belong to."""
+type Project {
+  """Missing unless the project is archived."""
+  archivedAt: DateTime
+  color: ProjectColor!
+
+  """Plain text."""
+  description: String
+  id: ID!
+  name: String!
+
+  """What the IDs of its issues start with, such as the "SIS" in SIS-12."""
+  prefix: String!
+
+  """In the order of the board."""
+  statuses: [Status!]!
+}
+
+"""The color of a project's icon."""
+enum ProjectColor {
+  BLUE
+  GRAY
+  GREEN
+  ORANGE
+  PINK
+  PURPLE
+}
+
 type Query {
   """Everyone with an account, ordered by name."""
   accounts: [Account!]!
@@ -100,6 +128,17 @@ type Query {
 
   """The invites that still work, the newest first. Only for admins."""
   invites: [Invite!]!
+
+  """
+  One project, also when it is archived. Fails with `NOT_FOUND` if there is none.
+  """
+  project(
+    """In capitals or not."""
+    prefix: String!
+  ): Project!
+
+  """The projects, ordered by name."""
+  projects(includeArchived: Boolean = false): [Project!]!
 
   """
   The reset links that still work, at most one for each account. Only for admins.
@@ -129,4 +168,34 @@ type Server {
 
   """Its version, for checking whether a client can work with it."""
   version: String!
+}
+
+"""A step in a project's workflow."""
+type Status {
+  category: StatusCategory!
+  color: StatusColor!
+  id: ID!
+  name: String!
+}
+
+"""What a status means, which is comparable across projects."""
+enum StatusCategory {
+  ACTIVE
+  CANCELED
+  DONE
+  NOT_STARTED
+}
+
+"""
+The color of a status. Any status can have any color, so it says nothing about the category.
+"""
+enum StatusColor {
+  BLUE
+  CLAY
+  GRAY
+  GREEN
+  ORANGE
+  PINK
+  PURPLE
+  YELLOW
 }

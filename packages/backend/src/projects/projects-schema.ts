@@ -1,0 +1,94 @@
+import { FOR_ACCOUNTS } from '../graphql/access.ts';
+import { builder } from '../graphql/builder.ts';
+import * as feature from './projects.ts';
+
+export const ProjectColor = builder.enumType('ProjectColor', {
+  description: "The color of a project's icon.",
+  values: {
+    GRAY: { value: 'gray' },
+    BLUE: { value: 'blue' },
+    GREEN: { value: 'green' },
+    ORANGE: { value: 'orange' },
+    PINK: { value: 'pink' },
+    PURPLE: { value: 'purple' },
+  } as const,
+});
+
+export const StatusColor = builder.enumType('StatusColor', {
+  description: 'The color of a status. Any status can have any color, so it says nothing about the category.',
+  values: {
+    GRAY: { value: 'gray' },
+    BLUE: { value: 'blue' },
+    GREEN: { value: 'green' },
+    YELLOW: { value: 'yellow' },
+    ORANGE: { value: 'orange' },
+    PINK: { value: 'pink' },
+    PURPLE: { value: 'purple' },
+    CLAY: { value: 'clay' },
+  } as const,
+});
+
+export const StatusCategory = builder.enumType('StatusCategory', {
+  description: 'What a status means, which is comparable across projects.',
+  values: {
+    NOT_STARTED: { value: 'not_started' },
+    ACTIVE: { value: 'active' },
+    DONE: { value: 'done' },
+    CANCELED: { value: 'canceled' },
+  } as const,
+});
+
+export const Status = builder.objectRef<feature.Status>('Status').implement({
+  description: "A step in a project's workflow.",
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    name: t.exposeString('name'),
+    category: t.expose('category', { type: StatusCategory }),
+    color: t.expose('color', { type: StatusColor }),
+  }),
+});
+
+export const Project = builder.objectRef<feature.Project>('Project').implement({
+  description: 'What issues belong to.',
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    name: t.exposeString('name'),
+    description: t.exposeString('description', { nullable: true, description: 'Plain text.' }),
+    color: t.expose('color', { type: ProjectColor }),
+    prefix: t.exposeString('prefix', {
+      description: 'What the IDs of its issues start with, such as the "SIS" in SIS-12.',
+    }),
+    archivedAt: t.expose('archivedAt', {
+      type: 'DateTime',
+      nullable: true,
+      description: 'Missing unless the project is archived.',
+    }),
+    statuses: t.loadableGroup({
+      description: 'In the order of the board.',
+      type: Status,
+      load: (ids: string[], { database, account }) => feature.listStatuses(database, account, ids),
+      group: (status) => status.projectId,
+      resolve: (project) => project.id,
+    }),
+  }),
+});
+
+builder.queryFields((t) => ({
+  projects: t.field({
+    extensions: FOR_ACCOUNTS,
+    description: 'The projects, ordered by name.',
+    type: [Project],
+    args: { includeArchived: t.arg.boolean({ defaultValue: false }) },
+    resolve: (_, { includeArchived }, { database, account }) =>
+      feature.listProjects(database, account, { includeArchived: includeArchived ?? false }),
+  }),
+  project: t.field({
+    extensions: FOR_ACCOUNTS,
+    description: 'One project, also when it is archived. Fails with `NOT_FOUND` if there is none.',
+    type: Project,
+    args: {
+      prefix: t.arg.string({ required: true, description: 'In capitals or not.' }),
+    },
+    resolve: (_, { prefix }, { database, account }) => feature.findProject(database, account, prefix),
+  }),
+}));
