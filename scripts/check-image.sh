@@ -41,8 +41,9 @@ clean_up() {
       compose ps --all || true
       compose logs --no-color --tail 100 2>&1 | sed -E 's/[0-9a-f]{64}/(secret)/g' || true
     fi
-    compose down --volumes --rmi local --timeout 5 >"$work/down" 2>&1 || cat "$work/down" >&2
+    compose down --volumes --timeout 5 >"$work/down" 2>&1 || cat "$work/down" >&2
   fi
+  docker image rm "$project-app" >/dev/null 2>&1 || true
   rm -rf "$work"
   exit "$status"
 }
@@ -107,9 +108,7 @@ start() {
   follow 'Start Sisyphus'
   # By default, other machines can't reach it.
   equal 'its address' "$(compose port app 3000)" "$address"
-  if [ "$image" ]; then
-    equal 'the image that runs' "$(docker inspect --format '{{.Image}}' "$(compose ps --quiet app)")" "$image_id"
-  fi
+  equal 'the image that runs' "$(docker inspect --format '{{.Image}}' "$(compose ps --quiet app)")" "$image_id"
 }
 
 # A copy that only its owner can read, as someone with a strict umask gets when cloning.
@@ -127,12 +126,16 @@ if [ "$image" ]; then
     for name in source version revision created licenses; do [ "$(label $name)" ] || fail "it has no label '$name'"; done
     version=$(label version)
   fi
-  echo "services: { app: { image: '$image', pull_policy: never } }" >"$copy/compose.check.yml"
-  COMPOSE_FILE+=:$copy/compose.check.yml
 else
-  # Replaces the published image, so the guide's command to start Sisyphus builds one instead.
-  COMPOSE_FILE+=:$copy/compose.build.yml
+  image=$project-app
+  # Compose asks for all settings, also when it only builds.
+  COMPOSE_FILE=$copy/compose.yml:$copy/compose.build.yml COMPOSE_ENV_FILES=/dev/null \
+    PUBLIC_URL=- DATABASE_PASSWORD=- AUTH_SECRET=- docker compose build app
+  image_id=$(docker image inspect --format '{{.Id}}' "$image") || fail "compose.build.yml doesn't build $image"
 fi
+# The guide's commands use the published image. This replaces it, and never downloads another.
+echo "services: { app: { image: '$image', pull_policy: never } }" >"$copy/compose.check.yml"
+COMPOSE_FILE+=:$copy/compose.check.yml
 
 echo '== Settings'
 follow 'Write the settings'
@@ -143,7 +146,7 @@ equal '.env after a second try' "$(cat "$copy/.env")" "$settings"
 for name in PUBLIC_URL DATABASE_PASSWORD AUTH_SECRET; do
   grep -v "^$name=" <<<"$settings" >"$copy/.env"
   if message=$(compose config --quiet 2>&1); then fail "it accepts settings without $name"; fi
-  [[ $message == *"$name"*"$guide"* ]] || fail "without $name, it only says: $message"
+  [[ $message == *"$name"*" https://github.com/iErik/Sisyphus/blob/master/$guide"* ]] || fail "without $name, it only says: $message"
 done
 echo "$settings" >"$copy/.env"
 # What people get, who have only compose.yml.

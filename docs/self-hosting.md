@@ -22,6 +22,7 @@ This guide sets up Sisyphus on a computer of your own, and keeps it running. You
 ## What you need
 
 You need **Docker**, with Docker Compose. On Linux, use Docker Engine 28 or later: older versions can let others on your network reach ports that are only meant for your own machine.
+
 ## Install
 
 ### Get the file
