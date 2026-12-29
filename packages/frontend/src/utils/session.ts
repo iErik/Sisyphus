@@ -27,6 +27,20 @@ export function isSigningOut(queryClient: QueryClient): boolean {
   return queryClient.isMutating({ mutationKey: SIGN_OUT_KEY }) > 0;
 }
 
+/** Waits for signing out, if someone is doing that now, and gives whether it worked. */
+export function waitForSignOut(queryClient: QueryClient): Promise<boolean> | undefined {
+  const mutations = queryClient.getMutationCache();
+  const signOut = mutations.find({ mutationKey: SIGN_OUT_KEY, status: 'pending' });
+  if (!signOut) return undefined;
+  return new Promise((resolve) => {
+    const stop = mutations.subscribe(() => {
+      if (signOut.state.status === 'pending') return;
+      stop();
+      resolve(signOut.state.status === 'success');
+    });
+  });
+}
+
 /** Signs out on the server, which every tab of this browser shares, and tells the other tabs. */
 export async function endSession(api: Api): Promise<void> {
   await api.post('/auth/sign-out');

@@ -108,6 +108,27 @@ test('gives the error when signing out fails, and notices the end of the session
   expect(onSessionEnd).toHaveBeenCalledOnce();
 });
 
+test.each(['before', 'during'])('knows how signing out ended when it started %s the check', async (start) => {
+  for (const end of ['finish', 'fail'] as const) {
+    const { get, onSessionEnd, send, signOut } = startSession();
+    const check = Promise.withResolvers<Session>();
+    get.mockReturnValue(check.promise);
+    const early = start === 'before' ? signOut() : undefined;
+    const onAnswer = send();
+    await settle();
+    const signingOut = early ?? signOut();
+    // When it started before the check, it also ends before the check does.
+    if (early) signingOut[end]();
+    await settle();
+    check.resolve(NOBODY);
+    await settle();
+    if (!early) signingOut[end]();
+    await settle();
+    expect(onAnswer).toHaveBeenCalledTimes(end === 'fail' ? 1 : 0);
+    expect(onSessionEnd).not.toHaveBeenCalled();
+  }
+});
+
 test('gives answers and other errors at once, without asking', async () => {
   const { get, query, send } = startSession();
   const other = new RequestError('refused', 'No', { code: 'NOT_ALLOWED' });

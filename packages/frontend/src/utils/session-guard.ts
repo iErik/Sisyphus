@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { RequestError, type Api } from './api.ts';
-import { sessionCheckQuery, sessionQuery, SIGN_OUT_KEY } from './session.ts';
+import { sessionCheckQuery, sessionQuery, waitForSignOut } from './session.ts';
 
 /**
  * The API for the pages of one session. When the server refuses a request because nobody is signed in,
@@ -19,10 +19,13 @@ export function guardSession(api: Api, queryClient: QueryClient, onSessionEnd: (
     }
   };
   const isPageGoing = async () => {
-    const isChanged = await hasChanged();
-    const signingOut = findSigningOut(queryClient);
     // Whoever signs out knows that the session ends. If that fails, they see why the request did too.
-    if (signingOut) return signingOut;
+    // Looks before the check as well as after it, because signing out can end or start meanwhile.
+    const signedOutBefore = waitForSignOut(queryClient);
+    if (signedOutBefore) return signedOutBefore;
+    const isChanged = await hasChanged();
+    const signedOutMeanwhile = waitForSignOut(queryClient);
+    if (signedOutMeanwhile) return signedOutMeanwhile;
     if (isChanged) onSessionEnd();
     return isChanged;
   };
@@ -39,18 +42,4 @@ export function guardSession(api: Api, queryClient: QueryClient, onSessionEnd: (
       }
     },
   };
-}
-
-/** Waits for signing out, if someone is doing that now, and gives whether it worked. */
-function findSigningOut(queryClient: QueryClient): Promise<boolean> | undefined {
-  const mutations = queryClient.getMutationCache();
-  const signOut = mutations.find({ mutationKey: SIGN_OUT_KEY, status: 'pending' });
-  if (!signOut) return undefined;
-  return new Promise((resolve) => {
-    const stop = mutations.subscribe(() => {
-      if (signOut.state.status === 'pending') return;
-      stop();
-      resolve(signOut.state.status === 'success');
-    });
-  });
 }
