@@ -138,7 +138,7 @@ type Query {
   ): Project!
 
   """The projects, ordered by name."""
-  projects(includeArchived: Boolean! = false): [Project!]!
+  projects(includeArchived: Boolean = false): [Project!]!
 
   """
   The reset links that still work, at most one for each account. Only for admins.

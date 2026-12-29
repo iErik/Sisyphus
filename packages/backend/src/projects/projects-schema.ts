@@ -78,10 +78,9 @@ builder.queryFields((t) => ({
     extensions: FOR_ACCOUNTS,
     description: 'The projects, ordered by name.',
     type: [Project],
-    args: {
-      includeArchived: t.arg.boolean({ required: true, defaultValue: false }),
-    },
-    resolve: (_, args, { database, account }) => feature.listProjects(database, account, args),
+    args: { includeArchived: t.arg.boolean({ defaultValue: false }) },
+    resolve: (_, { includeArchived }, { database, account }) =>
+      feature.listProjects(database, account, { includeArchived: includeArchived ?? false }),
   }),
   project: t.field({
     extensions: FOR_ACCOUNTS,

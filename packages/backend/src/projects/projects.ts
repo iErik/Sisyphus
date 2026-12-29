@@ -13,7 +13,7 @@ export type Status = typeof statuses.$inferSelect;
  * The condition for the projects that an account may see. For now that's every project, and
  * `undefined` leaves none out. Everything that reads projects, or what's in them, has to use it.
  */
-function visibleProjects(asker: Account | undefined): SQL | undefined {
+export function visibleProjects(asker: Account | undefined): SQL | undefined {
   requireAccount(asker);
   return undefined;
 }
@@ -29,7 +29,7 @@ export async function listProjects(
     .from(projects)
     .where(and(visibleProjects(asker), includeArchived ? undefined : isNull(projects.archivedAt)))
     // Sorts the same way on every server, whatever language its database is set to.
-    .orderBy(sql`${projects.name} collate "und-x-icu"`, projects.prefix);
+    .orderBy(sql`${projects.name} collate "und-x-icu"`, sql`${projects.prefix} collate "C"`);
 }
 
 /** The project with this prefix, in capitals or not, also when it's archived. */

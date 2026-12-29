@@ -50,6 +50,8 @@ describe('the list of projects', () => {
     await add('OLD', { archivedAt: new Date(ARCHIVED_AT) });
     expect(await listPrefixes()).toEqual(['NEW']);
     expect(await listPrefixes('(includeArchived: true)')).toEqual(['NEW', 'OLD']);
+    // What a client sends when it leaves its own variable empty.
+    expect(await listPrefixes('(includeArchived: null)')).toEqual(['NEW']);
   });
 
   test("gives each project its own statuses, in the board's order", async () => {
