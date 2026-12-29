@@ -7,6 +7,7 @@ import '../email/link-emails-schema.ts';
 import '../invites/invites-schema.ts';
 import '../issues/issues-schema.ts';
 import '../personal-settings/personal-settings-schema.ts';
+import '../project-settings/project-settings-schema.ts';
 import '../projects/projects-schema.ts';
 import '../reset-links/reset-links-schema.ts';
 import '../server-info/server-info-schema.ts';

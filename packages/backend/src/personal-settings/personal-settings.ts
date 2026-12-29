@@ -1,8 +1,6 @@
 import { ACCOUNT_LIMITS, accountDetails } from '@sisyphus/shared';
 import { hashPassword, verifyPassword } from 'better-auth/crypto';
 import { and, eq, ne } from 'drizzle-orm';
-import { DrizzleQueryError } from 'drizzle-orm/errors';
-import pg from 'pg';
 import { z } from 'zod';
 import { accountColumns, ACCOUNT_RULES, emailInUse, type Account } from '../accounts/accounts.ts';
 import { accounts, credentials, sessions } from '../accounts/accounts-tables.ts';
@@ -10,6 +8,7 @@ import { notSignedIn, requireAccount, requireSession } from '../accounts/permiss
 import type { Session } from '../accounts/sessions.ts';
 import { reserveFailure } from '../accounts/sign-in-limits.ts';
 import type { Database, Transaction } from '../database/database.ts';
+import { isDuplicate } from '../database/is-duplicate.ts';
 import { ExpectedError } from '../errors.ts';
 import { readInput } from '../read-input.ts';
 import { cancelResetLink } from '../reset-links/reset-links.ts';
@@ -175,9 +174,3 @@ async function updateAccount(
 
 const WRONG_PASSWORD = 'WRONG_PASSWORD';
 const wrongPassword = () => new ExpectedError(WRONG_PASSWORD, 'The current password is wrong.');
-
-/** Whether PostgreSQL refused something because it already exists. */
-function isDuplicate(error: unknown): boolean {
-  const cause = error instanceof DrizzleQueryError ? error.cause : undefined;
-  return cause instanceof pg.DatabaseError && cause.code === '23505';
-}
