@@ -5,7 +5,7 @@ import { requireAccount } from '../accounts/permissions.ts';
 import type { Database } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
 import { readInput } from '../read-input.ts';
-import { findAssignee, findStatus, findTop, ISSUE_RULES } from './issue-properties.ts';
+import { findAssignee, findStatus, findTop, ISSUE_RULES, noteNewOrder } from './issue-properties.ts';
 import { issues } from './issues-tables.ts';
 import type { Issue } from './issues.ts';
 import { lockIssue } from './lock-project.ts';
@@ -61,6 +61,7 @@ export async function changeIssue(
     if (Object.keys(changes).length === 0) return issue;
     changes.updatedAt = now;
     await transaction.update(issues).set(changes).where(eq(issues.id, issue.id));
+    if (changes.statusId) await noteNewOrder(transaction, issue.statusId, changes.statusId);
     return { ...issue, ...changes };
   });
 }

@@ -6,7 +6,7 @@ import { requireAccount } from '../accounts/permissions.ts';
 import type { Database } from '../database/database.ts';
 import { projects } from '../projects/projects-tables.ts';
 import { readInput } from '../read-input.ts';
-import { findAssignee, findStatus, findTop, ISSUE_RULES } from './issue-properties.ts';
+import { findAssignee, findStatus, findTop, ISSUE_RULES, noteNewOrder } from './issue-properties.ts';
 import { issues } from './issues-tables.ts';
 import type { Issue } from './issues.ts';
 import { lockProject } from './lock-project.ts';
@@ -52,6 +52,7 @@ export async function createIssue(
       descriptionChangedBy: createdBy,
     };
     await transaction.insert(issues).values(issue);
+    await noteNewOrder(transaction, statusId);
     await transaction
       .update(projects)
       .set({ lastIssueNumber: number })

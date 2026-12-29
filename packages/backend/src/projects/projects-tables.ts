@@ -51,6 +51,8 @@ export const statuses = pgTable(
      * statuses would then fail halfway.
      */
     position: integer().notNull(),
+    /** Goes up whenever the order of its issues changes, so that clients notice that between two parts. */
+    orderVersion: integer('order_version').notNull().default(0),
   },
   // The ID is unique by itself. Issues refer to both, so that they can't have another project's status.
   (table) => [unique().on(table.projectId, table.id)],

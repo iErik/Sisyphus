@@ -4,6 +4,7 @@ import { requireAccount } from '../accounts/permissions.ts';
 import type { Database } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
 import { formatIssueId } from './issue-id.ts';
+import { noteNewOrder } from './issue-properties.ts';
 import { issues } from './issues-tables.ts';
 import { canDeleteIssue } from './issues.ts';
 import { lockIssue } from './lock-project.ts';
@@ -21,6 +22,7 @@ export async function deleteIssue(
       throw new ExpectedError('NOT_ALLOWED', 'Only an admin or whoever created an issue can delete it.');
     }
     await transaction.delete(issues).where(eq(issues.id, issue.id));
+    await noteNewOrder(transaction, issue.statusId);
     return formatIssueId(issue.prefix, issue.number);
   });
 }

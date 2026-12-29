@@ -7,6 +7,8 @@ import { changeIssue } from './change-issue.ts';
 import { createIssue } from './create-issue.ts';
 import { deleteIssue } from './delete-issue.ts';
 import { formatIssueId } from './issue-id.ts';
+import { countIssues, listIssues, PART_SIZE, type IssuePart as StoredPart } from './list-issues.ts';
+import { moveIssue } from './move-issue.ts';
 import { canDeleteIssue, countOpenIssues, findIssue, type Issue as StoredIssue } from './issues.ts';
 
 export const Priority = builder.enumType('Priority', {
@@ -80,6 +82,37 @@ builder.objectField(Project, 'openIssueCount', (t) =>
   }),
 );
 
+const IssuePart = builder.objectRef<StoredPart>('IssuePart').implement({
+  description: 'Some of the issues of a status, in their order.',
+  fields: (t) => ({
+    issues: t.expose('issues', { type: [Issue] }),
+    next: t.exposeString('next', {
+      nullable: true,
+      description: 'What to pass as `after` for the issues that follow. Missing if these are the last.',
+    }),
+  }),
+});
+
+builder.objectFields(Status, (t) => ({
+  issueCount: t.loadable({
+    description: 'How many issues have this status.',
+    type: 'Int',
+    load: (ids: string[], { database, account }) => countIssues(database, account, ids),
+    resolve: ({ id }) => id,
+  }),
+  issues: t.loadable({
+    description:
+      `Its first ${PART_SIZE.toString()} issues, or the ones that follow \`after\`. Fails with ` +
+      '`ORDER_CHANGED` if the order changed since `after`. Then load them from the start again.',
+    type: IssuePart,
+    args: { after: t.arg.string({ description: 'The `next` of the part before.' }) },
+    // Loads together only what has the same arguments.
+    byPath: true,
+    load: (ids: string[], { database, account }, { after }) => listIssues(database, account, ids, after),
+    resolve: ({ id }) => id,
+  }),
+}));
+
 builder.queryField('issue', (t) =>
   t.field({
     extensions: FOR_ACCOUNTS,
@@ -126,6 +159,21 @@ builder.mutationField('changeIssue', (t) =>
       assignee: t.arg.string({ description: 'The email of an account, or null for nobody.' }),
     },
     resolve: (_, { id, ...changes }, { database, account }) => changeIssue(database, account, id, changes),
+  }),
+);
+
+builder.mutationField('moveIssue', (t) =>
+  t.field({
+    extensions: FOR_ACCOUNTS,
+    description:
+      'Moves an issue within its status or to another one. Fails with `PLACE_GONE` if the issue in `below` was deleted or no longer has that status, and with `PROJECT_ARCHIVED` in an archived project.',
+    type: Issue,
+    args: {
+      id: t.arg.id({ required: true, description: 'Such as SIS-12, in capitals or not.' }),
+      status: t.arg.id({ required: true, description: "One of the project's own." }),
+      below: t.arg.id({ description: 'The issue to land directly under. The top of the status if left out.' }),
+    },
+    resolve: (_, { id, ...place }, { database, account }) => moveIssue(database, account, id, place),
   }),
 );
 
