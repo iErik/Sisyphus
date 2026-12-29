@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
-import { ADA, createAccount, createInvite, createResetLink, GRACE, inviteGrace, signIn } from './accounts.ts';
+import { ADA, createAccount, createInvite, createResetLink, GRACE, inviteGrace, menuButton, signIn } from './accounts.ts';
 import { test } from './installation.ts';
 
 test('shows everyone to admins and members, opened with the keyboard alone', async ({ page }) => {
@@ -17,8 +17,9 @@ test('shows everyone to admins and members, opened with the keyboard alone', asy
     await page.context().clearCookies();
     await page.goto('/sign-in');
     await signIn(page, you);
-    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
-    for (const key of ['Tab', 'Tab', 'Enter']) await page.keyboard.press(key);
+    await expect(page.getByRole('heading', { name: /ready|No projects/ })).toBeVisible();
+    await menuButton(page, you).focus();
+    await page.keyboard.press('Enter');
     await expect(page.locator(':focus')).toHaveText('Settings');
     await page.keyboard.press('ArrowDown');
     await expect(page.locator(':focus')).toHaveText('Members');
@@ -168,7 +169,7 @@ async function openWithTwoPeople(page: Page): Promise<void> {
   await inviteGrace(page);
   await page.goto('/sign-in');
   await signIn(page);
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sisyphus is ready' })).toBeVisible();
 }
 
 test('creates, replaces and revokes a reset link with the keyboard alone', async ({ page }) => {

@@ -32,8 +32,11 @@ test('sets up a new installation with the keyboard alone', async ({ page, baseUR
   await expect(focused).toHaveAccessibleName('Create account');
   await keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Sisyphus is ready' })).toBeVisible();
-  await expect(focused).toHaveText('Invite people');
+  await expect(page).toHaveURL('/');
+  await expect(focused).toHaveText('Create your first project');
   await expectAccessible(page);
+  await keyboard.press('Tab');
+  await expect(focused).toHaveText('Invite people');
   await keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'Invite someone' })).toBeVisible();
   await keyboard.press('Escape');

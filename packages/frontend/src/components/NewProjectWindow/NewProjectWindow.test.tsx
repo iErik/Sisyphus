@@ -50,8 +50,9 @@ async function openWindow({ projects = [], suggest, refusals = [] }: Answers = {
   await waitFor(() => {
     expect(screen.queryByText('Loading projects…')).toBeNull();
   });
-  fireEvent.click(screen.getByRole('button', { name: 'New project' }));
-  const dialog = await screen.findByRole<HTMLDialogElement>('dialog', { name: 'New project' });
+  // Both have another name for the first project.
+  fireEvent.click(screen.getByRole('button', { name: /project$/ }));
+  const dialog = await screen.findByRole<HTMLDialogElement>('dialog', { name: /project$/ });
   return { sent, suggestedFor, listed, dialog };
 }
 const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });

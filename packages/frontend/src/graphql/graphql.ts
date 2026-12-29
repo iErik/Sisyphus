@@ -76,7 +76,7 @@ export type CreateProjectMutationVariables = Exact<{
 }>;
 
 
-export type CreateProjectMutation = { createProject: { id: string, name: string, color: ProjectColor, prefix: string } };
+export type CreateProjectMutation = { createProject: { id: string, name: string, color: ProjectColor, prefix: string, openIssueCount: number } };
 
 export type SuggestedPrefixQueryVariables = Exact<{
   name: string;
@@ -121,14 +121,14 @@ export type InvitesQuery = { invites: Array<{ id: string, note: string | null, r
 export type ProjectsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type ProjectsQuery = { projects: Array<{ id: string, name: string, color: ProjectColor, prefix: string }> };
+export type ProjectsQuery = { projects: Array<{ id: string, name: string, color: ProjectColor, prefix: string, openIssueCount: number }> };
 
 export type ProjectQueryVariables = Exact<{
   prefix: string;
 }>;
 
 
-export type ProjectQuery = { project: { id: string, name: string, color: ProjectColor, prefix: string } };
+export type ProjectQuery = { project: { id: string, name: string, color: ProjectColor, prefix: string, openIssueCount: number } };
 
 export type ResetLinksQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -233,6 +233,7 @@ export const CreateProjectDocument = new TypedDocumentString(`
     name
     color
     prefix
+    openIssueCount
   }
 }
     `) as unknown as TypedDocumentString<CreateProjectMutation, CreateProjectMutationVariables>;
@@ -286,6 +287,7 @@ export const ProjectsDocument = new TypedDocumentString(`
     name
     color
     prefix
+    openIssueCount
   }
 }
     `) as unknown as TypedDocumentString<ProjectsQuery, ProjectsQueryVariables>;
@@ -296,6 +298,7 @@ export const ProjectDocument = new TypedDocumentString(`
     name
     color
     prefix
+    openIssueCount
   }
 }
     `) as unknown as TypedDocumentString<ProjectQuery, ProjectQueryVariables>;
