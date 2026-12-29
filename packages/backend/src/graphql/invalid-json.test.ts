@@ -50,6 +50,16 @@ const WAYS = [
   ['a simple form', sendForm],
 ] as const;
 
+// Yoga picks JSON for all of these, also when the client accepts events too.
+const JSON_ACCEPTS = [
+  '*/*',
+  'application/json',
+  'application/graphql-response+json',
+  'application/json, text/event-stream',
+  'text/event-stream;q=0, application/json',
+];
+const EVENT_ACCEPTS = ['text/event-stream', 'TEXT/EVENT-STREAM', 'text/*'];
+
 const refusal = (field: string) => ({
   errors: [{ message: `The request's "${field}" isn't valid JSON.`, extensions: { code: 'BAD_REQUEST' } }],
 });
@@ -58,7 +68,7 @@ test.each(WAYS)('refuses invalid JSON in %s, without logging it', async (_, send
   for (const field of ['variables', 'extensions']) {
     // Node's message about this one would quote all of it.
     for (const text of ['{"p":hunter2}', '{', ' ']) {
-      for (const accept of ['*/*', 'application/json', 'application/graphql-response+json']) {
+      for (const accept of JSON_ACCEPTS) {
         const response = await send({ [field]: text }, { accept });
         expect(response.status).toBe(400);
         expect(await response.json()).toEqual(refusal(field));
@@ -69,9 +79,12 @@ test.each(WAYS)('refuses invalid JSON in %s, without logging it', async (_, send
 });
 
 test.each(WAYS)('says so as an event in %s that asks for events', async (_, send) => {
-  const response = await send({ variables: '{"p":hunter2}' }, { accept: 'text/event-stream' });
-  expect(response.status).toBe(200);
-  expect(await response.text()).toContain(`data: ${JSON.stringify(refusal('variables'))}`);
+  for (const accept of EVENT_ACCEPTS) {
+    const response = await send({ variables: '{"p":hunter2}' }, { accept });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('text/event-stream');
+    expect(await response.text()).toContain(`data: ${JSON.stringify(refusal('variables'))}`);
+  }
   expect(log).not.toHaveBeenCalled();
 });
 
