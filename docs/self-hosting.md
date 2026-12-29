@@ -13,6 +13,7 @@ This guide sets up Sisyphus on a computer of your own, and keeps it running. You
 - [Send links by email](#send-links-by-email)
 - [Back up](#back-up)
 - [Update](#update)
+- [Move from a copy of the repository](#move-from-a-copy-of-the-repository)
 - [Restore a backup](#restore-a-backup)
 - [Stop or remove](#stop-or-remove)
 - [Settings](#settings)
@@ -20,19 +21,21 @@ This guide sets up Sisyphus on a computer of your own, and keeps it running. You
 
 ## What you need
 
-- **Docker**, with Docker Compose. On Linux, use Docker Engine 28 or later: older versions can let others on your network reach ports that are only meant for your own machine.
-- **Git**, to get Sisyphus and its updates.
-
-Get a copy of Sisyphus, and go into its folder:
-
-```
-git clone https://github.com/iErik/Sisyphus.git sisyphus
-cd sisyphus
-```
-
-If you also develop Sisyphus, use a second copy for this. In the first one, `.env` already holds the development settings.
+You need **Docker**, with Docker Compose. On Linux, use Docker Engine 28 or later: older versions can let others on your network reach ports that are only meant for your own machine.
 
 ## Install
+
+### Get the file
+
+Make a folder for Sisyphus and go into it. Then download `compose.yml`, which tells Docker what to run:
+
+```
+mkdir sisyphus
+cd sisyphus
+curl --fail --location --remote-name https://github.com/iErik/Sisyphus/releases/latest/download/compose.yml
+```
+
+It's the only file you need. Your settings and backups go into the same folder.
 
 ### Write the settings
 
@@ -46,10 +49,10 @@ Keep `.env` private, and don't lose it. It holds the secrets that protect your d
 
 ### Start Sisyphus
 
-This builds Sisyphus, and starts it together with its database. The first time takes a few minutes:
+This downloads Sisyphus, and starts it together with its database. The first time can take a few minutes:
 
 ```bash
-docker compose up --build --detach --wait
+docker compose up --detach --wait
 ```
 
 At the end, you should see `Healthy` next to both containers. If not, see [If something goes wrong](#if-something-goes-wrong).
@@ -227,34 +230,58 @@ You now have two new files, with the date and time in their names. Look at their
 
 **Back up first**, as described [above](#back-up). An update can change the database, and that can't be undone.
 
-Also write down which version you have now, in case you want to go back:
+Also write down which version you have now, in case you want to go back. The menu behind your initials shows it.
+
+Download the new `compose.yml`, because it can have new settings. Then get the new version and start it, together with updates for the database server and Caddy:
 
 ```
-git log -1 --format=%h
-```
-
-Get the new version. Then build and start it, together with updates for the database server and Caddy:
-
-```
-git pull --ff-only
-docker compose up --build --pull always --detach --wait
+curl --fail --location --remote-name https://github.com/iErik/Sisyphus/releases/latest/download/compose.yml
+docker compose up --pull always --detach --wait
 ```
 
 As after installing, you should see `Healthy` at the end. People stay signed in.
 
+If you've changed `compose.yml` yourself, the download replaces your changes. Put them in `compose.override.yml` instead, which stays as it is.
+
+### Choose a version
+
+Sisyphus only updates when you run the commands above, and then to the newest version. To get another one, add it to `.env`, with a version from [the list of releases](https://github.com/iErik/Sisyphus/releases):
+
+```
+SISYPHUS_VERSION=0.1.0
+```
+
+**If it's older than the one you have, stop here** and follow [Go back to an older version](#go-back-to-an-older-version) instead.
+
+Otherwise, download the `compose.yml` of that version, with the same number after the `v`, and start it:
+
+```
+curl --fail --location --remote-name https://github.com/iErik/Sisyphus/releases/download/v0.1.0/compose.yml
+docker compose up --pull always --detach --wait
+```
+
+From then on, you stay on that version. To get the newest one again, remove the line from `.env` and [update](#update).
+
 ### Go back to an older version
 
-Always restore the backup from before the update too. An older version refuses to start if a newer one changed the database, and says so in the log. Versions from before this check start without a warning, but they don't know what changed.
+Always restore the backup from before the update too. An older version refuses to start if a newer one changed the database, and says so in the log.
 
-If Sisyphus already refused to start, first go back to the newer version with `git switch master`, and [start it](#start-sisyphus). You can only make a new backup while it runs.
+You can only make a new backup while Sisyphus runs. So if the older version already refused to start, first [choose](#choose-a-version) the newer one again.
 
-Replace `abc1234` with the version you wrote down:
+Then put the version you wrote down in `.env`, and download its `compose.yml`, with the `curl` command under [Choose a version](#choose-a-version). Don't start it yet: [restore the backup](#restore-a-backup), which also starts it at the end.
 
-```
-git switch --detach abc1234
-```
+## Move from a copy of the repository
 
-Then [restore the backup](#restore-a-backup). Before your next update, run `git switch master`.
+Skip this if you installed Sisyphus with the steps above. Before version 0.1.0, it was built from a copy of the repository. Your data isn't in that folder, so you can move without losing any:
+
+1. [Back up](#back-up) in the old folder, and copy the backup to another place.
+2. [Get the file](#get-the-file) in a new folder.
+3. Copy `.env` from the old folder into the new one, and `compose.override.yml` if you have one.
+4. [Start Sisyphus](#start-sisyphus) in the new folder. It takes the place of the old one, with the same data.
+
+If it doesn't start, and the log says that a newer version changed the database, your copy is newer than the latest release. Start it in the old folder again, with `docker compose up --build --detach --wait`, and move after the next release. Until then, don't run `git pull` there.
+
+Once everything works, you can delete the old folder.
 
 ## Restore a backup
 
@@ -264,7 +291,7 @@ You need the same version of Sisyphus as when you made the backup, or a newer on
 
 ### Prepare
 
-On a new machine, first follow [What you need](#what-you-need). Then copy your `.env` into the folder, and `compose.override.yml` if you had one. If you lost `.env`, [write a new one](#write-the-settings): everyone then has to sign in again.
+On a new machine, first install [Docker](#what-you-need) and [get the file](#get-the-file). Then copy your `.env` into the folder, and `compose.override.yml` if you had one. If you lost `.env`, [write a new one](#write-the-settings): everyone then has to sign in again.
 
 On a machine that already runs Sisyphus, first [make a new backup](#back-up). The steps below delete what's there now.
 
@@ -334,7 +361,7 @@ docker compose run --rm --no-deps -T app sh -c 'find /data/attachments -mindepth
 Start Sisyphus. If it's newer than the backup, it updates the database now:
 
 ```bash
-docker compose up --build --detach --wait
+docker compose up --detach --wait
 ```
 
 Now sign in, with the password you had when you made the backup.
@@ -364,10 +391,10 @@ docker compose down
 **This deletes all accounts and everything else in Sisyphus, for good.** If you may want it back one day, [make a backup](#back-up) first, and keep it outside this folder:
 
 ```bash
-docker compose down --volumes --rmi local
+docker compose down --volumes
 ```
 
-After that, you can delete the folder.
+After that, you can delete the folder. The programs that Docker downloaded are still there. `docker image ls` lists them, and `docker image rm` with a name and version deletes one, such as `docker image rm ghcr.io/ierik/sisyphus:latest`.
 
 ## Settings
 
@@ -380,6 +407,7 @@ These are in `.env`. After changing one, start Sisyphus again with the same comm
 | `AUTH_SECRET` | Protects sign-ins. Changing it signs everyone out. |
 | `LISTEN_ADDRESS` | Who can connect: only this machine (`127.0.0.1`, the default) or others too (`0.0.0.0`). |
 | `LISTEN_PORT` | The port, 3000 by default. Without Caddy, change it in `PUBLIC_URL` too. |
+| `SISYPHUS_VERSION` | The version to run, if not the newest. See [Choose a version](#choose-a-version). |
 | `SOURCE_URL` | Where the link "Source code" leads. If you run a modified version, add it with the address of your own code, because the license asks you to offer that code. |
 | `SMTP_HOST`, `SMTP_PORT` | The [mail server](#send-links-by-email), and its port, 587 by default. |
 | `SMTP_USER`, `SMTP_PASSWORD` | The login for the mail server. Leave out both if it needs none. |
@@ -406,4 +434,4 @@ docker compose logs --tail 50 app
 
 - **`Can't send email`:** Sisyphus runs, but can't use the mail server. The line ends with the reason. Compare your settings with [Send links by email](#send-links-by-email). Until it works, admins can still copy the links.
 - **A message that networks overlap:** another Docker network on your server uses the same addresses as the one for Caddy. In `compose.override.yml`, replace `10.213.64` everywhere with something else, such as `10.213.65`.
-- **The disk fills up:** Docker keeps the old versions of Sisyphus after updates. `docker image prune` deletes all images on the machine that have no name and that nothing uses, also those of other programs.
+- **The disk fills up:** Docker keeps the old versions of Sisyphus after updates. `docker image prune` deletes all images on the machine that have no name and that nothing uses, also those of other programs. A version that you [chose](#choose-a-version) keeps its name, so delete it with `docker image rm ghcr.io/ierik/sisyphus:0.1.0`, with its own number.
