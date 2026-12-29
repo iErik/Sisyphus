@@ -1,6 +1,6 @@
 import { useId } from 'react';
-import { PROJECT_COLORS, type Project } from '../../../utils/projects.ts';
-import { ProjectIcon } from '../../ProjectIcon/ProjectIcon.tsx';
+import { nameColor, PROJECT_COLORS, type Project } from '../../utils/projects.ts';
+import { ProjectIcon } from '../ProjectIcon/ProjectIcon.tsx';
 
 interface ColorChoiceProps {
   color: Project['color'];
@@ -22,7 +22,7 @@ export function ColorChoice({ color, onChange }: ColorChoiceProps) {
             <input
               type="radio"
               name={`${id}-color`}
-              aria-label={option.charAt(0) + option.slice(1).toLowerCase()}
+              aria-label={nameColor(option)}
               className="sr-only"
               checked={option === color}
               onChange={() => {

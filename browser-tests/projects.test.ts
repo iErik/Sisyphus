@@ -93,8 +93,11 @@ test('creates projects with the keyboard alone, from a new installation', async 
   await expectAccessible(page);
   await keyboard.press('Escape');
   await expect(button).toBeFocused();
+  // The browser gives the focus back just before the page knows that the window closed.
+  await expect(page.locator('dialog')).toHaveCount(0);
 
   await keyboard.press('Enter');
+  await expect(focused).toHaveAccessibleName('Name');
   await keyboard.type('Reading list');
   await expect(page.getByLabel('Issue prefix')).toHaveValue('READ');
   for (const key of ['Tab', 'Tab', 'ArrowRight', 'Enter']) await keyboard.press(key);
@@ -114,6 +117,7 @@ test('creates projects with the keyboard alone, from a new installation', async 
   await expect(page.getByRole('radio', { name: 'Orange' })).toBeChecked();
   await keyboard.press('Escape');
   await expect(menu).toBeFocused();
+  await expect(page.locator('dialog')).toHaveCount(0);
 
   await openWindow();
   await page.setViewportSize({ width: 360, height: 400 });

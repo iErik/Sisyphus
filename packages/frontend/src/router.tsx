@@ -15,12 +15,14 @@ import { LoadErrorPage } from './pages/LoadError/LoadErrorPage.tsx';
 import { MembersPage } from './pages/Members/MembersPage.tsx';
 import { NotFoundPage } from './pages/NotFound/NotFoundPage.tsx';
 import { ProjectPage } from './pages/Project/ProjectPage.tsx';
+import { ProjectSettingsPage } from './pages/ProjectSettings/ProjectSettingsPage.tsx';
 import { CheckingResetLink, ResetPage } from './pages/Reset/ResetPage.tsx';
 import { SettingsPage } from './pages/Settings/SettingsPage.tsx';
 import { SetupPage } from './pages/Setup/SetupPage.tsx';
 import { SignInPage } from './pages/SignIn/SignInPage.tsx';
 import type { Api } from './utils/api.ts';
 import { checkLink } from './utils/links.ts';
+import { inProject } from './utils/projects.ts';
 import { readReturnAddress } from './utils/return-address.ts';
 import { sessionQuery, useAccount, type Account, type LastSession } from './utils/session.ts';
 import { setupQuery } from './utils/setup.ts';
@@ -90,13 +92,19 @@ const homeRoute = createRoute({ getParentRoute: () => appRoute, path: '/', compo
 const projectRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects/$prefix',
-  component: ProjectPage,
   // One address for each project, however someone typed it.
-  beforeLoad: ({ params: { prefix } }) => {
+  beforeLoad: ({ params: { prefix }, location }) => {
     const capitals = prefix.toUpperCase();
-    if (!isIssuePrefix(prefix) || prefix === capitals) return;
-    redirect({ to: '/projects/$prefix', params: { prefix: capitals }, search: true, hash: true, throw: true });
+    if (isIssuePrefix(prefix) && prefix !== capitals) goTo(inProject(location.href, capitals));
   },
+});
+
+const projectPageRoute = createRoute({ getParentRoute: () => projectRoute, path: '/', component: ProjectPage });
+
+const projectSettingsRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: '/settings',
+  component: ProjectSettingsPage,
 });
 
 const membersRoute = createRoute({
@@ -179,7 +187,13 @@ async function findAccount(context: RouterContext): Promise<Account | null> {
 }
 
 const routeTree = rootRoute.addChildren([
-  appRoute.addChildren([homeRoute, projectRoute, membersRoute, settingsRoute, unknownRoute]),
+  appRoute.addChildren([
+    homeRoute,
+    projectRoute.addChildren([projectPageRoute, projectSettingsRoute]),
+    membersRoute,
+    settingsRoute,
+    unknownRoute,
+  ]),
   setupRoute,
   signInRoute,
   inviteRoute,

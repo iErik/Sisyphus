@@ -93,7 +93,7 @@ function ProjectSearch({ project, onLeave, onCreate }: ProjectSearchProps) {
     [name, prefix].some((text) => text.toLowerCase().includes(wanted)),
   );
   // Only without a search, so that Enter never leads there when no project matches.
-  const optionCount = found.length + (wanted ? 0 : isAdmin ? 2 : 1);
+  const optionCount = found.length + (wanted ? 0 : isAdmin ? 3 : 2);
   const openIndex = wanted ? 0 : found.findIndex(({ prefix }) => prefix === project.prefix);
   // The list can get shorter when it's refreshed.
   const current = Math.min(chosen ?? Math.max(openIndex, 0), optionCount - 1);
@@ -167,15 +167,26 @@ function ProjectSearch({ project, onLeave, onCreate }: ProjectSearchProps) {
           ))}
           {!wanted && (
             <>
-              <div aria-hidden="true" className="mx-3.5 my-2.5 h-px bg-line" />
+              <Divider />
               <Link to="/" {...optionProps(found.length)}>
                 <Icon name="home" />
                 Home
               </Link>
+              <Divider />
+              <Link
+                to="/projects/$prefix/settings"
+                params={{ prefix: project.prefix }}
+                {...optionProps(found.length + 1)}
+              >
+                <Icon name="settings" />
+                <span className="flex-1">Project settings</span>
+                <span className="max-w-32 truncate text-[13px] text-muted">{project.name}</span>
+              </Link>
+              {isAdmin && <Divider />}
               {isAdmin && (
                 <button
                   type="button"
-                  {...optionProps(found.length + 1)}
+                  {...optionProps(found.length + 2)}
                   onClick={() => {
                     onLeave();
                     onCreate();
@@ -192,3 +203,5 @@ function ProjectSearch({ project, onLeave, onCreate }: ProjectSearchProps) {
     </>
   );
 }
+
+const Divider = () => <div aria-hidden="true" className="mx-3.5 my-2.5 h-px bg-line" />;
