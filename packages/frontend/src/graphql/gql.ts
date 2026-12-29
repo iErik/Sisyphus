@@ -30,7 +30,9 @@ type Documents = {
     "\n  mutation ChangeMyName($name: String!) {\n    changeMyName(name: $name) {\n      name\n      email\n    }\n  }\n": typeof types.ChangeMyNameDocument,
     "\n  query CanEmailLinks {\n    canEmailLinks\n  }\n": typeof types.CanEmailLinksDocument,
     "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n": typeof types.InvitesDocument,
-    "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          issues {\n            id\n            title\n            priority\n            assignee {\n              name\n              email\n            }\n          }\n        }\n      }\n    }\n  }\n": typeof types.ProjectIssuesDocument,
+    "\n  fragment IssuePart on IssuePart {\n    issues {\n      id\n      title\n      priority\n      assignee {\n        name\n        email\n      }\n    }\n    next\n  }\n": typeof types.IssuePartFragmentDoc,
+    "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          ...IssuePart\n        }\n      }\n    }\n  }\n": typeof types.ProjectIssuesDocument,
+    "\n  query MoreIssues($status: ID!, $after: String) {\n    status(id: $status) {\n      issueCount\n      issues(after: $after) {\n        ...IssuePart\n      }\n    }\n  }\n": typeof types.MoreIssuesDocument,
     "\n  query Projects {\n    projects {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n": typeof types.ProjectsDocument,
     "\n  query Project($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n": typeof types.ProjectDocument,
     "\n  query ProjectSettings($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n      hasIssues\n    }\n  }\n": typeof types.ProjectSettingsDocument,
@@ -53,7 +55,9 @@ const documents: Documents = {
     "\n  mutation ChangeMyName($name: String!) {\n    changeMyName(name: $name) {\n      name\n      email\n    }\n  }\n": types.ChangeMyNameDocument,
     "\n  query CanEmailLinks {\n    canEmailLinks\n  }\n": types.CanEmailLinksDocument,
     "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n": types.InvitesDocument,
-    "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          issues {\n            id\n            title\n            priority\n            assignee {\n              name\n              email\n            }\n          }\n        }\n      }\n    }\n  }\n": types.ProjectIssuesDocument,
+    "\n  fragment IssuePart on IssuePart {\n    issues {\n      id\n      title\n      priority\n      assignee {\n        name\n        email\n      }\n    }\n    next\n  }\n": types.IssuePartFragmentDoc,
+    "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          ...IssuePart\n        }\n      }\n    }\n  }\n": types.ProjectIssuesDocument,
+    "\n  query MoreIssues($status: ID!, $after: String) {\n    status(id: $status) {\n      issueCount\n      issues(after: $after) {\n        ...IssuePart\n      }\n    }\n  }\n": types.MoreIssuesDocument,
     "\n  query Projects {\n    projects {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n": types.ProjectsDocument,
     "\n  query Project($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n": types.ProjectDocument,
     "\n  query ProjectSettings($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n      hasIssues\n    }\n  }\n": types.ProjectSettingsDocument,
@@ -124,7 +128,15 @@ export function graphql(source: "\n  query Invites {\n    invites {\n      id\n 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          issues {\n            id\n            title\n            priority\n            assignee {\n              name\n              email\n            }\n          }\n        }\n      }\n    }\n  }\n"): typeof import('./graphql').ProjectIssuesDocument;
+export function graphql(source: "\n  fragment IssuePart on IssuePart {\n    issues {\n      id\n      title\n      priority\n      assignee {\n        name\n        email\n      }\n    }\n    next\n  }\n"): typeof import('./graphql').IssuePartFragmentDoc;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          ...IssuePart\n        }\n      }\n    }\n  }\n"): typeof import('./graphql').ProjectIssuesDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query MoreIssues($status: ID!, $after: String) {\n    status(id: $status) {\n      issueCount\n      issues(after: $after) {\n        ...IssuePart\n      }\n    }\n  }\n"): typeof import('./graphql').MoreIssuesDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

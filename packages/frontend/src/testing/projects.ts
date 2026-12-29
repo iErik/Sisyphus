@@ -1,6 +1,6 @@
 import type { Mock } from 'vitest';
 import type { Project } from '../utils/projects.ts';
-import { answerOf, type FakeStatus } from './issues.ts';
+import { partOf, type FakeStatus } from './issues.ts';
 import { readQuery } from './open-app.tsx';
 
 const NOT_FOUND = { errors: [{ message: 'No such project.', extensions: { code: 'NOT_FOUND' } }] };
@@ -11,7 +11,7 @@ export function answerProjects(fetchMock: Mock<typeof fetch>, projects: Project[
     const { name, variables } = readQuery(init);
     if (name === 'Projects') return Promise.resolve(Response.json({ data: { projects } }));
     const project = projects.find(({ prefix }) => prefix === (variables as Partial<Project>).prefix);
-    const answer = project && { ...project, statuses: statuses.map(answerOf) };
+    const answer = project && { ...project, statuses: statuses.map((status) => partOf(status)) };
     return Promise.resolve(Response.json(answer ? { data: { project: answer } } : NOT_FOUND));
   });
 }
