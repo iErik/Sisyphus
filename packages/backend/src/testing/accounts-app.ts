@@ -77,27 +77,52 @@ export function useAccountsApp(schema = publicSchema, mailer?: Mailer) {
     const { token } = (await (await post('/auth/sign-in', ADA, origin)).json()) as { token: string };
     return { origin, authorization: `Bearer ${token}` };
   };
-  /** Saves other changes, given as SQL, at the moment when `work` waits for what they lock. */
+  const isAnyoneWaiting = async () => {
+    const { rowCount } = await database.$client.query(
+      "select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+    );
+    return rowCount === 1;
+  };
+  /**
+   * Saves other changes, given as SQL, at the moment when `work` waits for what they lock. On a busy
+   * machine it can take a while to get there, because some requests hash passwords first. The limit is
+   * below the one of the test, so that this says what went wrong.
+   */
   const changeWhileWaiting = async <T>(
     changes: string,
     work: () => Promise<T>,
     lastChanges = '',
+    limit = 3500,
   ): Promise<T> => {
     const other = await database.$client.connect();
+    let working: Promise<T> | undefined;
     try {
       await other.query(`begin; ${changes}`);
-      const working = work();
-      await vi.waitFor(async () => {
-        const { rowCount } = await database.$client.query(
-          "select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
-        );
-        expect(rowCount).toBe(1);
-      });
+      working = work();
+      let isFinished = false as boolean;
+      const finish = () => {
+        isFinished = true;
+      };
+      working.then(finish, finish);
+      const start = performance.now();
+      while (!(await isAnyoneWaiting())) {
+        if (isFinished) {
+          // Gives its own error, if it failed.
+          await working;
+          throw new Error('The request finished without waiting for a lock.');
+        }
+        if (performance.now() - start > limit) {
+          throw new Error(`The request didn't wait for a lock within ${limit.toString()} ms.`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
       await other.query(`${lastChanges}; commit`);
       return await working;
     } finally {
-      // Closes the connection, which undoes everything if the test failed halfway.
+      // Closes the connection, which undoes everything if this failed halfway. The request can then go
+      // on, and has to finish before the next test starts.
       other.release(true);
+      await Promise.allSettled([working]);
     }
   };
   return { url, database, request, post, ask, signIn, changeWhileWaiting };
