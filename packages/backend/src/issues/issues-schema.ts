@@ -4,8 +4,8 @@ import { builder } from '../graphql/builder.ts';
 import { Project, Status } from '../projects/projects-schema.ts';
 import { loadProjects, loadStatuses } from '../projects/projects.ts';
 import { createIssue } from './create-issue.ts';
-import { formatIssueId } from '../issue-id.ts';
-import { findIssue, type Issue as StoredIssue } from './issues.ts';
+import { formatIssueId } from './issue-id.ts';
+import { countOpenIssues, findIssue, type Issue as StoredIssue } from './issues.ts';
 
 export const Priority = builder.enumType('Priority', {
   description: 'How urgent an issue is.',
@@ -54,6 +54,15 @@ export const Issue = builder.objectRef<StoredIssue>('Issue').implement({
     }),
   }),
 });
+
+builder.objectField(Project, 'openIssueCount', (t) =>
+  t.loadable({
+    description: 'How many of its issues are not started or active.',
+    type: 'Int',
+    load: (ids: string[], { database, account }) => countOpenIssues(database, account, ids),
+    resolve: ({ id }) => id,
+  }),
+);
 
 builder.queryField('issue', (t) =>
   t.field({
