@@ -1,9 +1,12 @@
+import type { MoreIssuesQueryVariables } from '../graphql/graphql.ts';
 import type { ListedIssue, StatusWithIssues } from '../utils/issues.ts';
 
-/** A status with all of its issues. */
+/** A status with this many issues, of which the server gives a few at a time. */
 export interface FakeStatus extends Omit<StatusWithIssues, 'issueCount' | 'issues'> {
   issues: ListedIssue[];
 }
+
+const PART_SIZE = 3;
 
 export const status = (name: string, category: FakeStatus['category'], issues: ListedIssue[] = []): FakeStatus => {
   const color = 'BLUE';
@@ -19,9 +22,9 @@ export const issues = (...numbers: number[]): ListedIssue[] =>
     assignee: null,
   }));
 
-/** A status as the server gives it. */
-export const answerOf = ({ issues, ...status }: FakeStatus): StatusWithIssues => ({
-  ...status,
-  issueCount: issues.length,
-  issues: { issues },
-});
+/** One part of a status, as the server gives it. `next` is where the following part starts. */
+export function partOf({ issues: all, ...status }: FakeStatus, after?: MoreIssuesQueryVariables['after']) {
+  const end = Number(after ?? 0) + PART_SIZE;
+  const part = { issues: all.slice(end - PART_SIZE, end), next: end < all.length ? String(end) : null };
+  return { ...status, issueCount: all.length, issues: part };
+}

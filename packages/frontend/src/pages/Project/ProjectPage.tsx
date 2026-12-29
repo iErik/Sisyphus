@@ -29,7 +29,7 @@ export function ProjectPage() {
       <LoadStatus query={page} loading="Loading the issues…" isLoadingHidden />
       {page.isFetching && !page.data && <ListPlaceholder />}
       {/* Another project starts over with its own collapsed groups. */}
-      {page.data && <IssueList key={page.data.id} project={page.data} />}
+      {page.data && <IssueList key={page.data.id} project={page.data} prefix={prefix} />}
     </div>
   );
 }
