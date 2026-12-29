@@ -239,3 +239,48 @@ test('leaves the focus where someone moved it while more issues load', async () 
   await screen.findByText('Push 4');
   expect(document.activeElement).toBe(group('To do'));
 });
+
+test('moves the focus to the heading when there turn out to be no others, and never later', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
+  await openList([todo], [refusal('ORDER_CHANGED')]);
+  todo.issues = issues(1, 2);
+  const button = screen.getByRole('button', { name: MORE });
+  button.focus();
+  fireEvent.click(button);
+  await waitFor(() => {
+    expect(document.activeElement).toBe(group('To do'));
+  });
+  expect(rowsOf('To do')).toEqual(ids(1, 2));
+  group('To do').blur();
+  todo.issues = issues(1, 2, 3, 4);
+  refresh();
+  await screen.findByText('Push 3');
+  expect(document.activeElement).toBe(document.body);
+});
+
+test('forgets the error once a refresh leaves no others', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
+  await openList([todo], [refusal('INTERNAL_SERVER_ERROR')]);
+  fireEvent.click(screen.getByRole('button', { name: MORE }));
+  await screen.findByRole('alert');
+  todo.issues = issues(1, 2);
+  refresh();
+  await waitFor(() => {
+    expect(screen.queryByRole('button', { name: MORE })).toBeNull();
+  });
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('keeps what a refresh changed while more issues load', async () => {
+  const late = Promise.withResolvers<object>();
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
+  await openList([todo], [late.promise]);
+  fireEvent.click(screen.getByRole('button', { name: MORE }));
+  const [first, ...others] = todo.issues;
+  if (first) todo.issues = [{ ...first, title: 'Renamed' }, ...others];
+  refresh();
+  await screen.findByText('Renamed');
+  late.resolve({ data: { status: partOf(todo, '3') } });
+  await screen.findByText('Push 4');
+  expect(screen.queryByText('Push 1')).toBeNull();
+});
