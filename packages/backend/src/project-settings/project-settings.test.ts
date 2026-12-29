@@ -41,8 +41,8 @@ const change = async (changes: object, as = headers) => {
   }`;
   return (await (await ask(query, as, { id, ...changes })).json()) as Answer;
 };
-const problemOf = ({ errors }: Answer) => errors?.map(({ message, extensions }) => [extensions.code, message])[0];
-const codeOf = (answer: Answer) => problemOf(answer)?.[0];
+const problemOf = ({ errors }: Pick<Answer, 'errors'>) => errors?.map(({ message, extensions }) => [extensions.code, message])[0];
+const codeOf = (answer: Pick<Answer, 'errors'>) => problemOf(answer)?.[0];
 
 describe('changing a project', () => {
   test('saves the name, color and prefix together, and keeps the rest', async () => {
@@ -109,7 +109,6 @@ describe('archiving a project', () => {
     const answer = await ask(`mutation ($id: ID!) { ${name}(id: $id) { prefix archivedAt } }`, as, { id: project });
     return (await answer.json()) as { data?: Record<string, { archivedAt: string | null }>; errors?: Answer['errors'] };
   };
-  const refusalOf = ({ errors }: Awaited<ReturnType<typeof send>>) => errors?.[0]?.extensions.code;
 
   test('locks its issues and settings until it is restored', async () => {
     await addIssue();
@@ -143,10 +142,10 @@ describe('archiving a project', () => {
   test.each(['archiveProject', 'restoreProject'] as const)('%s is only for admins, and needs a project', async (name) => {
     if (name === 'restoreProject') await archive('SIS');
     const before = await read();
-    for (const unknown of ['SIS', '\0']) expect(refusalOf(await send(name, headers, unknown))).toBe('NOT_FOUND');
+    for (const unknown of ['SIS', '\0']) expect(codeOf(await send(name, headers, unknown))).toBe('NOT_FOUND');
     await database.update(accounts).set({ role: 'member' });
-    expect(refusalOf(await send(name))).toBe('NOT_ALLOWED');
-    expect(refusalOf(await send(name, {}))).toBe('NOT_SIGNED_IN');
+    expect(codeOf(await send(name))).toBe('NOT_ALLOWED');
+    expect(codeOf(await send(name, {}))).toBe('NOT_SIGNED_IN');
     expect(await read()).toEqual(before);
   });
 });

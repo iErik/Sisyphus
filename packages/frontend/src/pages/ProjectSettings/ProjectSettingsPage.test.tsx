@@ -15,17 +15,19 @@ const refusal = (code: string, message: string) => ({ errors: [{ message, extens
 
 type Answer = object | Promise<object> | 'lost';
 
-/** Opens the settings of Boulder. The server refuses changes with these answers first, then saves them. */
+/** Opens the settings of Boulder. The server refuses changes with these answers first, then saves them. It never answers the `failing` query. */
 async function openSettings({
   hasIssues = false,
   archivedAt = null as string | null,
   refusals = [] as Answer[],
+  failing = '',
   path = '/projects/BLDR/settings',
 } = {}) {
   const stored: ProjectSettings = { ...project('Boulder', 'BLDR'), hasIssues, archivedAt };
   const sent: object[] = [];
   fetchMock.mockImplementation(async (_, init) => {
     const { name, variables } = readQuery(init);
+    if (name === failing) throw new TypeError('Failed to fetch');
     const projects = [stored, project('Homelab', 'LAB')];
     if (name === 'Projects') {
       return Response.json({ data: { projects: projects.filter((one) => !one.archivedAt) } });
@@ -331,4 +333,54 @@ test('shows members that a project is archived, but no way to restore it', async
   expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
   expect(screen.queryByText('Only admins can change project settings.')).toBeNull();
   expect(field('Name').readOnly).toBe(true);
+});
+
+const goTo = (path: string) => {
+  window.history.pushState(null, '', path);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+};
+
+test('moves to the new address if someone else changed the prefix before the project was archived', async () => {
+  const { stored } = await openSettings();
+  stored.prefix = 'ROLL';
+  press('Archive project');
+  confirm();
+  await screen.findByText(ARCHIVED);
+  await waitFor(() => {
+    expect(window.location.pathname).toBe('/projects/ROLL/settings');
+  });
+  await screen.findByRole('heading', { name: 'Project settings' });
+  expect(screen.queryByText('Page not found')).toBeNull();
+});
+
+test('still says that a project is being restored after someone left and came back', async () => {
+  const waiting = Promise.withResolvers<object>();
+  await openSettings({ archivedAt: ARCHIVED_AT, refusals: [waiting.promise] });
+  press('Restore');
+  await screen.findByRole('button', { name: 'Restoring…' });
+  goTo('/projects/LAB/settings');
+  await screen.findByRole('button', { name: 'Homelab, project menu' });
+  goTo('/projects/BLDR/settings');
+  await screen.findByRole('button', { name: 'Restoring…' });
+  waiting.resolve(refusal('NOT_ALLOWED', 'Only admins can do this.'));
+  await screen.findByRole('button', { name: 'Restore' });
+});
+
+test('says nothing about an archived project that is no longer at this address', async () => {
+  const { stored } = await openSettings({ archivedAt: ARCHIVED_AT });
+  await screen.findByText(ARCHIVED);
+  stored.prefix = 'ROLL';
+  window.dispatchEvent(new Event('visibilitychange'));
+  await screen.findByRole('heading', { name: 'Page not found' });
+  await waitFor(() => {
+    expect(screen.queryByText(ARCHIVED)).toBeNull();
+  });
+});
+
+test('moves the focus to the message also when only the settings had loaded', async () => {
+  await openSettings({ failing: 'Project' });
+  press('Archive project');
+  confirm();
+  const message = await screen.findByText(ARCHIVED);
+  expect(document.activeElement).toBe(message.parentElement);
 });

@@ -17,17 +17,21 @@ export function ArchivedStrip({ project, messageRef }: ArchivedStripProps) {
   const restore = useRestore(project);
   return (
     <Strip kind="locked">
-      <p ref={messageRef} tabIndex={-1} className="text-muted outline-none">
+      <p ref={messageRef} tabIndex={-1} className="flex-1 py-2 pr-3 text-muted outline-none">
         <strong className="mr-1.5 font-semibold text-primary">This project is archived.</strong> You can read its
         issues, but not change them.
       </p>
-      <p role="alert" className="min-w-0 flex-1 py-2 text-right text-danger">
-        {restore.error?.message}
-      </p>
       {isAdmin && (
-        <Button look="secondary" isBusy={restore.isPending} onClick={restore.start}>
-          {restore.isPending ? 'Restoring…' : 'Restore'}
-        </Button>
+        <>
+          <p role="alert" className="py-2 text-right text-danger">
+            {restore.error?.message}
+          </p>
+          <div className="shrink-0">
+            <Button look="secondary" isBusy={restore.isPending} onClick={restore.start}>
+              {restore.isPending ? 'Restoring…' : 'Restore'}
+            </Button>
+          </div>
+        </>
       )}
     </Strip>
   );

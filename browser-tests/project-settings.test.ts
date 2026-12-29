@@ -99,5 +99,6 @@ test('shows members an archived project without a way to restore it', async ({ p
   await page.goto('/projects/BLDR');
   await signIn(page, GRACE);
   await expect(page.getByText('This project is archived.')).toBeVisible();
+  await expectAccessible(page);
   await expect(page.getByRole('button', { name: 'Restore' })).toBeHidden();
 });
