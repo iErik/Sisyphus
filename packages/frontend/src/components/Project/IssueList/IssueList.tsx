@@ -1,5 +1,7 @@
+import { useRef } from 'react';
 import { useCollapsedGroups } from '../../../utils/collapsed-groups.ts';
 import { groupsOf, type StatusWithIssues } from '../../../utils/issues.ts';
+import { useRowKeys } from '../../../utils/row-keys.ts';
 import { StatusTile } from '../StatusTile/StatusTile.tsx';
 import { IssueGroup } from './IssueGroup/IssueGroup.tsx';
 
@@ -12,6 +14,8 @@ interface IssueListProps {
 export function IssueList({ project: { id, statuses }, prefix }: IssueListProps) {
   const { isCollapsed, toggle } = useCollapsedGroups(id);
   const groups = groupsOf(statuses);
+  const groupsRef = useRef<HTMLDivElement>(null);
+  useRowKeys(groupsRef);
   if (groups.length === 0) {
     return (
       <div className="grid flex-1 place-content-center rounded-[28px] border border-line bg-card p-5 text-center">
@@ -29,7 +33,7 @@ export function IssueList({ project: { id, statuses }, prefix }: IssueListProps)
           </li>
         ))}
       </ul>
-      <div className="flex-1 rounded-[28px] border border-line bg-card px-2.5 pt-1 pb-3">
+      <div ref={groupsRef} className="flex-1 rounded-[28px] border border-line bg-card px-2.5 pt-1 pb-3">
         {groups.map((status) => (
           <IssueGroup
             key={status.id}

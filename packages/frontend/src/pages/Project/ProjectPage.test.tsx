@@ -48,11 +48,13 @@ test('says why the project can’t load, and can try again', async () => {
   fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
   openApp('/projects/BLDR');
   expect((await screen.findByRole('alert')).textContent).toContain('Can’t reach the server');
+  screen.getByRole('heading', { name: 'This page isn’t loaded yet' });
   expect(screen.queryByText('Page not found')).toBeNull();
   answerProjects(fetchMock, [BOULDER]);
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await screen.findByRole('heading', { name: 'Boulder' });
   await screen.findByRole('heading', { name: 'No issues yet' });
+  expect(screen.queryByText('This page isn’t loaded yet')).toBeNull();
 });
 
 const MORE = 'Show more issues in To do';
@@ -337,6 +339,92 @@ test('tries again when the project fails that the menu already knows', async () 
   await screen.findByRole('alert');
   isBroken = false;
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByText('Push 1');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('keeps what is loaded while the server is away, and catches up once it’s back', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1));
+  await openList([todo]);
+  const answer = fetchMock.getMockImplementation();
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+  refresh();
+  const alert = await screen.findByRole('alert');
+  expect(rowsOf('To do')).toEqual(ids(1));
+  expect(screen.queryByText('This page isn’t loaded yet')).toBeNull();
+
+  // The strip stays while the page tries again, so that nothing flickers or is announced again.
+  const late = Promise.withResolvers<Response>();
+  fetchMock.mockReturnValue(late.promise);
+  await screen.findByText(/^Next try in/);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByText('Trying again…');
+  expect(screen.getByRole('alert')).toBe(alert);
+  late.reject(new TypeError('Failed to fetch'));
+  await screen.findByText(/^Next try in/);
+  expect(screen.getByRole('alert')).toBe(alert);
+
+  todo.issues = issues(2, 1);
+  if (answer) fetchMock.mockImplementation(answer);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByText('Push 2');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('keeps the strip while a page tries again that never loaded', async () => {
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+  openApp('/projects/BLDR');
+  const alert = await screen.findByRole('alert');
+  await screen.findByText(/^Next try in/);
+  const late = Promise.withResolvers<Response>();
+  fetchMock.mockImplementation(async () => (await late.promise).clone());
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByText('Trying again…');
+  expect(screen.getByRole('alert')).toBe(alert);
+  screen.getByRole('heading', { name: 'This page isn’t loaded yet' });
+  expect(document.querySelector('.animate-appear-late')).toBeNull();
+  late.resolve(Response.json(refusal('INTERNAL_SERVER_ERROR')));
+  // The server answers again, so its own error takes the place of the strip.
+  await screen.findByText('Refused');
+  expect(screen.queryByText('This page isn’t loaded yet')).toBeNull();
+});
+
+test('moves between the issues with the keyboard, past collapsed groups', async () => {
+  Element.prototype.scrollIntoView = () => undefined;
+  await openList([
+    status('To do', 'NOT_STARTED', issues(1, 2)),
+    status('Doing', 'ACTIVE', issues(3)),
+    status('Done', 'DONE', issues(4)),
+    status('Canceled', 'CANCELED', issues(5)),
+  ]);
+  fireEvent.click(group('Canceled'));
+  const seen = ['j', 'j', 'ArrowDown', 'ArrowDown', 'k'].map((key) => {
+    fireEvent.keyDown(document.activeElement ?? document.body, { key });
+    return /BLDR-\d+/.exec(document.activeElement?.textContent ?? '')?.[0];
+  });
+  expect(seen).toEqual(ids(3, 1, 2, 5, 2));
+});
+
+test('keeps the strip when someone opens another project, until the server answers', async () => {
+  const other = project('Homelab', 'LAB');
+  answerProjects(fetchMock, [BOULDER, other], [status('To do', 'NOT_STARTED', issues(1))]);
+  const answer = fetchMock.getMockImplementation();
+  openApp('/projects/BLDR');
+  await screen.findByText('Push 1');
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+  refresh();
+  const alert = await screen.findByRole('alert');
+  const back = Promise.withResolvers<undefined>();
+  fetchMock.mockImplementation(async (url, init) => {
+    await back.promise;
+    return (await answer?.(url, init)) ?? Response.error();
+  });
+  Element.prototype.scrollIntoView = () => undefined;
+  fireEvent.click(screen.getByRole('button', { name: 'Boulder, project menu' }));
+  fireEvent.click(await screen.findByRole('option', { name: /^Homelab/ }));
+  await screen.findByRole('heading', { name: 'This page isn’t loaded yet' });
+  expect(screen.getByRole('alert')).toBe(alert);
+  back.resolve(undefined);
   await screen.findByText('Push 1');
   expect(screen.queryByRole('alert')).toBeNull();
 });
