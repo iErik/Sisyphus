@@ -82,7 +82,7 @@ A page's or component's folder holds everything that belongs to it: the `.tsx` f
 
 The interface should help people focus on one project at a time. Prototypes: https://claude.ai/artifact/SEz8hgp6Zj2QXRTFxqR6u4 (round 2 is the chosen direction), also in Figma: https://www.figma.com/design/e3t7OAup2FuoePbQTQHmiQ/Sisyphus.
 
-When you start on a design ticket, create a separate page for it in that Figma file and draw the design there. Name the page after the ticket's title, such as "Design the My issues view".
+When you start on a design ticket, create a separate page for it in that Figma file and draw the design there. The page's name is the ticket's ID and nothing else, such as `SIS-34`, not its title.
 
 - **Navigation:** along the top, with no sidebar. A menu on the project name switches projects and holds the views that span all of them.
 - **Issues:** every project has a list view and a board view, with a switch between them. In both, an issue opens in a panel on the right. On the board, the columns keep their width and slide left only when the panel would cover the opened card. Columns must not fold. The panel can expand into a large window over the dimmed view, not a full-screen page.
