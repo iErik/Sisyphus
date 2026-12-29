@@ -5,7 +5,7 @@ import { projects, statuses } from '../projects/projects-tables.ts';
 import { ADA, browserHeaders, useAccountsApp } from '../testing/accounts-app.ts';
 import { createIssue, lockProject } from './create-issue.ts';
 import { issues } from './issues-tables.ts';
-import { findIssue } from './issues.ts';
+import { countOpenIssues, findIssue } from './issues.ts';
 
 const { database, post, ask, changeWhileWaiting } = useAccountsApp();
 const CATEGORIES = ['not_started', 'active', 'done', 'canceled'] as const;
@@ -34,6 +34,7 @@ interface Answer {
   data?: {
     createIssue: Record<string, unknown>;
     issue: Record<string, unknown>;
+    projects: { prefix: string; openIssueCount: number }[];
   };
   errors?: { message: string; extensions: { code: string } }[];
 }
@@ -224,5 +225,27 @@ describe('reading issues', () => {
     await expect(createIssue(database, undefined, issue)).rejects.toMatchObject(refusal);
     const lock = database.transaction((transaction) => lockProject(transaction, undefined, 'not a prefix'));
     await expect(lock).rejects.toMatchObject(refusal);
+    await expect(countOpenIssues(database, undefined, ['SIS'])).rejects.toMatchObject(refusal);
+  });
+});
+
+describe('the number of open issues', () => {
+  const sendCounts = async () => {
+    const spy = vi.spyOn(database.$client, 'query');
+    const { data } = await send('{ projects { prefix openIssueCount } }');
+    const queries = spy.mock.calls.length;
+    spy.mockRestore();
+    return { queries, counts: data?.projects.map((project) => project.openIssueCount) };
+  };
+
+  test('counts those that are not started or active, for all projects at once', async () => {
+    const empty = await sendCounts();
+    expect(empty.counts).toEqual([0]);
+    for (const category of CATEGORIES) await sendCreate({ status: `SIS ${category}` });
+    await sendCreate();
+    // Named so that they come before and after it.
+    for (const prefix of ['AA', 'ZZ']) await addProject(prefix);
+    await sendCreate({ project: 'ZZ' });
+    expect(await sendCounts()).toEqual({ queries: empty.queries, counts: [0, 3, 1] });
   });
 });

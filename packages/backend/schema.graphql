@@ -168,6 +168,9 @@ type Project {
   id: ID!
   name: String!
 
+  """How many of its issues are not started or active."""
+  openIssueCount: Int!
+
   """What the IDs of its issues start with, such as the "SIS" in SIS-12."""
   prefix: String!
 
