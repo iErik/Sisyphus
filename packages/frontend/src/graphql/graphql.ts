@@ -4,6 +4,14 @@ import type { DocumentTypeDecoration } from '@graphql-typed-document-node/core';
 type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
 /** Internal type. DO NOT USE DIRECTLY. */
 export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
+/** How urgent an issue is. */
+export type Priority =
+  | 'HIGH'
+  | 'LOW'
+  | 'MEDIUM'
+  | 'NONE'
+  | 'URGENT';
+
 /** The color of a project's icon. */
 export type ProjectColor =
   | 'BLUE'
@@ -17,6 +25,24 @@ export type ProjectColor =
 export type Role =
   | 'ADMIN'
   | 'MEMBER';
+
+/** What a status means, which is comparable across projects. */
+export type StatusCategory =
+  | 'ACTIVE'
+  | 'CANCELED'
+  | 'DONE'
+  | 'NOT_STARTED';
+
+/** The color of a status. Any status can have any color, so it says nothing about the category. */
+export type StatusColor =
+  | 'BLUE'
+  | 'GRAY'
+  | 'GREEN'
+  | 'ORANGE'
+  | 'PINK'
+  | 'PURPLE'
+  | 'RED'
+  | 'YELLOW';
 
 export type RevokeInviteMutationVariables = Exact<{
   id: string | number;
@@ -117,6 +143,13 @@ export type InvitesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type InvitesQuery = { invites: Array<{ id: string, note: string | null, role: Role, expiresAt: string }> };
+
+export type ProjectIssuesQueryVariables = Exact<{
+  prefix: string;
+}>;
+
+
+export type ProjectIssuesQuery = { project: { id: string, statuses: Array<{ id: string, name: string, category: StatusCategory, color: StatusColor, issueCount: number, issues: { issues: Array<{ id: string, title: string, priority: Priority, assignee: { name: string, email: string } | null }> } }> } };
 
 export type ProjectsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -280,6 +313,31 @@ export const InvitesDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<InvitesQuery, InvitesQueryVariables>;
+export const ProjectIssuesDocument = new TypedDocumentString(`
+    query ProjectIssues($prefix: String!) {
+  project(prefix: $prefix) {
+    id
+    statuses {
+      id
+      name
+      category
+      color
+      issueCount
+      issues {
+        issues {
+          id
+          title
+          priority
+          assignee {
+            name
+            email
+          }
+        }
+      }
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<ProjectIssuesQuery, ProjectIssuesQueryVariables>;
 export const ProjectsDocument = new TypedDocumentString(`
     query Projects {
   projects {

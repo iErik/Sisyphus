@@ -1,16 +1,23 @@
-import { fireEvent, screen } from '@testing-library/react';
-import { expect, test } from 'vitest';
-import { mockFetch, openApp, project } from '../../testing/open-app.tsx';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { issues, status, type FakeStatus } from '../../testing/issues.ts';
+import { ADA, mockFetch, openApp, project } from '../../testing/open-app.tsx';
 import { answerProjects } from '../../testing/projects.ts';
 
 const fetchMock = mockFetch();
 const BOULDER = project('Boulder', 'BLDR');
 
+beforeEach(() => {
+  localStorage.clear();
+});
+
 test('shows the project of the address, and its menu in the top bar', async () => {
   answerProjects(fetchMock, [BOULDER]);
   openApp('/projects/BLDR');
   await screen.findByRole('heading', { name: 'Boulder' });
-  expect(screen.getByRole('status').textContent).toBe('No issues yet');
+  await screen.findByRole('heading', { name: 'No issues yet' });
+  screen.getByText('Create the first one, and it shows up here.');
+  expect(screen.queryByRole('list')).toBeNull();
   screen.getByRole('button', { name: 'Boulder, project menu' });
   expect(screen.queryByRole('link', { name: 'Sisyphus' })).toBeNull();
 });
@@ -45,4 +52,82 @@ test('says why the project can’t load, and can try again', async () => {
   answerProjects(fetchMock, [BOULDER]);
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await screen.findByRole('heading', { name: 'Boulder' });
+  await screen.findByRole('heading', { name: 'No issues yet' });
+});
+
+/** Opens Boulder with these statuses. */
+async function openList(statuses: FakeStatus[]) {
+  answerProjects(fetchMock, [BOULDER], statuses);
+  openApp('/projects/BLDR');
+  await screen.findByRole('list', { name: 'Statuses' });
+}
+const headings = () => screen.getAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent);
+const group = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+const rowsOf = (name: string) =>
+  within(screen.getByRole('list', { name }))
+    .getAllByRole('listitem')
+    .map((row) => /BLDR-\d+/.exec(row.textContent)?.[0]);
+const ids = (...numbers: number[]) => issues(...numbers).map(({ id }) => id);
+
+test('groups the issues by what comes next, below a tile for every status', async () => {
+  await openList([
+    status('Backlog', 'NOT_STARTED', issues(1)),
+    status('To do', 'NOT_STARTED', issues(2, 3)),
+    status('In progress', 'ACTIVE', issues(4)),
+    status('In review', 'ACTIVE'),
+    status('Done', 'DONE', issues(5)),
+    status('Canceled', 'CANCELED', issues(6, 7)),
+  ]);
+  const tiles = within(screen.getByRole('list', { name: 'Statuses' })).getAllByRole('listitem');
+  expect(tiles.map(({ textContent }) => textContent)).toEqual(
+    ['Backlog 1', 'To do 2', 'In progress 1', 'In review 0', 'Done 1', 'Canceled 2'],
+  );
+  expect(headings()).toEqual(['In progress ', 'To do ', 'Backlog ', 'Done Show 1 issue', 'Canceled Show 2 issues']);
+  expect(rowsOf('To do')).toEqual(ids(2, 3));
+});
+
+test('shows the priority, ID, title and assignee of an issue, and crosses out canceled ones', async () => {
+  const [first, second] = [issues(1), issues(2)].map(([issue]) => ({ ...issue, priority: 'URGENT', assignee: ADA }));
+  await openList([
+    status('To do', 'NOT_STARTED', [first] as FakeStatus['issues']),
+    status('Canceled', 'CANCELED', [second] as FakeStatus['issues']),
+  ]);
+  const row = within(screen.getByRole('list', { name: 'To do' })).getByRole('listitem');
+  within(row).getByRole('img', { name: 'Urgent' });
+  within(row).getByText('Assigned to Ada');
+  expect(within(row).getByText('Push 1').className).not.toContain('line-through');
+  fireEvent.click(group('Canceled'));
+  expect(screen.getByText('Push 2').className).toContain('line-through');
+});
+
+test('remembers which groups are collapsed, for each project', async () => {
+  const statuses = [status('To do', 'NOT_STARTED', issues(1)), status('Done', 'DONE', issues(2))];
+  await openList(statuses);
+  fireEvent.click(group('To do'));
+  fireEvent.click(group('Done'));
+  expect([group('To do').ariaExpanded, group('Done').ariaExpanded]).toEqual(['false', 'true']);
+  expect(screen.queryByText('Push 1')).toBeNull();
+  cleanup();
+  await openList(statuses);
+  expect([group('To do').ariaExpanded, group('Done').ariaExpanded]).toEqual(['false', 'true']);
+  cleanup();
+  answerProjects(fetchMock, [project('Homelab', 'LAB')], statuses);
+  openApp('/projects/LAB');
+  expect((await screen.findByRole('button', { name: 'To do' })).ariaExpanded).toBe('true');
+});
+
+test.each(['no JSON', 'null', '{"To do":"yes"}'])('ignores %s in the browser’s storage', async (stored) => {
+  localStorage.setItem('sisyphus.collapsed-groups.BLDR', stored);
+  await openList([status('To do', 'NOT_STARTED', issues(1))]);
+  expect(group('To do').ariaExpanded).toBe('true');
+});
+
+test('collapses groups also when the browser stores nothing', async () => {
+  const refuse = () => {
+    throw new DOMException('Refused', 'SecurityError');
+  };
+  vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse, clear: () => undefined });
+  await openList([status('To do', 'NOT_STARTED', issues(1))]);
+  fireEvent.click(group('To do'));
+  expect(group('To do').ariaExpanded).toBe('false');
 });
