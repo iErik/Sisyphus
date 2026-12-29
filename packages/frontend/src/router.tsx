@@ -8,6 +8,7 @@ import {
   redirect,
   useRouteContext,
 } from '@tanstack/react-router';
+import { ProjectLayout } from './components/ProjectLayout/ProjectLayout.tsx';
 import { TopBar } from './components/TopBar/TopBar.tsx';
 import { HomePage } from './pages/Home/HomePage.tsx';
 import { CheckingInvite, InvitePage } from './pages/Invite/InvitePage.tsx';
@@ -92,6 +93,7 @@ const homeRoute = createRoute({ getParentRoute: () => appRoute, path: '/', compo
 const projectRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects/$prefix',
+  component: ProjectLayout,
   // One address for each project, however someone typed it.
   beforeLoad: ({ params: { prefix }, location }) => {
     const capitals = prefix.toUpperCase();

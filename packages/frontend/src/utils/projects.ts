@@ -1,5 +1,6 @@
 import { isIssuePrefix } from '@sisyphus/shared';
-import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { notifyManager, queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { AnyRouter } from '@tanstack/react-router';
 import type { ProjectSettingsQuery, ProjectsQuery } from '../graphql/graphql.ts';
 import { graphql } from '../graphql/index.ts';
 import { RequestError, useApi, type Api } from './api.ts';
@@ -11,6 +12,7 @@ const Projects = graphql(`
       name
       color
       prefix
+      archivedAt
       openIssueCount
     }
   }
@@ -23,6 +25,7 @@ const OneProject = graphql(`
       name
       color
       prefix
+      archivedAt
       openIssueCount
     }
   }
@@ -100,6 +103,7 @@ const ProjectSettings = graphql(`
       name
       color
       prefix
+      archivedAt
       openIssueCount
       hasIssues
     }
@@ -112,30 +116,44 @@ export type ProjectSettings = ProjectSettingsQuery['project'];
 export function projectSettingsQuery(api: Api, prefix: string) {
   return queryOptions({
     queryKey: [...PROJECTS_KEY, prefix, 'settings'],
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ client, signal }) => {
       requirePossible(prefix);
-      return (await api.query(ProjectSettings, { prefix }, signal)).project;
+      const { project } = await api.query(ProjectSettings, { prefix }, signal);
+      // The rest of the page needs the project too, and its own request may have failed.
+      client.setQueryData<Project>([...PROJECTS_KEY, prefix], (old) => old ?? project);
+      return project;
     },
     gcTime: 0,
   });
 }
 
-/** Shows new settings everywhere. `movePage` has to leave the pages with the old prefix, if it changed. */
+/**
+ * Shows new settings everywhere, also that a project was archived or restored. If the prefix changed,
+ * also through someone else, it leaves the pages with the old one.
+ */
 export async function updateProject(
   queryClient: QueryClient,
+  router: AnyRouter,
   oldPrefix: string,
   project: ProjectSettings,
-  movePage: () => Promise<void>,
 ): Promise<void> {
   await queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
-  queryClient.setQueryData<Project[]>(
-    PROJECTS_KEY,
-    (old) => old && sortByName(old.map((one) => (one.id === project.id ? project : one))),
-  );
-  queryClient.setQueryData<Project>([...PROJECTS_KEY, project.prefix], project);
-  queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, project.prefix, 'settings'], project);
+  const listed = project.archivedAt ? [] : [project];
+  // Together, so that no part of the page is ahead of another.
+  notifyManager.batch(() => {
+    queryClient.setQueryData<Project[]>(
+      PROJECTS_KEY,
+      (old) => old && sortByName([...old.filter(({ id }) => id !== project.id), ...listed]),
+    );
+    queryClient.setQueryData<Project>([...PROJECTS_KEY, project.prefix], project);
+    queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, project.prefix, 'settings'], project);
+  });
   if (project.prefix !== oldPrefix) {
-    await movePage();
+    const { href } = router.state.location;
+    // Someone may have gone to another project meanwhile.
+    if (isInProject(href, oldPrefix)) {
+      await router.navigate({ href: inProject(href, project.prefix), replace: true });
+    }
     queryClient.removeQueries({ queryKey: [...PROJECTS_KEY, oldPrefix] });
   }
   void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });

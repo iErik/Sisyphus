@@ -22,6 +22,14 @@ test('shows the project of the address, and its menu in the top bar', async () =
   expect(screen.queryByRole('link', { name: 'Sisyphus' })).toBeNull();
 });
 
+test('says that the project is archived, and still shows its issues', async () => {
+  answerProjects(fetchMock, [{ ...BOULDER, archivedAt: '2027-01-31T12:00:00.000Z' }]);
+  openApp('/projects/BLDR');
+  await screen.findByText('This project is archived.');
+  screen.getByRole('button', { name: 'Restore' });
+  await screen.findByRole('heading', { name: 'No issues yet' });
+});
+
 test('changes the prefix in the address to capitals, and keeps the rest', async () => {
   answerProjects(fetchMock, [BOULDER]);
   openApp('/projects/bldr?view=board#top');

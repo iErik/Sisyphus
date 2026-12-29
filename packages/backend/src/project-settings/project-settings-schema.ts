@@ -1,7 +1,7 @@
 import { FOR_ACCOUNTS } from '../graphql/access.ts';
 import { builder } from '../graphql/builder.ts';
 import { Project, ProjectColor } from '../projects/projects-schema.ts';
-import { changeProject, findProjectsWithIssues } from './project-settings.ts';
+import { archiveProject, changeProject, findProjectsWithIssues, restoreProject } from './project-settings.ts';
 
 builder.objectField(Project, 'hasIssues', (t) =>
   t.loadable({
@@ -27,3 +27,21 @@ builder.mutationField('changeProject', (t) =>
     resolve: (_, { id, ...changes }, { database, account }) => changeProject(database, account, id, changes),
   }),
 );
+
+builder.mutationFields((t) => ({
+  archiveProject: t.field({
+    extensions: FOR_ACCOUNTS,
+    description:
+      'Archives a project: everyone can still read its issues, but nobody can change them or its settings. Does nothing if it is archived already. Only for admins.',
+    type: Project,
+    args: { id: t.arg.id({ required: true, description: "The project's `id`, not its prefix." }) },
+    resolve: (_, { id }, { database, account }) => archiveProject(database, account, id),
+  }),
+  restoreProject: t.field({
+    extensions: FOR_ACCOUNTS,
+    description: 'Makes an archived project a normal one again. Does nothing if it is one already. Only for admins.',
+    type: Project,
+    args: { id: t.arg.id({ required: true, description: "The project's `id`, not its prefix." }) },
+    resolve: (_, { id }, { database, account }) => restoreProject(database, account, id),
+  }),
+}));

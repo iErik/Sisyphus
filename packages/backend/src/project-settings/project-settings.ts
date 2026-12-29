@@ -48,6 +48,31 @@ export async function changeProject(
   }
 }
 
+/** Hides a project from the lists, and refuses changes to it. Nobody can create an issue meanwhile. */
+export const archiveProject = (database: Database, asker: Account | undefined, id: string) =>
+  setArchived(database, asker, id, true);
+
+/** Undoes `archiveProject`. */
+export const restoreProject = (database: Database, asker: Account | undefined, id: string) =>
+  setArchived(database, asker, id, false);
+
+/** Does nothing if it's already so, so that trying again after a lost answer works. */
+async function setArchived(
+  database: Database,
+  asker: Account | undefined,
+  id: string,
+  isArchived: boolean,
+): Promise<Project> {
+  requireAdmin(asker);
+  return database.transaction(async (transaction) => {
+    const project = await lockById(transaction, asker, id);
+    if ((project.archivedAt !== null) === isArchived) return project;
+    const archivedAt = isArchived ? new Date() : null;
+    await transaction.update(projects).set({ archivedAt }).where(eq(projects.id, project.id));
+    return { ...project, archivedAt };
+  });
+}
+
 /** Which of these projects have issues. */
 export async function findProjectsWithIssues(
   database: Database,
@@ -63,11 +88,22 @@ export async function findProjectsWithIssues(
   return projectIds.map((id) => ids.has(id));
 }
 
-/**
- * Gives a project whose settings are about to change. It locks the same row as `lockProject`, so nobody
- * can create an issue while the prefix changes.
- */
+/** Gives a project whose settings are about to change, and refuses an archived one. */
 async function lockSettings(
+  transaction: Transaction,
+  asker: Account | undefined,
+  id: string,
+): Promise<Project> {
+  const project = await lockById(transaction, asker, id);
+  if (!project.archivedAt) return project;
+  throw new ExpectedError('PROJECT_ARCHIVED', "This project is archived, so its settings can't change.");
+}
+
+/**
+ * Gives a project, also an archived one. It locks the same row as `lockProject`, so nobody can create
+ * an issue until the transaction ends.
+ */
+async function lockById(
   transaction: Transaction,
   asker: Account | undefined,
   id: string,
@@ -81,8 +117,7 @@ async function lockSettings(
         .where(and(visibleProjects(asker), eq(projects.id, id)))
         .for('no key update');
   if (!project) throw new ExpectedError('NOT_FOUND', 'There is no project with this ID.');
-  if (!project.archivedAt) return project;
-  throw new ExpectedError('PROJECT_ARCHIVED', "This project is archived, so its settings can't change.");
+  return project;
 }
 
 async function requireFreePrefix(transaction: Transaction, { id }: Project, prefix: string): Promise<void> {

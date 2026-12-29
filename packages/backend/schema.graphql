@@ -83,6 +83,14 @@ type IssuePart {
 
 type Mutation {
   """
+  Archives a project: everyone can still read its issues, but nobody can change them or its settings. Does nothing if it is archived already. Only for admins.
+  """
+  archiveProject(
+    """The project's `id`, not its prefix."""
+    id: ID!
+  ): Project!
+
+  """
   Changes an issue, and saves either everything or nothing. Whatever is left out stays as it is. A new status puts the issue at the top of that status. Fails with `DESCRIPTION_CHANGED` if there is a newer description than the one this is based on, and with `PROJECT_ARCHIVED` in an archived project.
   """
   changeIssue(
@@ -222,6 +230,14 @@ type Mutation {
     """One of the project's own."""
     status: ID!
   ): Issue!
+
+  """
+  Makes an archived project a normal one again. Does nothing if it is one already. Only for admins.
+  """
+  restoreProject(
+    """The project's `id`, not its prefix."""
+    id: ID!
+  ): Project!
 
   """Makes the link of an open invite stop working. Only for admins."""
   revokeInvite(id: ID!): Invite!

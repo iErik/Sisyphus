@@ -6,13 +6,7 @@ import { flushSync } from 'react-dom';
 import { graphql } from '../../../graphql/index.ts';
 import { RequestError, useApi } from '../../../utils/api.ts';
 import { findProjectErrors } from '../../../utils/find-project-errors.ts';
-import {
-  inProject,
-  isInProject,
-  projectSettingsQuery,
-  updateProject,
-  type ProjectSettings,
-} from '../../../utils/projects.ts';
+import { projectSettingsQuery, updateProject, type ProjectSettings } from '../../../utils/projects.ts';
 import { Button } from '../../Button/Button.tsx';
 import { ColorChoice } from '../../ColorChoice/ColorChoice.tsx';
 import { Notice } from '../../Notice/Notice.tsx';
@@ -26,6 +20,7 @@ const ChangeProject = graphql(`
       name
       color
       prefix
+      archivedAt
       openIssueCount
       hasIssues
     }
@@ -52,12 +47,7 @@ export function GeneralSection({ project }: GeneralSectionProps) {
     mutationFn: async (changes: Partial<Details>) => {
       const typedAtSubmit = typed;
       const { changeProject } = await api.query(ChangeProject, { id: project.id, ...changes });
-      await updateProject(queryClient, project.prefix, changeProject, async () => {
-        const { href } = router.state.location;
-        // Someone may have gone to another project meanwhile.
-        if (!isInProject(href, project.prefix)) return;
-        await router.navigate({ href: inProject(href, changeProject.prefix), replace: true });
-      });
+      await updateProject(queryClient, router, project.prefix, changeProject);
       // Keeps what someone typed in the meantime.
       setTyped((current) =>
         Object.fromEntries(

@@ -28,9 +28,8 @@ export function ProjectPage() {
   // The page's main heading, unless the project's name already is.
   const NotLoadedHeading = project.data ? 'h2' : 'h1';
   return (
-    // At least as high as the window, without the top bar and the space around it.
-    <div className="flex min-h-[calc(100dvh-5.25rem)] flex-col gap-3">
-      {project.data && <h1 className="sr-only">{project.data.name}</h1>}
+    <div className="flex flex-1 flex-col gap-3">
+      {project.data && <h1 tabIndex={-1} className="sr-only">{project.data.name}</h1>}
       {isLost ? (
         <ConnectionStrip isTrying={isTrying} onTry={tryAgain} />
       ) : (

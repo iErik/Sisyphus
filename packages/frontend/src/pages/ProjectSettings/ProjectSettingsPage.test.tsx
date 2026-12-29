@@ -1,5 +1,6 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
+import '../../testing/dialogs.ts';
 import { field, noteOf, sendForm } from '../../testing/forms.ts';
 import { ADA, mockFetch, openApp, project, readQuery, server } from '../../testing/open-app.tsx';
 import type { ProjectSettings } from '../../utils/projects.ts';
@@ -7,19 +8,38 @@ import type { ProjectSettings } from '../../utils/projects.ts';
 const fetchMock = mockFetch();
 const PREFIX = 'Issue prefix';
 const SAVE = 'Save changes';
+const ARCHIVED_AT = '2027-01-31T12:00:00.000Z';
+const ARCHIVED = 'This project is archived.';
 const LOCKED = 'The prefix can’t change, because this project already has issues that use it.';
 const refusal = (code: string, message: string) => ({ errors: [{ message, extensions: { code } }] });
 
 type Answer = object | Promise<object> | 'lost';
 
-/** Opens the settings of Boulder. The server refuses changes with these answers first, then saves them. */
-async function openSettings({ hasIssues = false, refusals = [] as Answer[], path = '/projects/BLDR/settings' } = {}) {
-  const stored: ProjectSettings = { ...project('Boulder', 'BLDR'), hasIssues };
+/** Opens the settings of Boulder. The server refuses changes with these answers first, then saves them. It never answers the `failing` query. */
+async function openSettings({
+  hasIssues = false,
+  archivedAt = null as string | null,
+  refusals = [] as Answer[],
+  failing = '',
+  path = '/projects/BLDR/settings',
+} = {}) {
+  const stored: ProjectSettings = { ...project('Boulder', 'BLDR'), hasIssues, archivedAt };
   const sent: object[] = [];
   fetchMock.mockImplementation(async (_, init) => {
     const { name, variables } = readQuery(init);
+    if (name === failing) throw new TypeError('Failed to fetch');
     const projects = [stored, project('Homelab', 'LAB')];
-    if (name === 'Projects') return Response.json({ data: { projects } });
+    if (name === 'Projects') {
+      return Response.json({ data: { projects: projects.filter((one) => !one.archivedAt) } });
+    }
+    if (name === 'ArchiveProject' || name === 'RestoreProject') {
+      sent.push({ name, ...variables });
+      const refused = refusals.shift();
+      if (refused === 'lost') throw new TypeError('Failed to fetch');
+      if (refused) return Response.json(await refused);
+      stored.archivedAt = name === 'ArchiveProject' ? ARCHIVED_AT : null;
+      return Response.json({ data: { project: stored } });
+    }
     if (name === 'ChangeProject') {
       sent.push(variables);
       const refused = refusals.shift();
@@ -180,6 +200,8 @@ test('shows members everything, but lets them change nothing', async () => {
   screen.getByText('Blue');
   expect(screen.queryByRole('radio')).toBeNull();
   expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Archive project' })).toBeNull();
+  expect(screen.queryByText(ARCHIVED)).toBeNull();
 });
 
 test('finds no page for a project that doesn’t exist', async () => {
@@ -218,4 +240,147 @@ test('asks nothing about a prefix that no project can have', async () => {
   openApp('/projects/not-a-prefix/settings');
   await screen.findByRole('heading', { name: 'Page not found' });
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+const press = (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name }));
+};
+const confirm = () => {
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Archive project' }));
+};
+
+test('archives a project after a confirmation, and restores it without one', async () => {
+  const { sent } = await openSettings();
+  press('Archive project');
+  screen.getByRole('dialog', { name: 'Archive Boulder?' });
+  press('Cancel');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(sent).toEqual([]);
+  press('Archive project');
+  confirm();
+  const message = await screen.findByText(ARCHIVED);
+  expect(document.activeElement).toBe(message.parentElement);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Archive project' })).toBeNull();
+  expect([field('Name').readOnly, field(PREFIX).readOnly]).toEqual([true, true]);
+  expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+  press('Boulder, project menu');
+  await screen.findByRole('option', { name: /^Homelab/ });
+  expect(screen.queryByRole('option', { name: /^Boulder/ })).toBeNull();
+  press('Boulder, project menu');
+
+  press('Restore');
+  await screen.findByRole('button', { name: SAVE });
+  expect(screen.queryByText(ARCHIVED)).toBeNull();
+  press('Boulder, project menu');
+  await screen.findByRole('option', { name: /^Boulder/ });
+  expect(sent).toEqual([{ name: 'ArchiveProject', id: 'BLDR' }, { name: 'RestoreProject', id: 'BLDR' }]);
+});
+
+test('changes the project menu at once, without waiting for the list', async () => {
+  await openSettings();
+  press('Boulder, project menu');
+  await screen.findByRole('option', { name: /^Boulder/ });
+  press('Boulder, project menu');
+  const answer = fetchMock.getMockImplementation();
+  fetchMock.mockImplementation((url, init) =>
+    readQuery(init).name === 'Projects' ? new Promise(() => undefined) : (answer?.(url, init) ?? Promise.reject(new Error())),
+  );
+  press('Archive project');
+  confirm();
+  await screen.findByText(ARCHIVED);
+  press('Boulder, project menu');
+  screen.getByRole('option', { name: /^Homelab/ });
+  expect(screen.queryByRole('option', { name: /^Boulder/ })).toBeNull();
+  press('Boulder, project menu');
+  press('Restore');
+  await screen.findByRole('button', { name: SAVE });
+  press('Boulder, project menu');
+  screen.getByRole('option', { name: /^Boulder/ });
+});
+
+test('says why archiving failed, stays open meanwhile, and archives once', async () => {
+  const waiting = Promise.withResolvers<object>();
+  const { sent } = await openSettings({ refusals: ['lost', waiting.promise] });
+  press('Archive project');
+  confirm();
+  const dialog = within(screen.getByRole('dialog'));
+  expect((await dialog.findByRole('alert')).textContent).toContain('Can’t reach the server');
+  confirm();
+  fireEvent.click(await dialog.findByRole('button', { name: 'Archiving…' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+  waiting.resolve(refusal('NOT_ALLOWED', 'Only admins can do this.'));
+  await dialog.findByText('Only admins can do this.');
+  expect(sent).toHaveLength(2);
+  expect(screen.queryByText(ARCHIVED)).toBeNull();
+});
+
+test('says why restoring failed, and can try again', async () => {
+  const { sent } = await openSettings({ archivedAt: ARCHIVED_AT, refusals: ['lost'] });
+  press('Restore');
+  await screen.findByText(/^Can’t reach the server/);
+  screen.getByText(ARCHIVED);
+  press('Restore');
+  await screen.findByRole('button', { name: SAVE });
+  expect(sent).toHaveLength(2);
+  expect(document.activeElement?.textContent).toBe('Project settings');
+});
+
+test('shows members that a project is archived, but no way to restore it', async () => {
+  server.account = { ...ADA, role: 'member' };
+  await openSettings({ archivedAt: ARCHIVED_AT });
+  await screen.findByText(ARCHIVED);
+  expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+  expect(screen.queryByText('Only admins can change project settings.')).toBeNull();
+  expect(field('Name').readOnly).toBe(true);
+});
+
+const goTo = (path: string) => {
+  window.history.pushState(null, '', path);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+};
+
+test('moves to the new address if someone else changed the prefix before the project was archived', async () => {
+  const { stored } = await openSettings();
+  stored.prefix = 'ROLL';
+  press('Archive project');
+  confirm();
+  await screen.findByText(ARCHIVED);
+  await waitFor(() => {
+    expect(window.location.pathname).toBe('/projects/ROLL/settings');
+  });
+  await screen.findByRole('heading', { name: 'Project settings' });
+  expect(screen.queryByText('Page not found')).toBeNull();
+});
+
+test('still says that a project is being restored after someone left and came back', async () => {
+  const waiting = Promise.withResolvers<object>();
+  await openSettings({ archivedAt: ARCHIVED_AT, refusals: [waiting.promise] });
+  press('Restore');
+  await screen.findByRole('button', { name: 'Restoring…' });
+  goTo('/projects/LAB/settings');
+  await screen.findByRole('button', { name: 'Homelab, project menu' });
+  goTo('/projects/BLDR/settings');
+  await screen.findByRole('button', { name: 'Restoring…' });
+  waiting.resolve(refusal('NOT_ALLOWED', 'Only admins can do this.'));
+  await screen.findByRole('button', { name: 'Restore' });
+});
+
+test('says nothing about an archived project that is no longer at this address', async () => {
+  const { stored } = await openSettings({ archivedAt: ARCHIVED_AT });
+  await screen.findByText(ARCHIVED);
+  stored.prefix = 'ROLL';
+  window.dispatchEvent(new Event('visibilitychange'));
+  await screen.findByRole('heading', { name: 'Page not found' });
+  await waitFor(() => {
+    expect(screen.queryByText(ARCHIVED)).toBeNull();
+  });
+});
+
+test('moves the focus to the message also when only the settings had loaded', async () => {
+  await openSettings({ failing: 'Project' });
+  press('Archive project');
+  confirm();
+  const message = await screen.findByText(ARCHIVED);
+  expect(document.activeElement).toBe(message.parentElement);
 });
