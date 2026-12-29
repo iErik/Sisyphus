@@ -17,7 +17,7 @@ export interface IssuePart {
 }
 
 /** The end of a part: the status, how often its order had changed by then, and the last position. */
-interface Place {
+interface PartEnd {
   statusId: string;
   orderVersion: number;
   position: number;
@@ -34,7 +34,7 @@ export async function listIssues(
   after?: string | null,
 ): Promise<(IssuePart | ExpectedError)[]> {
   const visible = visibleProjects(asker);
-  const place = after == null ? undefined : readPlace(after);
+  const end = after == null ? undefined : readEnd(after);
   const part = database
     .select()
     .from(issues)
@@ -43,7 +43,7 @@ export async function listIssues(
         // The index starts with the project, so PostgreSQL needs it to find the first ones at once.
         eq(issues.projectId, statuses.projectId),
         eq(issues.statusId, statuses.id),
-        place && gt(issues.position, place.position),
+        end && gt(issues.position, end.position),
       ),
     )
     .orderBy(asc(issues.position))
@@ -61,8 +61,8 @@ export async function listIssues(
   return statusIds.map((statusId) => {
     const own = rows.filter(({ status }) => status.id === statusId);
     const orderVersion = own[0]?.status.orderVersion ?? 0;
-    if (place && place.statusId !== statusId) return invalidPlace();
-    if (place && place.orderVersion !== orderVersion) {
+    if (end && end.statusId !== statusId) return invalidEnd();
+    if (end && end.orderVersion !== orderVersion) {
       return new ExpectedError('ORDER_CHANGED', 'The order of these issues changed. Load them from the start.');
     }
     const found = own.flatMap(({ part: issue, project }) =>
@@ -70,7 +70,7 @@ export async function listIssues(
     );
     const shown = found.slice(0, PART_SIZE);
     const last = found.length > PART_SIZE ? shown.at(-1) : undefined;
-    const next = last ? writePlace({ statusId, orderVersion, position: last.position }) : null;
+    const next = last ? writeEnd({ statusId, orderVersion, position: last.position }) : null;
     return { issues: shown, next };
   });
 }
@@ -91,15 +91,15 @@ export async function countIssues(
   return statusIds.map((id) => byStatus.get(id) ?? 0);
 }
 
-function writePlace({ statusId, orderVersion, position }: Place): string {
+function writeEnd({ statusId, orderVersion, position }: PartEnd): string {
   return [orderVersion, position, statusId].join('.');
 }
 
-function readPlace(text: string): Place {
+function readEnd(text: string): PartEnd {
   const [, orderVersion, position, statusId] = /^(\d{1,10})\.(-?\d{1,16})\.(.+)$/.exec(text) ?? [];
-  if (statusId === undefined) throw invalidPlace();
+  if (statusId === undefined) throw invalidEnd();
   return { statusId, orderVersion: Number(orderVersion), position: Number(position) };
 }
 
-const invalidPlace = () =>
+const invalidEnd = () =>
   new ExpectedError('INVALID_INPUT', 'Pass only what `next` gave for this status as `after`.');

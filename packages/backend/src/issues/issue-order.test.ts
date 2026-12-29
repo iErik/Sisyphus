@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { accounts } from '../accounts/accounts-tables.ts';
 import type { Account } from '../accounts/accounts.ts';
 import { projects, statuses } from '../projects/projects-tables.ts';
-import { findStatus } from '../projects/projects.ts';
+import { findAnyStatus } from '../projects/projects.ts';
 import { ADA, browserHeaders, useAccountsApp } from '../testing/accounts-app.ts';
 import { changeIssue } from './change-issue.ts';
 import { createIssue } from './create-issue.ts';
@@ -264,6 +264,6 @@ describe('loading the issues of a status', () => {
     const refusal = { code: 'NOT_SIGNED_IN' };
     await expect(listIssues(database, undefined, ['SIS todo'])).rejects.toMatchObject(refusal);
     await expect(countIssues(database, undefined, ['SIS todo'])).rejects.toMatchObject(refusal);
-    await expect(findStatus(database, undefined, 'SIS todo')).rejects.toMatchObject(refusal);
+    await expect(findAnyStatus(database, undefined, 'SIS todo')).rejects.toMatchObject(refusal);
   });
 });

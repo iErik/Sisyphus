@@ -292,7 +292,7 @@ type Query {
   server: Server!
 
   """
-  One status, for loading more of its issues. Fails with `NOT_FOUND` if there is none.
+  One status, such as for loading more of its issues. Fails with `NOT_FOUND` if there is none.
   """
   status(id: ID!): Status!
 

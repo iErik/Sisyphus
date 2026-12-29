@@ -2,7 +2,7 @@ import { Account } from '../accounts/accounts-schema.ts';
 import { FOR_ACCOUNTS } from '../graphql/access.ts';
 import { builder } from '../graphql/builder.ts';
 import { Project, Status } from '../projects/projects-schema.ts';
-import { findStatus, loadProjects, loadStatuses } from '../projects/projects.ts';
+import { loadProjects, loadStatuses } from '../projects/projects.ts';
 import { changeIssue } from './change-issue.ts';
 import { createIssue } from './create-issue.ts';
 import { deleteIssue } from './delete-issue.ts';
@@ -112,16 +112,6 @@ builder.objectFields(Status, (t) => ({
     resolve: ({ id }) => id,
   }),
 }));
-
-builder.queryField('status', (t) =>
-  t.field({
-    extensions: FOR_ACCOUNTS,
-    description: 'One status, for loading more of its issues. Fails with `NOT_FOUND` if there is none.',
-    type: Status,
-    args: { id: t.arg.id({ required: true }) },
-    resolve: (_, { id }, { database, account }) => findStatus(database, account, id),
-  }),
-);
 
 builder.queryField('issue', (t) =>
   t.field({

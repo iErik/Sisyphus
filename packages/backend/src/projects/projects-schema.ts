@@ -94,6 +94,13 @@ builder.queryFields((t) => ({
     },
     resolve: (_, { prefix }, { database, account }) => feature.findProject(database, account, prefix),
   }),
+  status: t.field({
+    extensions: FOR_ACCOUNTS,
+    description: 'One status, such as for loading more of its issues. Fails with `NOT_FOUND` if there is none.',
+    type: Status,
+    args: { id: t.arg.id({ required: true }) },
+    resolve: (_, { id }, { database, account }) => feature.findAnyStatus(database, account, id),
+  }),
   suggestedPrefix: t.string({
     extensions: FOR_ACCOUNTS,
     description: 'An issue prefix that no project has yet, made from the name of a new one. Only for admins.',

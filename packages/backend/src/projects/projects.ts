@@ -79,8 +79,8 @@ export async function loadStatuses(
     .where(and(inArray(statuses.id, ids), inArray(statuses.projectId, visible)));
 }
 
-/** The status with this ID, also of an archived project. */
-export async function findStatus(
+/** The status with this ID, of any project, also an archived one. */
+export async function findAnyStatus(
   database: Database,
   asker: Account | undefined,
   id: string,
