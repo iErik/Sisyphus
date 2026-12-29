@@ -29,14 +29,7 @@ const OneProject = graphql(`
 export type Project = ProjectsQuery['projects'][number];
 
 /** The colors of the icons, in the order to choose from. */
-export const PROJECT_COLORS = [
-  'ORANGE',
-  'BLUE',
-  'GREEN',
-  'PURPLE',
-  'PINK',
-  'GRAY',
-] as const satisfies Project['color'][];
+export const PROJECT_COLORS = ['ORANGE', 'BLUE', 'GREEN', 'PURPLE', 'PINK', 'GRAY'] as const satisfies Project['color'][];
 
 const KEY = ['projects'];
 

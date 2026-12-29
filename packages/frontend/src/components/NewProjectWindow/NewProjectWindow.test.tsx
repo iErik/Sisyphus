@@ -18,7 +18,7 @@ interface Answers {
   /** Suggests the first four letters by default. */
   suggest?: (name: string) => Answer;
   /** What the server says to each request, one after the other. Without one, it creates the project. */
-  refusals?: Answer[];
+  refusals?: (Answer | 'lost')[];
 }
 
 /** Opens the window from the start page. */
@@ -38,6 +38,7 @@ async function openWindow({ projects = [], suggest, refusals = [] }: Answers = {
     if (name === 'CreateProject') {
       sent.push(details);
       const refused = refusals.shift();
+      if (refused === 'lost') throw new TypeError('Failed to fetch');
       if (refused) return Response.json(await refused);
       const created = project(details.name, details.prefix.toUpperCase());
       listed.push(created);
@@ -51,7 +52,7 @@ async function openWindow({ projects = [], suggest, refusals = [] }: Answers = {
   });
   fireEvent.click(screen.getByRole('button', { name: 'New project' }));
   const dialog = await screen.findByRole<HTMLDialogElement>('dialog', { name: 'New project' });
-  return { sent, suggestedFor, dialog };
+  return { sent, suggestedFor, listed, dialog };
 }
 const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
 const expectPrefix = (prefix: string) =>
@@ -82,6 +83,8 @@ test('asks for the prefix of the latest name when someone is faster than the sug
   const { sent } = await openWindow();
   type('Name', 'Boulder');
   await expectPrefix('BOUL');
+  type('Name', ' ');
+  await expectPrefix('');
   sendForm({ Name: 'Homelab' }, 'Create project');
   await screen.findByRole('heading', { name: 'Homelab' });
   expect(sent).toMatchObject([{ prefix: 'HOME' }]);
@@ -104,14 +107,6 @@ test('never replaces a prefix that someone typed, also when a suggestion arrives
   sendForm({}, 'Create project');
   await screen.findByRole('heading', { name: 'Reading lists' });
   expect(sent).toMatchObject([{ prefix: 'rl' }]);
-});
-
-test('empties the suggested prefix along with the name', async () => {
-  await openWindow();
-  type('Name', 'Boulder');
-  await expectPrefix('BOUL');
-  type('Name', ' ');
-  await expectPrefix('');
 });
 
 test('says next to each field what is wrong with it, keeps the texts, and sends nothing', async () => {
@@ -158,7 +153,7 @@ test.each([
   expect(screen.getByRole<HTMLInputElement>('radio', { name: expected }).checked).toBe(true);
 });
 
-test('creates one project, however often someone presses, and stays open meanwhile', async () => {
+test('creates one project, however often someone presses, and nothing changes meanwhile', async () => {
   const waiting = Promise.withResolvers<object>();
   const { sent, dialog } = await openWindow({ refusals: [waiting.promise] });
   sendForm({ Name: 'Boulder', [PREFIX]: 'BLDR' }, 'Create project');
@@ -166,9 +161,47 @@ test('creates one project, however often someone presses, and stays open meanwhi
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   pressEscape(dialog);
   expect(dialog.isConnected && dialog.open).toBe(true);
+  type('Name', 'Homelab');
+  type(PREFIX, 'HOME');
+  fireEvent.click(screen.getByRole('radio', { name: 'Pink' }));
+  expect([field('Name').value, field(PREFIX).value]).toEqual(['Boulder', 'BLDR']);
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Orange' }).checked).toBe(true);
+  expect(field(DESCRIPTION).readOnly).toBe(true);
   expect(sent).toHaveLength(1);
   waiting.resolve(refusal('NOT_ALLOWED', 'Only an admin can do this.'));
   expect((await screen.findByRole('alert')).textContent).toBe('Only an admin can do this.');
   pressEscape(dialog);
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('sends the same prefix again after an answer got lost, so that no second project appears', async () => {
+  // By now, the server would suggest another one.
+  const suggestions = ['READ', 'READ2'];
+  const { sent } = await openWindow({
+    suggest: () => ({ data: { suggestedPrefix: suggestions.shift() } }),
+    refusals: ['lost', refusal('PREFIX_IN_USE', TAKEN)],
+  });
+  sendForm({ Name: 'Reading list' }, 'Create project');
+  await screen.findByRole('alert');
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(field(PREFIX).value).toBe('READ');
+  sendForm({}, 'Create project');
+  await screen.findByText(TAKEN);
+  expect(sent.map(({ prefix }) => prefix)).toEqual(['READ', 'READ']);
+});
+
+test('keeps the color when someone else uses it meanwhile', async () => {
+  const { listed } = await openWindow({ refusals: [refusal('PREFIX_IN_USE', TAKEN)] });
+  listed.push(colored('ORANGE'));
+  // Refreshes the list, which is behind the window.
+  sendForm({ Name: 'Boulder', [PREFIX]: 'BLDR' }, 'Create project');
+  await screen.findByText('ORANGE');
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Orange' }).checked).toBe(true);
+});
+
+test('shows no example for a prefix that the server would refuse', async () => {
+  await openWindow();
+  // Its capitals are "SS".
+  type(PREFIX, 'ß');
+  expect(noteOf(PREFIX)).toBe('Filled in from the name, with 2 to 6 letters or numbers.');
 });

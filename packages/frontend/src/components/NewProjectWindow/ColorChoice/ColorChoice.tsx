@@ -1,6 +1,6 @@
 import { useId } from 'react';
-import { PROJECT_COLORS, type Project } from '../../utils/projects.ts';
-import { ProjectIcon } from '../ProjectIcon/ProjectIcon.tsx';
+import { PROJECT_COLORS, type Project } from '../../../utils/projects.ts';
+import { ProjectIcon } from '../../ProjectIcon/ProjectIcon.tsx';
 
 interface ColorChoiceProps {
   color: Project['color'];

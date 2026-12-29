@@ -1,11 +1,5 @@
 import { ISSUE_PREFIX_LIMITS, isIssuePrefix } from '@sisyphus/shared';
-import {
-  keepPreviousData,
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { flushSync } from 'react-dom';
@@ -15,11 +9,11 @@ import { RequestError, useApi, type Api } from '../../utils/api.ts';
 import { findProjectErrors } from '../../utils/find-project-errors.ts';
 import { listProject, PROJECT_COLORS, projectsQuery, type Project } from '../../utils/projects.ts';
 import { Button } from '../Button/Button.tsx';
-import { ColorChoice } from '../ColorChoice/ColorChoice.tsx';
 import { Notice } from '../Notice/Notice.tsx';
 import { SmallWindow } from '../SmallWindow/SmallWindow.tsx';
 import { TextArea } from '../TextArea/TextArea.tsx';
 import { TextField } from '../TextField/TextField.tsx';
+import { ColorChoice } from './ColorChoice/ColorChoice.tsx';
 
 const CreateProject = graphql(`
   mutation CreateProject($name: String!, $description: String, $color: ProjectColor!, $prefix: String!) {
@@ -61,14 +55,14 @@ export function NewProjectWindow({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('');
   /** The name once someone stopped typing it. */
   const [settledName, setSettledName] = useState('');
-  /** Missing until someone edits the prefix. From then on, it no longer follows the name. */
-  const [editedPrefix, setEditedPrefix] = useState<string>();
-  const [chosenColor, setChosenColor] = useState<Project['color']>();
+  /** Missing until someone edits or sends the prefix. From then on, it no longer follows the name. */
+  const [fixedPrefix, setFixedPrefix] = useState<string>();
+  const [color, setColor] = useState<Project['color']>();
   const [errors, setErrors] = useState<ReturnType<typeof findProjectErrors>>({});
-  const { data: projects = [] } = useQuery(projectsQuery(api));
+  const { data: projects } = useQuery(projectsQuery(api));
   const suggestion = useQuery({
     ...suggestionQuery(api, settledName),
-    enabled: settledName !== '' && editedPrefix === undefined,
+    enabled: settledName !== '' && fixedPrefix === undefined,
     placeholderData: keepPreviousData,
   });
 
@@ -81,16 +75,22 @@ export function NewProjectWindow({ onClose }: { onClose: () => void }) {
     };
   }, [name]);
 
-  const unusedColor = PROJECT_COLORS.find((color) => projects.every((project) => project.color !== color));
-  const color = chosenColor ?? unusedColor ?? PROJECT_COLORS[0];
-  const prefix = editedPrefix ?? (settledName && suggestion.data) ?? '';
-  const shownPrefix = prefix.trim().toUpperCase();
+  // Only once, so that it doesn't change while someone fills in the form.
+  if (!color && projects) {
+    const used = new Set(projects.map((project) => project.color));
+    setColor(PROJECT_COLORS.find((one) => !used.has(one)) ?? PROJECT_COLORS[0]);
+  }
+  const shownColor = color ?? PROJECT_COLORS[0];
+  const prefix = fixedPrefix ?? (settledName && suggestion.data) ?? '';
+  const shownPrefix = isIssuePrefix(prefix.trim()) && prefix.trim().toUpperCase();
 
   const create = useMutation({
     mutationKey: CREATE_KEY,
     mutationFn: async (details: Omit<CreateProjectMutationVariables, 'prefix'>) => {
       // The one on the page may still belong to an earlier name.
-      const wanted = editedPrefix ?? (await queryClient.query(suggestionQuery(api, details.name)));
+      const wanted = fixedPrefix ?? (await queryClient.query(suggestionQuery(api, details.name)));
+      // If the answer gets lost, trying again has to send the same one, or it could create a second project.
+      setFixedPrefix(wanted);
       return (await api.query(CreateProject, { ...details, prefix: wanted })).createProject;
     },
     onSuccess: (project) => {
@@ -110,7 +110,7 @@ export function NewProjectWindow({ onClose }: { onClose: () => void }) {
     if (isCreating()) return;
     const { elements } = event.currentTarget;
     const description = (elements.namedItem('description') as HTMLTextAreaElement).value.trim();
-    const found = findProjectErrors({ name, description, ...(editedPrefix !== undefined && { prefix }) });
+    const found = findProjectErrors({ name, description, ...(fixedPrefix !== undefined && { prefix }) });
     create.reset();
     // Shows the errors first, so that a screen reader finds them when it gets to the field.
     flushSync(() => {
@@ -118,7 +118,7 @@ export function NewProjectWindow({ onClose }: { onClose: () => void }) {
     });
     const [firstWrong] = Object.keys(found);
     if (firstWrong) (elements.namedItem(firstWrong) as HTMLElement).focus();
-    else create.mutate({ name: name.trim(), description, color });
+    else create.mutate({ name: name.trim(), description, color: shownColor });
   };
 
   return (
@@ -136,22 +136,32 @@ export function NewProjectWindow({ onClose }: { onClose: () => void }) {
             autoComplete="off"
             value={name}
             onChange={(event) => {
-              setName(event.target.value);
+              if (!isCreating()) setName(event.target.value);
             }}
             error={errors.name}
           />
-          <TextArea label="Description (optional)" name="description" error={errors.description} />
-          <ColorChoice color={color} onChange={setChosenColor} />
+          <TextArea
+            label="Description (optional)"
+            name="description"
+            readOnly={create.isPending}
+            error={errors.description}
+          />
+          <ColorChoice
+            color={shownColor}
+            onChange={(chosen) => {
+              if (!isCreating()) setColor(chosen);
+            }}
+          />
           <TextField
             label="Issue prefix"
             name="prefix"
             autoComplete="off"
             value={prefix}
             onChange={(event) => {
-              setEditedPrefix(event.target.value);
+              if (!isCreating()) setFixedPrefix(event.target.value);
             }}
             help={
-              isIssuePrefix(shownPrefix)
+              shownPrefix
                 ? `Issues are numbered ${shownPrefix}-1, ${shownPrefix}-2 and so on. You can change this until the project has its first issue.`
                 : `Filled in from the name, with ${min.toString()} to ${max.toString()} letters or numbers.`
             }

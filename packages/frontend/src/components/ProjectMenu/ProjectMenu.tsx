@@ -71,7 +71,7 @@ export function ProjectMenu({ project }: ProjectMenuProps) {
 }
 
 const OPTION_LOOK =
-  'flex h-11.5 items-center gap-3 rounded-[18px] px-3.5 outline-none aria-selected:bg-menu-highlight';
+  'flex h-11.5 w-full items-center gap-3 rounded-[18px] px-3.5 outline-none aria-selected:bg-menu-highlight';
 
 interface ProjectSearchProps {
   /** The one that is open. */
@@ -126,8 +126,6 @@ function ProjectSearch({ project, onLeave, onCreate }: ProjectSearchProps) {
     },
   });
 
-  const newProjectProps = optionProps(found.length + 1);
-
   return (
     <>
       <div className="mb-1.5 flex h-11 items-center gap-2.5 rounded-[18px] border border-line bg-card px-3.75 text-muted">
@@ -176,8 +174,7 @@ function ProjectSearch({ project, onLeave, onCreate }: ProjectSearchProps) {
               {isAdmin && (
                 <button
                   type="button"
-                  {...newProjectProps}
-                  className={`${newProjectProps.className} w-full`}
+                  {...optionProps(found.length + 1)}
                   onClick={() => {
                     onLeave();
                     onCreate();
