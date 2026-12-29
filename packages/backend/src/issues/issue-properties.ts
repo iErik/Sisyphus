@@ -1,0 +1,58 @@
+import { ISSUE_LIMITS, ONE_LINE } from '@sisyphus/shared';
+import { and, eq, min } from 'drizzle-orm';
+import { accounts } from '../accounts/accounts-tables.ts';
+import type { Transaction } from '../database/database.ts';
+import { ExpectedError } from '../errors.ts';
+import { statuses } from '../projects/projects-tables.ts';
+import { issues } from './issues-tables.ts';
+
+export const ISSUE_RULES = {
+  title: `The title must have 1 to ${ISSUE_LIMITS.title.max.toString()} characters, on one line.`,
+  description: `The description must have at most ${ISSUE_LIMITS.description.max.toString()} characters.`,
+};
+
+/** How far apart two neighbors start. Leaves room to move about 20 issues to the same place. */
+const POSITION_GAP = 2 ** 20;
+
+/** Makes sure that the project has this status, or gives its first one. */
+export async function findStatus(
+  transaction: Transaction,
+  projectId: string,
+  id: string | null | undefined,
+): Promise<string> {
+  // Compares here, because PostgreSQL can't look for some texts, such as one with a null character.
+  const all = await transaction
+    .select({ id: statuses.id })
+    .from(statuses)
+    .where(eq(statuses.projectId, projectId))
+    .orderBy(statuses.position, statuses.id);
+  const status = id == null ? all[0] : all.find((one) => one.id === id);
+  if (status) return status.id;
+  throw new ExpectedError('STATUS_UNKNOWN', 'This project has no such status.');
+}
+
+export async function findAssignee(transaction: Transaction, input: string): Promise<string> {
+  const email = input.trim().toLowerCase();
+  const [account] = ONE_LINE.test(email)
+    ? await transaction
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(eq(accounts.email, email))
+    : [];
+  if (account) return account.id;
+  throw new ExpectedError('ACCOUNT_UNKNOWN', 'There is no account with this email.');
+}
+
+/** A position above every issue of a status. */
+export async function findTop(
+  transaction: Transaction,
+  projectId: string,
+  statusId: string,
+): Promise<number> {
+  const [first] = await transaction
+    .select({ position: min(issues.position) })
+    .from(issues)
+    // The index starts with the project, so PostgreSQL needs it to find the first one at once.
+    .where(and(eq(issues.projectId, projectId), eq(issues.statusId, statusId)));
+  return (first?.position ?? 0) - POSITION_GAP;
+}

@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { accounts } from '../accounts/accounts-tables.ts';
 import { projects, statuses } from '../projects/projects-tables.ts';
 import { ADA, browserHeaders, useAccountsApp } from '../testing/accounts-app.ts';
-import { createIssue, lockProject } from './create-issue.ts';
+import { createIssue } from './create-issue.ts';
 import { issues } from './issues-tables.ts';
 import { countOpenIssues, findIssue } from './issues.ts';
+import { lockProject } from './lock-project.ts';
 
 const { database, post, ask, changeWhileWaiting } = useAccountsApp();
 const CATEGORIES = ['not_started', 'active', 'done', 'canceled'] as const;

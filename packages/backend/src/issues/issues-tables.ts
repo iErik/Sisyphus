@@ -24,6 +24,10 @@ export const issues = pgTable(
     priority: priorities().notNull(),
     assigneeId: accountId('assignee_id'),
     createdBy: accountId('created_by'),
+    /** Goes up with every new description, so that nobody overwrites one that they never saw. */
+    descriptionVersion: integer('description_version').notNull().default(1),
+    descriptionChangedAt: time('description_changed_at').notNull(),
+    descriptionChangedBy: accountId('description_changed_by'),
     /**
      * Where it comes among the issues of its status, the lowest first. The numbers have large gaps, so
      * that an issue can move between two others without changing them. Only whoever locked the project
