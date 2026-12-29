@@ -27,7 +27,7 @@ export const StatusColor = builder.enumType('StatusColor', {
     ORANGE: { value: 'orange' },
     PINK: { value: 'pink' },
     PURPLE: { value: 'purple' },
-    CLAY: { value: 'clay' },
+    RED: { value: 'red' },
   } as const,
 });
 
