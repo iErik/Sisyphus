@@ -33,7 +33,7 @@ export function ProjectPage() {
       </div>
       {both.isFetching && !both.data && <ListPlaceholder />}
       {/* Another project starts over with its own collapsed groups. */}
-      {both.data && issues.data && <IssueList key={issues.data.id} project={issues.data} />}
+      {both.data && issues.data && <IssueList key={issues.data.id} project={issues.data} prefix={prefix} />}
     </div>
   );
 }

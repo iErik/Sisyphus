@@ -12,10 +12,13 @@ const TITLES: Partial<Record<StatusWithIssues['category'], string>> = {
   CANCELED: 'text-muted line-through',
 };
 
-/** One issue in the list. */
+/** One issue in the list. It can take the focus, but only from code until it leads somewhere. */
 export function IssueRow({ issue: { id, title, priority, assignee }, category }: IssueRowProps) {
   return (
-    <li className="flex h-10 items-center gap-3 px-3.5">
+    <li
+      tabIndex={-1}
+      className="flex h-10 items-center gap-3 rounded-[14px] px-3.5 outline-primary focus-visible:outline-2"
+    >
       <PriorityIcon priority={priority} />
       <span className="min-w-16 shrink-0 text-xs text-muted">{id}</span>
       <span className={`min-w-0 flex-1 truncate ${TITLES[category] ?? ''}`}>{title}</span>

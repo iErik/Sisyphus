@@ -5,10 +5,11 @@ import { IssueGroup } from './IssueGroup/IssueGroup.tsx';
 
 interface IssueListProps {
   project: { id: string; statuses: StatusWithIssues[] };
+  prefix: string;
 }
 
 /** A project's issues, grouped by status, below a tile for every status. */
-export function IssueList({ project: { id, statuses } }: IssueListProps) {
+export function IssueList({ project: { id, statuses }, prefix }: IssueListProps) {
   const { isCollapsed, toggle } = useCollapsedGroups(id);
   const groups = groupsOf(statuses);
   if (groups.length === 0) {
@@ -33,6 +34,7 @@ export function IssueList({ project: { id, statuses } }: IssueListProps) {
           <IssueGroup
             key={status.id}
             status={status}
+            prefix={prefix}
             isCollapsed={isCollapsed(status)}
             onToggle={() => {
               toggle(status);
