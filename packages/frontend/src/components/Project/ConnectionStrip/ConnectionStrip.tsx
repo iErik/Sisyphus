@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { Button } from '../../Button/Button.tsx';
-import { Icon } from '../../Icon/Icon.tsx';
+import { Strip } from '../../Strip/Strip.tsx';
 
 const SECONDS_BETWEEN_TRIES = 10;
 
@@ -15,10 +15,7 @@ interface ConnectionStripProps {
  */
 export function ConnectionStrip({ isTrying, onTry }: ConnectionStripProps) {
   return (
-    <div className="sticky top-3.5 z-1 flex h-11 shrink-0 items-center gap-2.5 rounded-full border border-strip-line bg-strip pr-1 pl-4">
-      <span className="text-danger">
-        <Icon name="warning" />
-      </span>
+    <Strip kind="problem">
       <p role="alert" className="shrink-0 text-muted">
         <strong className="mr-1.5 font-semibold text-primary">Can’t reach the server</strong> Check that it’s running.
       </p>
@@ -35,7 +32,7 @@ export function ConnectionStrip({ isTrying, onTry }: ConnectionStripProps) {
       >
         Try again
       </Button>
-    </div>
+    </Strip>
   );
 }
 

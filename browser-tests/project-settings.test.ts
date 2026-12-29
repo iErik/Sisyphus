@@ -52,3 +52,52 @@ test('shows members the settings of a project, read-only', async ({ page }) => {
   await expect(page.getByLabel('Name')).not.toBeEditable();
   await expectAccessible(page);
 });
+
+test('archives and restores a project with the keyboard alone', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createIssue(page, 'BLDR', 'Push');
+  await page.goto('/projects/BLDR/settings');
+  const { keyboard } = page;
+  const focused = page.locator(':focus');
+  const strip = page.getByText('You can read its issues, but not change them.');
+  const archive = page.getByRole('button', { name: 'Archive project' });
+  await archive.focus();
+  await keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Archive Boulder?' })).toBeVisible();
+  await expectAccessible(page);
+  await keyboard.press('Escape');
+  await expect(focused).toHaveAccessibleName('Archive project');
+  for (const key of ['Enter', 'Tab', 'Enter']) await keyboard.press(key);
+  await expect(strip).toBeFocused();
+  await expect(archive).toBeHidden();
+  await expect(page.getByLabel('Name')).not.toBeEditable();
+  await expectAccessible(page);
+
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: /^Boulder/ })).toBeHidden();
+  await page.goto('/projects/BLDR');
+  await expect(page.getByText('Push')).toBeVisible();
+  await expect(strip).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Restore' }).focus();
+  await keyboard.press('Enter');
+  await expect(strip).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Boulder' })).toBeFocused();
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: /^Boulder/ })).toBeVisible();
+});
+
+test('shows members an archived project without a way to restore it', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await page.goto('/projects/BLDR/settings');
+  await page.getByRole('button', { name: 'Archive project' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive project' }).click();
+  await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible();
+  await inviteGrace(page);
+  await page.goto('/projects/BLDR');
+  await signIn(page, GRACE);
+  await expect(page.getByText('This project is archived.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Restore' })).toBeHidden();
+});

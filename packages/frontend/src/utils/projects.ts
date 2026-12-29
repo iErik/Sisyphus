@@ -1,5 +1,5 @@
 import { isIssuePrefix } from '@sisyphus/shared';
-import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { notifyManager, queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { ProjectSettingsQuery, ProjectsQuery } from '../graphql/graphql.ts';
 import { graphql } from '../graphql/index.ts';
 import { RequestError, useApi, type Api } from './api.ts';
@@ -11,6 +11,7 @@ const Projects = graphql(`
       name
       color
       prefix
+      archivedAt
       openIssueCount
     }
   }
@@ -23,6 +24,7 @@ const OneProject = graphql(`
       name
       color
       prefix
+      archivedAt
       openIssueCount
     }
   }
@@ -100,6 +102,7 @@ const ProjectSettings = graphql(`
       name
       color
       prefix
+      archivedAt
       openIssueCount
       hasIssues
     }
@@ -120,22 +123,29 @@ export function projectSettingsQuery(api: Api, prefix: string) {
   });
 }
 
-/** Shows new settings everywhere. `movePage` has to leave the pages with the old prefix, if it changed. */
+/**
+ * Shows new settings everywhere, also that a project was archived or restored. `movePage` has to leave
+ * the pages with the old prefix, if it changed.
+ */
 export async function updateProject(
   queryClient: QueryClient,
   oldPrefix: string,
   project: ProjectSettings,
-  movePage: () => Promise<void>,
+  movePage?: () => Promise<void>,
 ): Promise<void> {
   await queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
-  queryClient.setQueryData<Project[]>(
-    PROJECTS_KEY,
-    (old) => old && sortByName(old.map((one) => (one.id === project.id ? project : one))),
-  );
-  queryClient.setQueryData<Project>([...PROJECTS_KEY, project.prefix], project);
-  queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, project.prefix, 'settings'], project);
+  const listed = project.archivedAt ? [] : [project];
+  // Together, so that no part of the page is ahead of another.
+  notifyManager.batch(() => {
+    queryClient.setQueryData<Project[]>(
+      PROJECTS_KEY,
+      (old) => old && sortByName([...old.filter(({ id }) => id !== project.id), ...listed]),
+    );
+    queryClient.setQueryData<Project>([...PROJECTS_KEY, project.prefix], project);
+    queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, project.prefix, 'settings'], project);
+  });
   if (project.prefix !== oldPrefix) {
-    await movePage();
+    await movePage?.();
     queryClient.removeQueries({ queryKey: [...PROJECTS_KEY, oldPrefix] });
   }
   void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });

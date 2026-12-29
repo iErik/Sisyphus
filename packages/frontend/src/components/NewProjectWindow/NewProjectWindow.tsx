@@ -22,6 +22,7 @@ const CreateProject = graphql(`
       name
       color
       prefix
+      archivedAt
       openIssueCount
     }
   }

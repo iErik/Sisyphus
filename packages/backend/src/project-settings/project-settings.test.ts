@@ -104,6 +104,53 @@ describe('changing a project', () => {
   });
 });
 
+describe('archiving a project', () => {
+  const send = async (name: 'archiveProject' | 'restoreProject', as = headers, project = id) => {
+    const answer = await ask(`mutation ($id: ID!) { ${name}(id: $id) { prefix archivedAt } }`, as, { id: project });
+    return (await answer.json()) as { data?: Record<string, { archivedAt: string | null }>; errors?: Answer['errors'] };
+  };
+  const refusalOf = ({ errors }: Awaited<ReturnType<typeof send>>) => errors?.[0]?.extensions.code;
+
+  test('locks its issues and settings until it is restored', async () => {
+    await addIssue();
+    const { data } = await send('archiveProject');
+    const archivedAt = (await read())?.archivedAt?.toISOString();
+    expect(data?.['archiveProject']).toEqual({ prefix: 'SIS', archivedAt });
+    expect(archivedAt).toBeDefined();
+    await expect(addIssue()).rejects.toMatchObject({ code: 'PROJECT_ARCHIVED' });
+    expect(codeOf(await change({ name: 'Boulder' }))).toBe('PROJECT_ARCHIVED');
+    expect((await send('restoreProject')).data?.['restoreProject']).toEqual({ prefix: 'SIS', archivedAt: null });
+    expect((await addIssue()).number).toBe(2);
+    expect((await change({ name: 'Boulder' })).errors).toBeUndefined();
+  });
+
+  test('changes nothing the second time, and keeps the first date', async () => {
+    const before = await read();
+    expect((await send('restoreProject')).errors).toBeUndefined();
+    expect(await read()).toEqual(before);
+    await archive('SIS');
+    const archived = await read();
+    expect((await send('archiveProject')).errors).toBeUndefined();
+    expect(await read()).toEqual(archived);
+  });
+
+  test('waits for an issue that someone creates at the same moment', async () => {
+    const create = `select from project where id = '${id}' for no key update`;
+    expect((await changeWhileWaiting(create, () => send('archiveProject'))).errors).toBeUndefined();
+    expect((await read())?.archivedAt).not.toBeNull();
+  });
+
+  test.each(['archiveProject', 'restoreProject'] as const)('%s is only for admins, and needs a project', async (name) => {
+    if (name === 'restoreProject') await archive('SIS');
+    const before = await read();
+    for (const unknown of ['SIS', '\0']) expect(refusalOf(await send(name, headers, unknown))).toBe('NOT_FOUND');
+    await database.update(accounts).set({ role: 'member' });
+    expect(refusalOf(await send(name))).toBe('NOT_ALLOWED');
+    expect(refusalOf(await send(name, {}))).toBe('NOT_SIGNED_IN');
+    expect(await read()).toEqual(before);
+  });
+});
+
 describe('the prefix of a project with issues', () => {
   test('is locked, but everything else can change', async () => {
     await addIssue();

@@ -26,6 +26,7 @@ const ChangeProject = graphql(`
       name
       color
       prefix
+      archivedAt
       openIssueCount
       hasIssues
     }
