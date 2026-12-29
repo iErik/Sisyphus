@@ -38,7 +38,7 @@ test('ignores a link that leads to another website after signing in', async ({ p
   await context.clearCookies();
   await page.goto('/sign-in?return=%2F%2Fevil.example%2Fprojects');
   await signIn(page);
-  await expect(page.getByText(/^Connected to Sisyphus/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
   await expect(page).toHaveURL('/');
 });
 
@@ -65,26 +65,21 @@ test('keeps what was typed when the server is unreachable', async ({ page, conte
   await expect(page.getByRole('alert')).toContainText('Can’t reach the server');
   await page.unroute('**/auth/sign-in');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByText(/^Connected to Sisyphus/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
 });
 
 test('leads to sign-in and back when the session ends while someone works', async ({ page, context }) => {
   await createAccount(page);
   await page.goto('/?view=board');
-  await expect(page.getByText(/^Connected to Sisyphus/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
 
-  // No page shows anything yet that needs an account, so this changes the question.
-  await page.route('**/graphql', (route) =>
-    route.continue({ postData: JSON.stringify({ query: '{ accounts { name } }' }) }),
-  );
   await context.clearCookies();
   await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByRole('alert')).toHaveText('Your session has ended. Sign in to continue.');
   await expectAccessible(page);
 
-  await page.unroute('**/graphql');
   await signIn(page);
-  await expect(page.getByText(/^Connected to Sisyphus/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
   await expect(page).toHaveURL('/?view=board');
 });
 
@@ -118,5 +113,5 @@ test("doesn't take an unreachable server for being signed out", async ({ page })
   await expect(page.getByRole('alert')).toContainText('Can’t reach the server');
   await page.unroute('**/auth/session');
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByText(/^Connected to Sisyphus/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
 });

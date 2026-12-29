@@ -1,22 +1,26 @@
 import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
-import { openApp, mockFetch, VERSION } from '../../testing/open-app.tsx';
+import { mockFetch, openApp, project, PROJECTS } from '../../testing/open-app.tsx';
+import { answerProjects } from '../../testing/projects.ts';
 
 const fetchMock = mockFetch();
+const EMPTY = { data: { projects: [] } };
 afterEach(() => {
   focusManager.setFocused(undefined);
 });
 
-test('shows that it is loading until the server answers', async () => {
-  let answer!: (response: Response) => void;
-  fetchMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+test('leads to every project, in the order of the server', async () => {
+  answerProjects(fetchMock, [project('Homelab', 'HOME'), project('Boulder', 'BLDR')]);
   openApp();
-  expect(await screen.findByText('Connecting to the server…')).toBeDefined();
-
-  answer(Response.json(VERSION));
-  expect(await screen.findByText('Connected to Sisyphus 1.2.3')).toBeDefined();
-  expect(screen.queryByText('Connecting to the server…')).toBeNull();
+  expect(await screen.findByText('Loading projects…')).toBeDefined();
+  await screen.findByText('Homelab');
+  const links = screen.getAllByRole('listitem').map((item) => item.querySelector('a'));
+  expect(links.map((link) => [link?.textContent, link?.getAttribute('href')])).toEqual([
+    ['Homelab', '/projects/HOME'],
+    ['Boulder', '/projects/BLDR'],
+  ]);
+  expect(screen.getByRole('status').textContent).toBe('');
 });
 
 test('says when the server is unreachable, and can try again', async () => {
@@ -25,10 +29,10 @@ test('says when the server is unreachable, and can try again', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('Can’t reach the server');
   const status = screen.getByRole('status');
 
-  fetchMock.mockResolvedValueOnce(Response.json(VERSION));
+  fetchMock.mockResolvedValueOnce(Response.json(EMPTY));
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   // The same element, so that a screen reader announces the change.
-  expect(await screen.findByText('Connected to Sisyphus 1.2.3')).toBe(status);
+  expect(await screen.findByText('There are no projects yet')).toBe(status);
 });
 
 test('shows an error from the server', async () => {
@@ -37,10 +41,10 @@ test('shows an error from the server', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('Something went wrong');
 });
 
-test('keeps showing the version when a later refresh fails', async () => {
-  fetchMock.mockResolvedValueOnce(Response.json(VERSION));
+test('keeps showing the projects when a later refresh fails', async () => {
+  fetchMock.mockResolvedValueOnce(Response.json(PROJECTS));
   openApp();
-  await screen.findByText('Connected to Sisyphus 1.2.3');
+  await screen.findByText('Boulder');
 
   fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
   await act(async () => {
@@ -49,6 +53,6 @@ test('keeps showing the version when a later refresh fails', async () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
   expect(fetchMock).toHaveBeenCalledTimes(2);
-  expect(screen.getByText('Connected to Sisyphus 1.2.3')).toBeDefined();
+  expect(screen.getByText('Boulder')).toBeDefined();
   expect(screen.queryByRole('alert')).toBeNull();
 });

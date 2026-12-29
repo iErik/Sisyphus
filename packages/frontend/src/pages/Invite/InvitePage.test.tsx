@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { field, noteOf, sendForm } from '../../testing/forms.ts';
-import { ADA, errorResponse, mockFetch, openApp, server, VERSION } from '../../testing/open-app.tsx';
+import { ADA, errorResponse, mockFetch, openApp, server, PROJECTS } from '../../testing/open-app.tsx';
 
 const post = mockFetch({ setup: { needed: false }, account: null });
 const DETAILS = { Name: 'Ada', Email: 'ada@example.com', Password: 'push the boulder up' };
@@ -21,9 +21,9 @@ async function acceptInvite() {
 test('creates the account of the link and opens the app, without the token in the address', async () => {
   const opened = acceptInvite();
   answerOnce({ account: ADA });
-  answerOnce(VERSION);
+  answerOnce(PROJECTS);
   await opened;
-  await screen.findByText('Connected to Sisyphus 1.2.3');
+  await screen.findByText('Boulder');
   expect(post.mock.calls.slice(0, 2).map(([url, init]) => [(url as URL).pathname, init?.body])).toEqual([
     ['/auth/invite/check', '{"token":"secret"}'],
     [
@@ -54,9 +54,9 @@ test.each(DEAD)('explains %s to someone who is signed in too, and leads back', a
   refuseOnce(code);
   openApp('/invite#secret');
   await findTitle(title);
-  answerOnce(VERSION);
+  answerOnce(PROJECTS);
   fireEvent.click(screen.getByRole('button', { name: 'Go to Sisyphus' }));
-  await screen.findByText('Connected to Sisyphus 1.2.3');
+  await screen.findByText('Boulder');
 });
 
 test('gives the new title the focus when another link doesn’t work either', async () => {

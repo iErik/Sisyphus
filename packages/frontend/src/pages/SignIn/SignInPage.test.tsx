@@ -24,11 +24,11 @@ test.each([
 
 test('signs in and opens the page that someone wanted', async () => {
   post.mockResolvedValueOnce(Response.json({ account: ADA }));
-  await send({}, '/projects/SIS?view=board#secret');
+  await send({}, '/nowhere/SIS?view=board#secret');
   // The part after the "#" can be a secret, and this address is sent to the server.
-  expect(window.location.href).toMatch(/\/sign-in\?return=%2Fprojects%2FSIS%3Fview%3Dboard$/);
+  expect(window.location.href).toMatch(/\/sign-in\?return=%2Fnowhere%2FSIS%3Fview%3Dboard$/);
   await screen.findByText('Page not found');
-  expect(window.location.pathname + window.location.search).toBe('/projects/SIS?view=board');
+  expect(window.location.pathname + window.location.search).toBe('/nowhere/SIS?view=board');
   expect(post.mock.calls[0]?.[1]?.body).toBe(
     '{"email":"ada@example.com","password":"push the boulder up"}',
   );

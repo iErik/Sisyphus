@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { openAvatarMenu } from './testing/avatar-menu.ts';
 import { field, sendForm } from './testing/forms.ts';
-import { ADA, errorResponse, mockFetch, openApp, server, VERSION } from './testing/open-app.tsx';
+import { ADA, errorResponse, mockFetch, openApp, PROJECTS, projectsAnswer, server } from './testing/open-app.tsx';
 import { listenToOtherTabs, tellOtherTabs } from './utils/other-tabs.ts';
 
 const GRACE = { ...ADA, id: '2', name: 'Grace' };
@@ -58,9 +58,9 @@ async function signOut() {
 }
 
 test('sends its queries to the address it was started with', async () => {
-  fetchMock.mockResolvedValue(Response.json(VERSION));
+  fetchMock.mockResolvedValue(Response.json(PROJECTS));
   openApp('/', 'https://tracker.example.org:8443');
-  await screen.findByText('Connected to Sisyphus 1.2.3');
+  await screen.findByText('Boulder');
 
   expect(fetchMock.mock.calls.map(([address]) => address)).toEqual([
     new URL('https://tracker.example.org:8443/graphql'),
@@ -69,20 +69,20 @@ test('sends its queries to the address it was started with', async () => {
 
 test('asks the server even when the browser says it is offline', async () => {
   onlineManager.setOnline(false);
-  fetchMock.mockResolvedValue(Response.json(VERSION));
+  fetchMock.mockResolvedValue(Response.json(PROJECTS));
   openApp();
-  expect(await screen.findByText('Connected to Sisyphus 1.2.3')).toBeDefined();
+  expect(await screen.findByText('Boulder')).toBeDefined();
 });
 
 test('says that it is loading until it knows whether the session ended, and then why it failed', async () => {
   const answerPage = answerLater();
   openApp();
-  await screen.findByText('Connecting to the server…');
+  await screen.findByText('Loading projects…');
   const answerCheck = answerLater();
   holdNextSessionCheck();
   await answerPage(REFUSED());
   expect(fetchMock).toHaveBeenCalledTimes(2);
-  expect(screen.getByRole('status').textContent).toBe('Connecting to the server…');
+  expect(screen.getByRole('status').textContent).toBe('Loading projects…');
   expect(screen.queryByRole('alert')).toBeNull();
 
   await answerCheck(Response.json({ account: ADA }));
@@ -90,9 +90,9 @@ test('says that it is loading until it knows whether the session ended, and then
 });
 
 test('leads to sign-in when the session ended, and back without the old data', async () => {
-  fetchMock.mockResolvedValueOnce(Response.json({ data: { server: { version: 'for Ada' } } }));
+  fetchMock.mockResolvedValueOnce(Response.json(projectsAnswer('Boulder for Ada')));
   openApp('/?from=here');
-  await screen.findByText('Connected to Sisyphus for Ada');
+  await screen.findByText('Boulder for Ada');
 
   server.account = null;
   fetchMock.mockResolvedValueOnce(REFUSED());
@@ -102,7 +102,7 @@ test('leads to sign-in when the session ended, and back without the old data', a
   fetchMock.mockResolvedValueOnce(Response.json({ account: GRACE }));
   fetchMock.mockReturnValueOnce(new Promise(() => undefined));
   signInAsGrace();
-  expect(await screen.findByText('Connecting to the server…')).toBeDefined();
+  expect(await screen.findByText('Loading projects…')).toBeDefined();
   expect(window.location.search).toBe('?from=here');
 });
 
@@ -115,27 +115,27 @@ test('ignores data that arrives after signing out', async () => {
   fetchMock.mockResolvedValueOnce(Response.json({ account: GRACE }));
   const answerGrace = answerLater();
   signInAsGrace();
-  await screen.findByText('Connecting to the server…');
-  await answerAda(Response.json({ data: { server: { version: 'for Ada' } } }));
-  expect(screen.getByRole('status').textContent).toBe('Connecting to the server…');
+  await screen.findByText('Loading projects…');
+  await answerAda(Response.json(projectsAnswer('Boulder for Ada')));
+  expect(screen.getByRole('status').textContent).toBe('Loading projects…');
   expect(window.location.pathname + window.location.search).toBe('/');
-  await answerGrace(Response.json(VERSION));
-  await screen.findByText('Connected to Sisyphus 1.2.3');
+  await answerGrace(Response.json(PROJECTS));
+  await screen.findByText('Boulder');
 });
 
 test("doesn't say that the session ended when someone signs out, also after one did", async () => {
-  fetchMock.mockResolvedValueOnce(Response.json(VERSION));
+  fetchMock.mockResolvedValueOnce(Response.json(PROJECTS));
   openApp();
-  await screen.findByText('Connected to Sisyphus 1.2.3');
+  await screen.findByText('Boulder');
   server.account = null;
   fetchMock.mockResolvedValueOnce(REFUSED());
   refresh();
   await screen.findByText(ENDED);
 
   fetchMock.mockResolvedValueOnce(Response.json({ account: GRACE }));
-  fetchMock.mockResolvedValueOnce(Response.json(VERSION));
+  fetchMock.mockResolvedValueOnce(Response.json(PROJECTS));
   signInAsGrace();
-  await screen.findByText('Connected to Sisyphus 1.2.3');
+  await screen.findByText('Boulder');
   await signOut();
   expect(screen.queryByText(ENDED)).toBeNull();
 });
@@ -155,9 +155,9 @@ test("doesn't say so when a request is refused while signing out", async () => {
 });
 
 test("doesn't reload the page of the next person when an old check of the session answers late", async () => {
-  fetchMock.mockImplementation(() => Promise.resolve(Response.json(VERSION)));
+  fetchMock.mockImplementation(() => Promise.resolve(Response.json(PROJECTS)));
   openApp();
-  await screen.findByText('Connected to Sisyphus 1.2.3');
+  await screen.findByText('Boulder');
   fetchMock.mockResolvedValueOnce(REFUSED());
   const answerCheck = answerLater();
   holdNextSessionCheck();
@@ -170,7 +170,7 @@ test("doesn't reload the page of the next person when an old check of the sessio
     server.account = account;
     tellOtherTabs(account);
     await screen.findByRole('button', { name: new RegExp(`for ${account.name}`) });
-    await screen.findByText('Connected to Sisyphus 1.2.3');
+    await screen.findByText('Boulder');
   }
   const requests = fetchMock.mock.calls.length;
   await answerCheck(Response.json({ account: null }));
@@ -178,17 +178,17 @@ test("doesn't reload the page of the next person when an old check of the sessio
 });
 
 test('drops the data of someone when another tab signs in as someone else', async () => {
-  fetchMock.mockResolvedValueOnce(Response.json({ data: { server: { version: 'for Ada' } } }));
+  fetchMock.mockResolvedValueOnce(Response.json(projectsAnswer('Boulder for Ada')));
   openApp();
-  await screen.findByText('Connected to Sisyphus for Ada');
+  await screen.findByText('Boulder for Ada');
 
   // Hearing about the same person changes nothing. Messages arrive in order.
   tellOtherTabs(ADA);
   server.account = GRACE;
-  fetchMock.mockResolvedValueOnce(Response.json(VERSION));
+  fetchMock.mockResolvedValueOnce(Response.json(PROJECTS));
   tellOtherTabs(GRACE);
   await screen.findByRole('button', { name: /Grace/ });
-  await screen.findByText('Connected to Sisyphus 1.2.3');
+  await screen.findByText('Boulder');
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
@@ -226,7 +226,7 @@ test('keeps a name that someone is typing when another tab changes it', async ()
 });
 
 test('follows another tab that signs in or out before this one is signed in', async () => {
-  fetchMock.mockImplementation(() => Promise.resolve(Response.json(VERSION)));
+  fetchMock.mockImplementation(() => Promise.resolve(Response.json(PROJECTS)));
   // The first answer about the session never arrives.
   fetchMock.mockReturnValueOnce(new Promise(() => undefined));
   holdNextSessionCheck();
@@ -251,7 +251,7 @@ test('follows another tab that signs in or out before this one is signed in', as
 });
 
 test('starts again when a tab of an older version tells only the ID of who signed in', async () => {
-  fetchMock.mockImplementation(() => Promise.resolve(Response.json(VERSION)));
+  fetchMock.mockImplementation(() => Promise.resolve(Response.json(PROJECTS)));
   server.account = null;
   openApp();
   await screen.findByRole('heading', { name: 'Sign in' });
@@ -269,7 +269,7 @@ test('tells the other tabs who signed in or out', async () => {
   openApp('/sign-in');
   await screen.findByRole('heading', { name: 'Sign in' });
   fetchMock.mockResolvedValueOnce(Response.json({ account: GRACE }));
-  fetchMock.mockResolvedValueOnce(Response.json(VERSION));
+  fetchMock.mockResolvedValueOnce(Response.json(PROJECTS));
   signInAsGrace();
   await signOut();
   await waitFor(() => {

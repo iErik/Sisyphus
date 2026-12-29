@@ -37,6 +37,27 @@
   --color-danger-button-line: #ff8f8f4d;
   --color-shadow: #000000b3;
 
+  /* The icons of projects: a dark center in a gradient. */
+  --color-project-line: #ffffff4d;
+  --background-image-project-orange:
+    radial-gradient(ellipse 74.3% 74.3% at 50% 55%, #2a0508 10%, #2a050800 60%),
+    linear-gradient(135deg, #ffb27a, #e8254b);
+  --background-image-project-blue:
+    radial-gradient(ellipse 74.3% 74.3% at 50% 55%, #040a2c 10%, #040a2c00 60%),
+    linear-gradient(135deg, #8fb4ff, #2b3bd8);
+  --background-image-project-green:
+    radial-gradient(ellipse 74.3% 74.3% at 50% 55%, #03170f 10%, #03170f00 60%),
+    linear-gradient(135deg, #c9f08a, #12805c);
+  --background-image-project-purple:
+    radial-gradient(ellipse 74.3% 74.3% at 50% 55%, #14062e 10%, #14062e00 60%),
+    linear-gradient(135deg, #dcb0ff, #6a2bd0);
+  --background-image-project-pink:
+    radial-gradient(ellipse 74.3% 74.3% at 50% 55%, #2a0519 10%, #2a051900 60%),
+    linear-gradient(135deg, #ffc0dc, #c02a80);
+  --background-image-project-gray:
+    radial-gradient(ellipse 74.3% 74.3% at 50% 55%, #0e0e13 10%, #0e0e1300 60%),
+    linear-gradient(135deg, #c9c7d2, #54525f);
+
   --shadow-menu: 0 30px 80px var(--color-shadow);
   --shadow-window: 0 40px 120px var(--color-shadow);
 }

@@ -38,7 +38,7 @@ export const menuButton = (page: Page, { name }: typeof ADA) =>
   page.getByRole('button', { name: `account menu for ${name}` });
 
 /** Sends what a page of the app would send, and returns the answer. */
-async function post(page: Page, path: string, data: object): Promise<unknown> {
+export async function post(page: Page, path: string, data: object): Promise<unknown> {
   const { origin } = new URL(page.url());
   const answer = await page.request.post(path, { data, headers: { origin } });
   expect(answer.ok()).toBe(true);
