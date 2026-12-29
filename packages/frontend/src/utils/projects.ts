@@ -1,7 +1,8 @@
+import { isIssuePrefix } from '@sisyphus/shared';
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProjectsQuery } from '../graphql/graphql.ts';
 import { graphql } from '../graphql/index.ts';
-import { useApi, type Api } from './api.ts';
+import { RequestError, useApi, type Api } from './api.ts';
 
 const Projects = graphql(`
   query Projects {
@@ -43,7 +44,13 @@ export function useProject(prefix: string) {
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: [...KEY, prefix],
-    queryFn: async ({ signal }) => (await api.query(OneProject, { prefix }, signal)).project,
+    queryFn: async ({ signal }) => {
+      // The server would say the same, but it may be unreachable.
+      if (!isIssuePrefix(prefix)) {
+        throw new RequestError('refused', 'No project can have this prefix.', { code: 'NOT_FOUND' });
+      }
+      return (await api.query(OneProject, { prefix }, signal)).project;
+    },
     // What the list knows already, so that switching projects shows the next one at once.
     placeholderData: queryClient
       .getQueryData(projectsQuery(api).queryKey)

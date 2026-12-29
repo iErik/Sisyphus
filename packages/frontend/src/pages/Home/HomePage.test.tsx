@@ -2,6 +2,7 @@ import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 import { mockFetch, openApp, project, PROJECTS } from '../../testing/open-app.tsx';
+import { answerProjects } from '../../testing/projects.ts';
 
 const fetchMock = mockFetch();
 const EMPTY = { data: { projects: [] } };
@@ -10,8 +11,7 @@ afterEach(() => {
 });
 
 test('leads to every project, in the order of the server', async () => {
-  const projects = [project('Homelab', 'HOME'), project('Boulder', 'BLDR')];
-  fetchMock.mockResolvedValue(Response.json({ data: { projects } }));
+  answerProjects(fetchMock, [project('Homelab', 'HOME'), project('Boulder', 'BLDR')]);
   openApp();
   expect(await screen.findByText('Loading projects…')).toBeDefined();
   await screen.findByText('Homelab');

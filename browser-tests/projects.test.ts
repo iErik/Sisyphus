@@ -1,7 +1,8 @@
 import { expect } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
-import { createAccount, createProject, signIn } from './accounts.ts';
+import { createAccount, signIn } from './accounts.ts';
 import { test } from './installation.ts';
+import { createProject } from './projects.ts';
 
 test('lists the projects, which open with the keyboard alone', async ({ page }) => {
   await createAccount(page);

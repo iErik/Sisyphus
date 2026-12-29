@@ -38,7 +38,7 @@ export const menuButton = (page: Page, { name }: typeof ADA) =>
   page.getByRole('button', { name: `account menu for ${name}` });
 
 /** Sends what a page of the app would send, and returns the answer. */
-async function post(page: Page, path: string, data: object): Promise<unknown> {
+export async function post(page: Page, path: string, data: object): Promise<unknown> {
   const { origin } = new URL(page.url());
   const answer = await page.request.post(path, { data, headers: { origin } });
   expect(answer.ok()).toBe(true);
@@ -74,12 +74,4 @@ export async function signIn(
   await page.getByLabel('Email').fill(email);
   await page.getByRole('textbox', { name: 'Password' }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-}
-
-/** Creates a project, as the admin who is signed in. */
-export async function createProject(page: Page, name: string, prefix: string): Promise<void> {
-  const query = `mutation ($name: String!, $prefix: String!) {
-    createProject(name: $name, prefix: $prefix, color: GREEN) { id }
-  }`;
-  expect(await post(page, '/graphql', { query, variables: { name, prefix } })).toHaveProperty('data.createProject.id');
 }

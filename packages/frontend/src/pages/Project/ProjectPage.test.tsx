@@ -21,10 +21,17 @@ test('changes the prefix in the address to capitals, and keeps the rest', async 
   expect(pathname + search + hash).toBe('/projects/BLDR?view=board#top');
 });
 
-test.each(['NONE', 'none', 'not-a-prefix'])('finds no page for the prefix %s', async (prefix) => {
+test.each(['NONE', 'none'])('finds no page for the prefix %s', async (prefix) => {
   answerProjects(fetchMock, [BOULDER]);
   openApp(`/projects/${prefix}`);
   await screen.findByRole('heading', { name: 'Page not found' });
+});
+
+test.each(['not-a-prefix', 'ß'])('asks nothing about %s, which no project can have', async (prefix) => {
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+  openApp(`/projects/${prefix}`);
+  await screen.findByRole('heading', { name: 'Page not found' });
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 test('says why the project can’t load, and can try again', async () => {
