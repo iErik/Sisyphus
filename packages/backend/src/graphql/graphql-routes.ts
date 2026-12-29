@@ -13,6 +13,7 @@ import { needsAccount } from './access.ts';
 import type { Context } from './builder.ts';
 import { fieldLimitRule } from './field-limit.ts';
 import { introspectionLimitsRule } from './introspection-limits.ts';
+import { refuseInvalidJson } from './invalid-json.ts';
 import { createSessionGuard } from './live-sessions.ts';
 import { limitQuerySize } from './query-size.ts';
 
@@ -103,7 +104,7 @@ export function graphqlRoutes(options: GraphqlOptions): Hono {
     // It would log every expected error too. `toClientError` logs the ones that matter.
     logging: false,
     maxRequestBodySize: MAX_REQUEST_BYTES,
-    plugins: [limitQuerySize, validationLimits, checkAccess(database, auth)],
+    plugins: [refuseInvalidJson, limitQuerySize, validationLimits, checkAccess(database, auth)],
   });
 
   const routes = new Hono();
