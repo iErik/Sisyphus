@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Popover } from 'radix-ui';
-import { useEffect, useId, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useApi } from '../../utils/api.ts';
 import { projectsQuery, type Project } from '../../utils/projects.ts';
+import { useAccount } from '../../utils/session.ts';
 import { Icon } from '../Icon/Icon.tsx';
 import { LoadStatus } from '../LoadStatus/LoadStatus.tsx';
+import { NewProjectWindow } from '../NewProjectWindow/NewProjectWindow.tsx';
 import { ProjectIcon } from '../ProjectIcon/ProjectIcon.tsx';
 
 interface ProjectMenuProps {
@@ -16,11 +18,22 @@ interface ProjectMenuProps {
 /** The name of the open project, which opens a menu that leads to the others. */
 export function ProjectMenu({ project }: ProjectMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   // Asks before the menu opens, so that the projects are there at once.
   useQuery(projectsQuery(useApi()));
+
+  useEffect(() => {
+    if (!isCreating) return;
+    const trigger = triggerRef.current;
+    // The browser can't give the focus back, because what had it was in the menu.
+    return () => trigger?.focus();
+  }, [isCreating]);
+
   return (
     <Popover.Root modal={false} open={isOpen} onOpenChange={setIsOpen}>
       <Popover.Trigger
+        ref={triggerRef}
         aria-label={`${project.name}, project menu`}
         className="peer/project flex h-9 min-w-0 items-center gap-2 rounded-full border border-line bg-menu pr-3 pl-3.25 font-semibold outline-primary focus-visible:outline-2 data-[state=open]:outline-2"
       >
@@ -41,8 +54,18 @@ export function ProjectMenu({ project }: ProjectMenuProps) {
           onLeave={() => {
             setIsOpen(false);
           }}
+          onCreate={() => {
+            setIsCreating(true);
+          }}
         />
       </Popover.Content>
+      {isCreating && (
+        <NewProjectWindow
+          onClose={() => {
+            setIsCreating(false);
+          }}
+        />
+      )}
     </Popover.Root>
   );
 }
@@ -54,11 +77,13 @@ interface ProjectSearchProps {
   /** The one that is open. */
   project: Project;
   onLeave: () => void;
+  onCreate: () => void;
 }
 
 /** The focus stays in the field, and the arrow keys choose where Enter leads. */
-function ProjectSearch({ project, onLeave }: ProjectSearchProps) {
+function ProjectSearch({ project, onLeave, onCreate }: ProjectSearchProps) {
   const query = useQuery(projectsQuery(useApi()));
+  const isAdmin = useAccount().role === 'admin';
   const listId = useId();
   const [search, setSearch] = useState('');
   // Not chosen yet means the open project, or the first result of a search.
@@ -68,7 +93,7 @@ function ProjectSearch({ project, onLeave }: ProjectSearchProps) {
     [name, prefix].some((text) => text.toLowerCase().includes(wanted)),
   );
   // Only without a search, so that Enter never leads there when no project matches.
-  const optionCount = found.length + (wanted ? 0 : 1);
+  const optionCount = found.length + (wanted ? 0 : isAdmin ? 2 : 1);
   const openIndex = wanted ? 0 : found.findIndex(({ prefix }) => prefix === project.prefix);
   // The list can get shorter when it's refreshed.
   const current = Math.min(chosen ?? Math.max(openIndex, 0), optionCount - 1);
@@ -100,6 +125,8 @@ function ProjectSearch({ project, onLeave }: ProjectSearchProps) {
       setChosen(index);
     },
   });
+
+  const newProjectProps = optionProps(found.length + 1);
 
   return (
     <>
@@ -146,6 +173,20 @@ function ProjectSearch({ project, onLeave }: ProjectSearchProps) {
                 <Icon name="home" />
                 Home
               </Link>
+              {isAdmin && (
+                <button
+                  type="button"
+                  {...newProjectProps}
+                  className={`${newProjectProps.className} w-full`}
+                  onClick={() => {
+                    onLeave();
+                    onCreate();
+                  }}
+                >
+                  <Icon name="plus" />
+                  New project
+                </button>
+              )}
             </>
           )}
         </div>

@@ -1,5 +1,5 @@
 import { isIssuePrefix } from '@sisyphus/shared';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { ProjectsQuery } from '../graphql/graphql.ts';
 import { graphql } from '../graphql/index.ts';
 import { RequestError, useApi, type Api } from './api.ts';
@@ -27,6 +27,16 @@ const OneProject = graphql(`
 `);
 
 export type Project = ProjectsQuery['projects'][number];
+
+/** The colors of the icons, in the order to choose from. */
+export const PROJECT_COLORS = [
+  'ORANGE',
+  'BLUE',
+  'GREEN',
+  'PURPLE',
+  'PINK',
+  'GRAY',
+] as const satisfies Project['color'][];
 
 const KEY = ['projects'];
 
@@ -56,4 +66,17 @@ export function useProject(prefix: string) {
       .getQueryData(projectsQuery(api).queryKey)
       ?.find((project) => project.prefix === prefix),
   });
+}
+
+/** Puts a new project on the list right away, so that its page opens at once, and refreshes the rest. */
+export function listProject(queryClient: QueryClient, project: Project): void {
+  // An answer that is still on its way may not have the new project.
+  void queryClient.cancelQueries({ queryKey: KEY });
+  queryClient.setQueryData<Project[]>(
+    KEY,
+    (old) => old && [...old, project].sort((one, other) => one.name.localeCompare(other.name)),
+  );
+  // Someone may have opened its address before it existed.
+  queryClient.setQueryData<Project>([...KEY, project.prefix], project);
+  void queryClient.invalidateQueries({ queryKey: KEY });
 }

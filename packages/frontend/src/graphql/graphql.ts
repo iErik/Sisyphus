@@ -68,6 +68,23 @@ export type EmailResetLinkMutationVariables = Exact<{
 
 export type EmailResetLinkMutation = { emailResetLink: { id: string } };
 
+export type CreateProjectMutationVariables = Exact<{
+  name: string;
+  description?: string | null | undefined;
+  color: ProjectColor;
+  prefix: string;
+}>;
+
+
+export type CreateProjectMutation = { createProject: { id: string, name: string, color: ProjectColor, prefix: string } };
+
+export type SuggestedPrefixQueryVariables = Exact<{
+  name: string;
+}>;
+
+
+export type SuggestedPrefixQuery = { suggestedPrefix: string };
+
 export type ChangeMyEmailMutationVariables = Exact<{
   email: string;
   currentPassword: string;
@@ -204,6 +221,26 @@ export const EmailResetLinkDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<EmailResetLinkMutation, EmailResetLinkMutationVariables>;
+export const CreateProjectDocument = new TypedDocumentString(`
+    mutation CreateProject($name: String!, $description: String, $color: ProjectColor!, $prefix: String!) {
+  createProject(
+    name: $name
+    description: $description
+    color: $color
+    prefix: $prefix
+  ) {
+    id
+    name
+    color
+    prefix
+  }
+}
+    `) as unknown as TypedDocumentString<CreateProjectMutation, CreateProjectMutationVariables>;
+export const SuggestedPrefixDocument = new TypedDocumentString(`
+    query SuggestedPrefix($name: String!) {
+  suggestedPrefix(name: $name)
+}
+    `) as unknown as TypedDocumentString<SuggestedPrefixQuery, SuggestedPrefixQueryVariables>;
 export const ChangeMyEmailDocument = new TypedDocumentString(`
     mutation ChangeMyEmail($email: String!, $currentPassword: String!) {
   changeMyEmail(email: $email, currentPassword: $currentPassword) {

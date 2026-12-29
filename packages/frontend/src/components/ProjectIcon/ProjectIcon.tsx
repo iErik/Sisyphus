@@ -9,7 +9,7 @@ const COLORS: Record<Project['color'], string> = {
   GRAY: 'bg-project-gray',
 };
 
-const SIZES = { 18: 'size-4.5 rounded-md', 26: 'size-6.5 rounded-[9px]' };
+const SIZES = { 18: 'size-4.5 rounded-md', 26: 'size-6.5 rounded-[9px]', 34: 'size-8.5 rounded-[11px]' };
 
 interface ProjectIconProps {
   color: Project['color'];

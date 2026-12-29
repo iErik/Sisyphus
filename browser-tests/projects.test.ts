@@ -16,7 +16,7 @@ test('switches projects with the keyboard alone', async ({ page }) => {
 
   const { keyboard } = page;
   const focused = page.locator(':focus');
-  for (const key of ['Tab', 'Tab', 'Tab', 'Enter']) await keyboard.press(key);
+  for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Enter']) await keyboard.press(key);
   await expect(page).toHaveURL('/projects/BLDR');
   await expect(page.getByText('No issues yet')).toBeVisible();
   const button = page.getByRole('button', { name: 'Boulder, project menu' });
@@ -79,4 +79,51 @@ test('keeps a long menu on the screen, and scrolls to the project that the keys 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await page.getByRole('option', { name: 'Home' }).click();
   await expect(page).toHaveURL('/');
+});
+
+test('creates projects with the keyboard alone, from a new installation', async ({ page }) => {
+  await createAccount(page);
+  const { keyboard } = page;
+  const focused = page.locator(':focus');
+  const button = page.getByRole('button', { name: 'New project' });
+  await button.focus();
+  await keyboard.press('Enter');
+  await expect(focused).toHaveAccessibleName('Name');
+  await expectAccessible(page);
+  await keyboard.press('Escape');
+  await expect(button).toBeFocused();
+
+  await keyboard.press('Enter');
+  await keyboard.type('Reading list');
+  await expect(page.getByLabel('Issue prefix')).toHaveValue('READ');
+  for (const key of ['Tab', 'Tab', 'ArrowRight', 'Enter']) await keyboard.press(key);
+  await expect(page).toHaveURL('/projects/READ');
+  await expect(page.getByRole('heading', { name: 'Reading list' })).toBeVisible();
+
+  const menu = page.getByRole('button', { name: 'Reading list, project menu' });
+  const openWindow = async () => {
+    await menu.focus();
+    await keyboard.press('Enter');
+    await expect(focused).toHaveAccessibleName('Find a project');
+    for (const key of ['ArrowUp', 'Enter']) await keyboard.press(key);
+    await expect(focused).toHaveAccessibleName('Name');
+  };
+  await openWindow();
+  // The first project has blue.
+  await expect(page.getByRole('radio', { name: 'Orange' })).toBeChecked();
+  await keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+
+  await openWindow();
+  await page.setViewportSize({ width: 360, height: 400 });
+  await keyboard.type('Homelab');
+  await page.getByLabel('Issue prefix').fill('read');
+  await keyboard.press('Enter');
+  await expect(page.getByText('Reading list uses this prefix. Choose another one.')).toBeVisible();
+  await expectAccessible(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByLabel('Issue prefix').fill('lab');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(page).toHaveURL('/projects/LAB');
+  await expect(page.getByRole('button', { name: 'Homelab, project menu' })).toBeFocused();
 });
