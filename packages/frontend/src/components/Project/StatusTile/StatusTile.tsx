@@ -1,4 +1,4 @@
-import type { StatusColor } from '../../graphql/graphql.ts';
+import type { StatusColor } from '../../../graphql/graphql.ts';
 
 const COLORS: Record<StatusColor, string> = {
   GRAY: 'bg-tile-status-gray',

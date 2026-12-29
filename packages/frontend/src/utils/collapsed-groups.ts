@@ -15,11 +15,11 @@ export function useCollapsedGroups(projectId: string) {
   const isCollapsed = ({ id, category }: StatusWithIssues) =>
     choices[id] ?? (category === 'DONE' || category === 'CANCELED');
   const toggle = (status: StatusWithIssues) => {
-    // Reads them again, because another tab may have changed some.
-    const changed = { ...readChoices(projectId), ...choices, [status.id]: !isCollapsed(status) };
-    setChoices(changed);
+    const change = { [status.id]: !isCollapsed(status) };
+    setChoices({ ...choices, ...change });
     try {
-      localStorage.setItem(keyOf(projectId), JSON.stringify(changed));
+      // Stores only this change, because another tab may have made others.
+      localStorage.setItem(keyOf(projectId), JSON.stringify({ ...readChoices(projectId), ...change }));
     } catch {
       // The browser keeps nothing, or has no room left. It still works until the page closes.
     }

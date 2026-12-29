@@ -1,9 +1,25 @@
 import { isIssuePrefix } from '@sisyphus/shared';
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+import { notifyManager, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ProjectIssuesQuery } from '../graphql/graphql.ts';
 import { graphql } from '../graphql/index.ts';
 import { RequestError, useApi, type Api } from './api.ts';
 import { PROJECTS_KEY } from './projects.ts';
+
+// What the list shows of each issue. The queries below use it by its name.
+graphql(`
+  fragment IssuePart on IssuePart {
+    issues {
+      id
+      title
+      priority
+      assignee {
+        name
+        email
+      }
+    }
+    next
+  }
+`);
 
 const ProjectIssues = graphql(`
   query ProjectIssues($prefix: String!) {
@@ -16,16 +32,7 @@ const ProjectIssues = graphql(`
         color
         issueCount
         issues {
-          issues {
-            id
-            title
-            priority
-            assignee {
-              name
-              email
-            }
-          }
-          next
+          ...IssuePart
         }
       }
     }
@@ -37,16 +44,7 @@ const MoreIssues = graphql(`
     status(id: $status) {
       issueCount
       issues(after: $after) {
-        issues {
-          id
-          title
-          priority
-          assignee {
-            name
-            email
-          }
-        }
-        next
+        ...IssuePart
       }
     }
   }
@@ -81,22 +79,49 @@ export function issuesQuery(api: Api, prefix: string) {
   });
 }
 
-/** Loads the next issues of a status, and adds them to the others. */
-export function useMoreIssues(prefix: string, status: StatusWithIssues) {
+/**
+ * Loads the next issues of a status, and adds them to the others. `start` does it once, however often
+ * someone asks. Its variables say how many issues there were before.
+ */
+export function useMoreIssues(prefix: string, { id, issues }: StatusWithIssues) {
   const api = useApi();
   const queryClient = useQueryClient();
   const { queryKey } = issuesQuery(api, prefix);
-  return useMutation({
-    mutationFn: async () => {
-      const longer = await loadUntil(api, status, status.issues.issues.length + 1);
-      // A refresh that is still on its way would only bring back the shorter one.
-      await queryClient.cancelQueries({ queryKey });
+  const mutationKey = ['more-issues', id];
+  const find = () => queryClient.getQueryData(queryKey)?.statuses.find((status) => status.id === id);
+
+  const mutation = useMutation({
+    mutationKey,
+    mutationFn: async (before: number) => {
+      let status = find();
+      let longer = status;
+      while (status) {
+        longer = await loadUntil(api, status, before + 1);
+        const latest = find();
+        if (latest === status) break;
+        // A refresh finished meanwhile. What it brought is newer than what these were added to.
+        status = latest;
+      }
+      if (!longer) return;
+      const added = longer;
       queryClient.setQueryData(
         queryKey,
-        (old) => old && { ...old, statuses: old.statuses.map((one) => (one.id === status.id ? longer : one)) },
+        (old) => old && { ...old, statuses: old.statuses.map((one) => (one.id === id ? added : one)) },
       );
+      // A refresh that is still on its way would only bring back the shorter one, so it starts again.
+      if (queryClient.isFetching({ queryKey }) > 0) void queryClient.invalidateQueries({ queryKey });
+      // Succeeds only once the page shows them, because it then moves the focus there.
+      await new Promise<void>((resolve) => {
+        notifyManager.schedule(resolve);
+      });
     },
   });
+  return {
+    ...mutation,
+    start: () => {
+      if (queryClient.isMutating({ mutationKey }) === 0) mutation.mutate(issues.issues.length);
+    },
+  };
 }
 
 /**

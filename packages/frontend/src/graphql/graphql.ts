@@ -144,6 +144,8 @@ export type InvitesQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type InvitesQuery = { invites: Array<{ id: string, note: string | null, role: Role, expiresAt: string }> };
 
+export type IssuePartFragment = { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, assignee: { name: string, email: string } | null }> };
+
 export type ProjectIssuesQueryVariables = Exact<{
   prefix: string;
 }>;
@@ -199,7 +201,20 @@ export class TypedDocumentString<TResult, TVariables>
     return this.value;
   }
 }
-
+export const IssuePartFragmentDoc = new TypedDocumentString(`
+    fragment IssuePart on IssuePart {
+  issues {
+    id
+    title
+    priority
+    assignee {
+      name
+      email
+    }
+  }
+  next
+}
+    `, {"fragmentName":"IssuePart"}) as unknown as TypedDocumentString<IssuePartFragment, unknown>;
 export const RevokeInviteDocument = new TypedDocumentString(`
     mutation RevokeInvite($id: ID!) {
   revokeInvite(id: $id) {
@@ -332,40 +347,44 @@ export const ProjectIssuesDocument = new TypedDocumentString(`
       color
       issueCount
       issues {
-        issues {
-          id
-          title
-          priority
-          assignee {
-            name
-            email
-          }
-        }
-        next
+        ...IssuePart
       }
     }
   }
 }
-    `) as unknown as TypedDocumentString<ProjectIssuesQuery, ProjectIssuesQueryVariables>;
+    fragment IssuePart on IssuePart {
+  issues {
+    id
+    title
+    priority
+    assignee {
+      name
+      email
+    }
+  }
+  next
+}`) as unknown as TypedDocumentString<ProjectIssuesQuery, ProjectIssuesQueryVariables>;
 export const MoreIssuesDocument = new TypedDocumentString(`
     query MoreIssues($status: ID!, $after: String) {
   status(id: $status) {
     issueCount
     issues(after: $after) {
-      issues {
-        id
-        title
-        priority
-        assignee {
-          name
-          email
-        }
-      }
-      next
+      ...IssuePart
     }
   }
 }
-    `) as unknown as TypedDocumentString<MoreIssuesQuery, MoreIssuesQueryVariables>;
+    fragment IssuePart on IssuePart {
+  issues {
+    id
+    title
+    priority
+    assignee {
+      name
+      email
+    }
+  }
+  next
+}`) as unknown as TypedDocumentString<MoreIssuesQuery, MoreIssuesQueryVariables>;
 export const ProjectsDocument = new TypedDocumentString(`
     query Projects {
   projects {

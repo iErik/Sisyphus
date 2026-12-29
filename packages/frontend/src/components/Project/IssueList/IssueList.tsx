@@ -1,5 +1,5 @@
-import { useCollapsedGroups } from '../../utils/collapsed-groups.ts';
-import { groupsOf, type StatusWithIssues } from '../../utils/issues.ts';
+import { useCollapsedGroups } from '../../../utils/collapsed-groups.ts';
+import { groupsOf, type StatusWithIssues } from '../../../utils/issues.ts';
 import { StatusTile } from '../StatusTile/StatusTile.tsx';
 import { IssueGroup } from './IssueGroup/IssueGroup.tsx';
 
