@@ -8,7 +8,7 @@ import { RequestError, useApi } from '../../../utils/api.ts';
 import { findProjectErrors } from '../../../utils/find-project-errors.ts';
 import {
   inProject,
-  nameColor,
+  isInProject,
   projectSettingsQuery,
   updateProject,
   type ProjectSettings,
@@ -17,7 +17,6 @@ import { Button } from '../../Button/Button.tsx';
 import { ColorChoice } from '../../ColorChoice/ColorChoice.tsx';
 import { Notice } from '../../Notice/Notice.tsx';
 import { PageSection } from '../../PageSection/PageSection.tsx';
-import { ProjectIcon } from '../../ProjectIcon/ProjectIcon.tsx';
 import { TextField } from '../../TextField/TextField.tsx';
 
 const ChangeProject = graphql(`
@@ -37,39 +36,41 @@ type Details = Pick<ProjectSettings, 'name' | 'color' | 'prefix'>;
 
 interface GeneralSectionProps {
   project: ProjectSettings;
-  isReadOnly: boolean;
 }
 
 /** The name, icon and prefix of a project, which are saved together. */
-export function GeneralSection({ project, isReadOnly }: GeneralSectionProps) {
+export function GeneralSection({ project }: GeneralSectionProps) {
   const api = useApi();
   const queryClient = useQueryClient();
   const router = useRouter();
   /** Only what someone changed, so that the rest follows changes from elsewhere. */
-  const [typed, setTyped] = useState<Partial<Details>>({});
+  const [typed, setTyped] = useState<{ [Field in keyof Details]?: Details[Field] | undefined }>({});
   const [errors, setErrors] = useState<ReturnType<typeof findProjectErrors>>({});
   const changeKey = ['change-project', project.id];
   const change = useMutation({
     mutationKey: changeKey,
     mutationFn: async (changes: Partial<Details>) => {
-      const sent = typed;
+      const typedAtSubmit = typed;
       const { changeProject } = await api.query(ChangeProject, { id: project.id, ...changes });
       await updateProject(queryClient, project.prefix, changeProject, async () => {
-        const { href, pathname } = router.state.location;
+        const { href } = router.state.location;
         // Someone may have gone to another project meanwhile.
-        if (pathname.split('/')[2] !== project.prefix) return;
+        if (!isInProject(href, project.prefix)) return;
         await router.navigate({ href: inProject(href, changeProject.prefix), replace: true });
       });
       // Keeps what someone typed in the meantime.
       setTyped((current) =>
         Object.fromEntries(
-          Object.entries(current).filter(([field, value]) => sent[field as keyof Details] !== value),
+          Object.entries(current).filter(([field, value]) => typedAtSubmit[field as keyof Details] !== value),
         ),
       );
     },
     onError: (error) => {
-      // The page doesn't know about the new issue yet.
-      if (isAboutLock(error)) return queryClient.invalidateQueries(projectSettingsQuery(api, project.prefix));
+      if (!isAboutLock(error)) return;
+      // The page doesn't know about the new issue yet. Without issues, the refused prefix would come back.
+      const { queryKey } = projectSettingsQuery(api, project.prefix);
+      queryClient.setQueryData(queryKey, (old) => old && { ...old, hasIssues: true });
+      setTyped((current) => ({ ...current, prefix: undefined }));
     },
   });
   // Also when someone left the page meanwhile and came back.
@@ -83,15 +84,17 @@ export function GeneralSection({ project, isReadOnly }: GeneralSectionProps) {
     ...(prefix.trim().toUpperCase() !== project.prefix && { prefix: prefix.trim() }),
   };
   const isChanged = Object.keys(changes).length > 0;
-  const error = isChanged ? change.error : null;
-  const isAboutPrefix = isAboutLock(error) || (error instanceof RequestError && error.code === 'PREFIX_IN_USE');
+  // The field itself says that it's locked.
+  const error = isChanged && !isAboutLock(change.error) ? change.error : null;
+  const isAboutPrefix = error instanceof RequestError && error.code === 'PREFIX_IN_USE';
 
   const edit = (edited: Partial<Details>) => {
     setTyped((current) => ({ ...current, ...edited }));
     const [field] = Object.keys(edited);
     setErrors((current) => ({ ...current, [field ?? '']: undefined }));
     // An error about the prefix stays until the prefix changes.
-    if (change.isSuccess || !isAboutPrefix || field === 'prefix') change.reset();
+    // While it's saving, a reset would hide how that ends.
+    if (change.isSuccess || (change.isError && (!isAboutPrefix || field === 'prefix'))) change.reset();
   };
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -109,23 +112,6 @@ export function GeneralSection({ project, isReadOnly }: GeneralSectionProps) {
     else change.mutate(changes);
   };
 
-  if (isReadOnly) {
-    return (
-      <PageSection title="General" contents="form">
-        <div className="grid grid-cols-1 gap-6">
-          <TextField label="Name" readOnly value={project.name} />
-          <div>
-            <p className="text-xs font-semibold">Icon</p>
-            <p className="mt-2 flex p-1.25">
-              <ProjectIcon color={project.color} size={34} />
-              <span className="sr-only">{nameColor(project.color)}</span>
-            </p>
-          </div>
-          <TextField label="Issue prefix" readOnly value={project.prefix} />
-        </div>
-      </PageSection>
-    );
-  }
   return (
     <PageSection title="General" contents="form">
       <form noValidate className="grid grid-cols-1 gap-6" onSubmit={submit}>
@@ -155,7 +141,7 @@ export function GeneralSection({ project, isReadOnly }: GeneralSectionProps) {
             edit({ prefix: target.value });
           }}
           help={describePrefix(prefix.trim(), project.hasIssues)}
-          error={project.hasIssues ? undefined : ((isAboutPrefix && error?.message) || errors.prefix)}
+          error={project.hasIssues ? undefined : ((isAboutPrefix && error.message) || errors.prefix)}
         />
         {error && !isAboutPrefix && <Notice kind="error" message={error.message} />}
         <div className="flex items-center justify-end gap-4">

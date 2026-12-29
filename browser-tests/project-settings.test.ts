@@ -30,7 +30,7 @@ test('changes a project with the keyboard alone, until its first issue locks the
   await expect(focused).toHaveAccessibleName('Issue prefix');
   await expect(page.getByRole('button', { name: 'Rolling stone, project menu' })).toBeVisible();
 
-  expect(await createIssue(page, 'ROLL', 'Push')).toBe('ROLL-1');
+  await createIssue(page, 'ROLL', 'Push');
   await page.reload();
   await expect(page.getByLabel('Issue prefix')).not.toBeEditable();
   await expect(page.getByText('because this project already has issues')).toBeVisible();

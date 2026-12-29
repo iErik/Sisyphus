@@ -53,10 +53,7 @@ export function useProject(prefix: string) {
   return useQuery({
     queryKey: [...KEY, prefix],
     queryFn: async ({ signal }) => {
-      // The server would say the same, but it may be unreachable.
-      if (!isIssuePrefix(prefix)) {
-        throw new RequestError('refused', 'No project can have this prefix.', { code: 'NOT_FOUND' });
-      }
+      requirePossible(prefix);
       return (await api.query(OneProject, { prefix }, signal)).project;
     },
     // What the list knows already, so that switching projects shows the next one at once.
@@ -66,8 +63,19 @@ export function useProject(prefix: string) {
   });
 }
 
+const PROJECT_START = /^\/projects\/([^/?#]+)/;
+
+/** Whether an address leads to a page of this project. */
+export const isInProject = (href: string, prefix: string) => PROJECT_START.exec(href)?.[1] === prefix;
+
 /** The same address, in the project with another prefix. */
-export const inProject = (href: string, prefix: string) => href.replace(/^\/projects\/[^/?#]+/, `/projects/${prefix}`);
+export const inProject = (href: string, prefix: string) => href.replace(PROJECT_START, `/projects/${prefix}`);
+
+/** The server would say the same, but it may be unreachable. */
+function requirePossible(prefix: string): void {
+  if (isIssuePrefix(prefix)) return;
+  throw new RequestError('refused', 'No project can have this prefix.', { code: 'NOT_FOUND' });
+}
 
 /** Puts a new project on the list right away, so that its page opens at once, and refreshes the rest. */
 export function listProject(queryClient: QueryClient, project: Project): void {
@@ -103,7 +111,10 @@ export type ProjectSettings = ProjectSettingsQuery['project'];
 export function projectSettingsQuery(api: Api, prefix: string) {
   return queryOptions({
     queryKey: [...KEY, prefix, 'settings'],
-    queryFn: async ({ signal }) => (await api.query(ProjectSettings, { prefix }, signal)).project,
+    queryFn: async ({ signal }) => {
+      requirePossible(prefix);
+      return (await api.query(ProjectSettings, { prefix }, signal)).project;
+    },
     gcTime: 0,
   });
 }

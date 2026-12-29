@@ -187,3 +187,35 @@ test('finds no page for a project that doesn’t exist', async () => {
   openApp('/projects/NONE/settings');
   await screen.findByRole('heading', { name: 'Page not found' });
 });
+
+test('says why saving failed, also when someone typed meanwhile', async () => {
+  const waiting = Promise.withResolvers<object>();
+  await openSettings({ refusals: [waiting.promise] });
+  sendForm({ [PREFIX]: 'LAB' }, SAVE);
+  await screen.findByRole('button', { name: 'Saving…' });
+  fireEvent.change(field('Name'), { target: { value: 'Stone' } });
+  const taken = 'Homelab uses this prefix. Choose another one.';
+  waiting.resolve(refusal('PREFIX_IN_USE', taken));
+  await screen.findByText(taken);
+});
+
+test('forgets the refused prefix once the project has no issues again', async () => {
+  const { stored } = await openSettings({ refusals: [refusal('PREFIX_LOCKED', 'It has issues.')] });
+  stored.hasIssues = true;
+  sendForm({ Name: 'Stone', [PREFIX]: 'STONE' }, SAVE);
+  await screen.findByText(LOCKED);
+  stored.hasIssues = false;
+  window.dispatchEvent(new Event('visibilitychange'));
+  await waitFor(() => {
+    expect(field(PREFIX).readOnly).toBe(false);
+  });
+  expect([field('Name').value, field(PREFIX).value]).toEqual(['Stone', 'BLDR']);
+  expect(screen.queryByText('It has issues.')).toBeNull();
+});
+
+test('asks nothing about a prefix that no project can have', async () => {
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+  openApp('/projects/not-a-prefix/settings');
+  await screen.findByRole('heading', { name: 'Page not found' });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
