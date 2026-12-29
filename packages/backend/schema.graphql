@@ -35,6 +35,28 @@ type Invite {
   role: Role!
 }
 
+"""A piece of work in a project."""
+type Issue {
+  assignee: Account
+  createdAt: DateTime!
+
+  """Missing if the account no longer exists."""
+  createdBy: Account
+
+  """Markdown. Empty if there is none."""
+  description: String!
+
+  """Such as SIS-12. It never changes, and no other issue ever gets it."""
+  id: ID!
+  priority: Priority!
+  project: Project!
+  status: Status!
+  title: String!
+
+  """When it last changed. Moving it within its status does not count."""
+  updatedAt: DateTime!
+}
+
 type Mutation {
   """
   Changes the email you sign in with, and cancels a reset link for your account.
@@ -58,6 +80,25 @@ type Mutation {
     note: String
     role: Role!
   ): CreatedInvite!
+
+  """
+  Creates an issue, at the top of its status. Fails with `PROJECT_ARCHIVED` in an archived project.
+  """
+  createIssue(
+    """The email of an account."""
+    assignee: String
+
+    """Markdown."""
+    description: String
+    priority: Priority
+
+    """The project's prefix, in capitals or not."""
+    project: String!
+
+    """One of the project's own. Its first one if left out."""
+    status: ID
+    title: String!
+  ): Issue!
 
   """
   Creates a project with six statuses, from Backlog to Canceled. Only for admins. Fails with `PREFIX_IN_USE` if a project has the prefix, also an archived one.
@@ -107,6 +148,15 @@ type Mutation {
   revokeResetLink(id: ID!): ResetLink!
 }
 
+"""How urgent an issue is."""
+enum Priority {
+  HIGH
+  LOW
+  MEDIUM
+  NONE
+  URGENT
+}
+
 """What issues belong to."""
 type Project {
   """Missing unless the project is archived."""
@@ -144,6 +194,14 @@ type Query {
 
   """The invites that still work, the newest first. Only for admins."""
   invites: [Invite!]!
+
+  """
+  One issue, also of an archived project. Fails with `NOT_FOUND` if there is none.
+  """
+  issue(
+    """Such as SIS-12, in capitals or not."""
+    id: ID!
+  ): Issue!
 
   """
   One project, also when it is archived. Fails with `NOT_FOUND` if there is none.

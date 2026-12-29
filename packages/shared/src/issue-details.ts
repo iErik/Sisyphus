@@ -1,0 +1,15 @@
+// The small version of Zod, because the web UI downloads this too.
+import { z } from 'zod/mini';
+import { ONE_LINE, SEVERAL_LINES } from './one-line.ts';
+
+/** How many characters each field may have, counted as `countCharacters` does. */
+export const ISSUE_LIMITS = { title: { max: 200 }, description: { max: 100_000 } };
+const { title, description } = ISSUE_LIMITS;
+
+/** The rules for an issue's texts. Forms check them first, and the server always checks them again. */
+export const issueDetails = z.object({
+  title: z.string().check(z.trim(), z.minLength(1), z.maxLength(title.max), z.regex(ONE_LINE)),
+  /** Never trimmed, because spaces at the start can mean something in Markdown. */
+  description: z.string().check(z.maxLength(description.max), z.regex(SEVERAL_LINES)),
+});
+export type IssueDetails = z.infer<typeof issueDetails>;
