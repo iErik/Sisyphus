@@ -1,5 +1,5 @@
 import type { ListedIssue, StatusWithIssues } from '../../../../utils/issues.ts';
-import { ROW } from '../../../../utils/row-keys.ts';
+import { ROW_PROPS } from '../../../../utils/row-keys.ts';
 import { Avatar } from '../../../Avatar/Avatar.tsx';
 import { PriorityIcon } from '../../PriorityIcon/PriorityIcon.tsx';
 
@@ -17,7 +17,7 @@ const TITLES: Partial<Record<StatusWithIssues['category'], string>> = {
 export function IssueRow({ issue: { id, title, priority, assignee }, category }: IssueRowProps) {
   return (
     <li
-      {...ROW}
+      {...ROW_PROPS}
       className="flex h-10 items-center gap-3 rounded-[14px] px-3.5 -outline-offset-2 outline-primary focus-visible:outline-2"
     >
       <PriorityIcon priority={priority} />

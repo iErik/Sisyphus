@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { ROW, useRowKeys } from './row-keys.ts';
+import { ROW_PROPS, useRowKeys } from './row-keys.ts';
 
 const scrollIntoView = vi.fn();
 
@@ -13,6 +13,9 @@ afterEach(() => {
   scrollIntoView.mockReset();
 });
 
+/** What the second row says, with the button in it. */
+const TWO = 'TwoInside two';
+
 function List({ children }: { children?: ReactNode }) {
   const listRef = useRef<HTMLDivElement>(null);
   useRowKeys(listRef);
@@ -20,10 +23,12 @@ function List({ children }: { children?: ReactNode }) {
     <>
       <button type="button">Above</button>
       <div ref={listRef}>
-        <p {...ROW}>One</p>
-        <p {...ROW}>Two</p>
+        <p {...ROW_PROPS}>One</p>
+        <p {...ROW_PROPS}>
+          Two<button type="button">Inside two</button>
+        </p>
         <button type="button">Heading</button>
-        <p {...ROW}>Three</p>
+        <p {...ROW_PROPS}>Three</p>
       </div>
       {children}
     </>
@@ -43,7 +48,7 @@ test.each([['ArrowDown', 'ArrowUp'], ['j', 'k'], ['J', 'K']])('moves the focus w
     expect(press(key)).toBe(false);
     return focused();
   });
-  expect(seen).toEqual(['One', 'Two', 'Three', 'Two', 'One']);
+  expect(seen).toEqual(['One', TWO, 'Three', TWO, 'One']);
   expect(scrollIntoView).toHaveBeenCalledTimes(5);
   expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
 });
@@ -52,8 +57,10 @@ test('starts from whatever has the focus', () => {
   render(<List />);
   for (const [from, key, to] of [
     ['Heading', 'j', 'Three'],
-    ['Heading', 'k', 'Two'],
+    ['Heading', 'k', TWO],
     ['Above', 'j', 'One'],
+    ['Inside two', 'j', 'Three'],
+    ['Inside two', 'k', 'One'],
   ] as const) {
     focus(from);
     press(key);

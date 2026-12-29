@@ -73,10 +73,19 @@ test('moves between the issues with the keyboard, and keeps the focused one in v
   await expectAccessible(page);
 
   // Neither a menu nor a window lets the keys through to the list behind it.
-  await page.getByRole('button', { name: 'Boulder, project menu' }).click();
-  await keyboard.press('j');
-  await expect(page.getByRole('combobox')).toHaveValue('j');
+  await page.getByRole('button', { name: /^AL, account menu/ }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  for (const key of ['j', 'ArrowDown', 'k']) await keyboard.press(key);
+  await expect(page.getByRole('menu').locator(':focus')).toHaveCount(1);
   await keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Boulder, project menu' }).click();
+  await page.getByRole('option', { name: 'New project' }).click();
+  const cancel = page.getByRole('button', { name: 'Cancel' });
+  await cancel.focus();
+  for (const key of ['j', 'ArrowDown', 'k']) await keyboard.press(key);
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // The strip never covers the focused row.
   await page.route('**/graphql', (route) => route.abort());

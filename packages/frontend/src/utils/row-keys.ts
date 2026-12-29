@@ -5,8 +5,8 @@ const STEPS: Partial<Record<string, 'up' | 'down'>> = { arrowdown: 'down', j: 'd
 const FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 const MENUS_AND_WINDOWS = 'dialog[open], [role="dialog"], [role="menu"]';
 
-/** Marks what `useRowKeys` can move to. */
-export const ROW = { 'data-row': true, tabIndex: -1 };
+/** What an element needs so that `useRowKeys` can move to it. */
+export const ROW_PROPS = { 'data-row': true, tabIndex: -1 };
 
 /**
  * Moves the focus between the rows inside an element with the arrow keys, J and K, wherever the focus is
@@ -40,7 +40,10 @@ function isFree(event: KeyboardEvent): boolean {
   return document.querySelector(MENUS_AND_WINDOWS) === null;
 }
 
-/** Where a row is, compared with what has the focus. Without a focus, every row comes after it. */
-const compareToFocus = (row: HTMLElement) => (document.activeElement ?? document.body).compareDocumentPosition(row);
+/** Where a row is, compared with the row or other element that has the focus. Without one, it comes after. */
+function compareToFocus(row: HTMLElement): number {
+  const focused = document.activeElement ?? document.body;
+  return (focused.closest('[data-row]') ?? focused).compareDocumentPosition(row);
+}
 const isAfterFocus = (row: HTMLElement) => (compareToFocus(row) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 const isBeforeFocus = (row: HTMLElement) => (compareToFocus(row) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;

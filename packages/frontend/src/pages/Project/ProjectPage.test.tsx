@@ -404,3 +404,27 @@ test('moves between the issues with the keyboard, past collapsed groups', async 
   });
   expect(seen).toEqual(ids(3, 1, 2, 5, 2));
 });
+
+test('keeps the strip when someone opens another project, until the server answers', async () => {
+  const other = project('Homelab', 'LAB');
+  answerProjects(fetchMock, [BOULDER, other], [status('To do', 'NOT_STARTED', issues(1))]);
+  const answer = fetchMock.getMockImplementation();
+  openApp('/projects/BLDR');
+  await screen.findByText('Push 1');
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+  refresh();
+  const alert = await screen.findByRole('alert');
+  const back = Promise.withResolvers<undefined>();
+  fetchMock.mockImplementation(async (url, init) => {
+    await back.promise;
+    return (await answer?.(url, init)) ?? Response.error();
+  });
+  Element.prototype.scrollIntoView = () => undefined;
+  fireEvent.click(screen.getByRole('button', { name: 'Boulder, project menu' }));
+  fireEvent.click(await screen.findByRole('option', { name: /^Homelab/ }));
+  await screen.findByRole('heading', { name: 'This page isn’t loaded yet' });
+  expect(screen.getByRole('alert')).toBe(alert);
+  back.resolve(undefined);
+  await screen.findByText('Push 1');
+  expect(screen.queryByRole('alert')).toBeNull();
+});

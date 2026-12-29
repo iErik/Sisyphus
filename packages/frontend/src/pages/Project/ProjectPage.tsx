@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
-import { ConnectionStrip } from '../../components/ConnectionStrip/ConnectionStrip.tsx';
 import { LoadStatus } from '../../components/LoadStatus/LoadStatus.tsx';
+import { ConnectionStrip } from '../../components/Project/ConnectionStrip/ConnectionStrip.tsx';
 import { IssueList } from '../../components/Project/IssueList/IssueList.tsx';
 import { ListPlaceholder } from '../../components/Project/ListPlaceholder/ListPlaceholder.tsx';
 import { RequestError, useApi } from '../../utils/api.ts';
@@ -22,7 +22,7 @@ export function ProjectPage() {
   const page = {
     data: project.data && issues.data,
     error: project.error ?? issues.error,
-    isFetching: project.isFetching || issues.isFetching,
+    isFetching: isTrying,
     refetch: () => Promise.all([project, issues].filter(({ data }) => !data).map((query) => query.refetch())),
   };
   // The page's main heading, unless the project's name already is.
