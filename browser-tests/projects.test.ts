@@ -26,6 +26,12 @@ test('switches projects with the keyboard alone', async ({ page }) => {
   await expect(page.getByRole('option', { selected: true })).toHaveText('Boulder');
   await expectAccessible(page);
 
+  // Already there while it's empty, because screen readers only announce changes inside it.
+  const status = page.getByRole('dialog', { name: 'Project menu' }).getByRole('status');
+  await expect(status).toHaveText('');
+  await keyboard.type('nothing');
+  await expect(status).toHaveText('No project matches.');
+
   await keyboard.press('Escape');
   await expect(button).toBeFocused();
   await keyboard.press('Enter');

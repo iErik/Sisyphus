@@ -105,3 +105,14 @@ test('begins at the first project inside one that the list leaves out', async ()
   });
   expect(findCurrent(screen.getByRole('combobox'))).toBe('Boulder');
 });
+
+test('says nothing about matches without a search, also when the list is empty', async () => {
+  await open([project('Field notes', 'FN')]);
+  answerProjects(fetchMock, []);
+  fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
+  fireEvent.click(screen.getByRole('button', { name: 'Field notes, project menu' }));
+  await vi.waitFor(() => {
+    expect(listOptions()).toEqual(['Home']);
+  });
+  expect(screen.queryByText('No project matches.')).toBeNull();
+});

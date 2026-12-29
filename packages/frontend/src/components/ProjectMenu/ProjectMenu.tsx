@@ -19,7 +19,7 @@ export function ProjectMenu({ project }: ProjectMenuProps) {
   // Asks before the menu opens, so that the projects are there at once.
   useQuery(projectsQuery(useApi()));
   return (
-    <Popover.Root open={isOpen} onOpenChange={setIsOpen}>
+    <Popover.Root modal={false} open={isOpen} onOpenChange={setIsOpen}>
       <Popover.Trigger
         aria-label={`${project.name}, project menu`}
         className="peer/project flex h-9 min-w-0 items-center gap-2 rounded-full border border-line bg-menu pr-3 pl-3.25 font-semibold outline-primary focus-visible:outline-2 data-[state=open]:outline-2"
@@ -37,7 +37,7 @@ export function ProjectMenu({ project }: ProjectMenuProps) {
         className="z-10 max-h-(--radix-popover-content-available-height) w-87 max-w-(--radix-popover-content-available-width) overflow-y-auto rounded-[28px] border border-menu-line bg-menu p-2.5 shadow-menu outline-none"
       >
         <ProjectSearch
-          open={project}
+          project={project}
           onLeave={() => {
             setIsOpen(false);
           }}
@@ -51,12 +51,13 @@ const OPTION_LOOK =
   'flex h-11.5 items-center gap-3 rounded-[18px] px-3.5 outline-none aria-selected:bg-menu-highlight';
 
 interface ProjectSearchProps {
-  open: Project;
+  /** The one that is open. */
+  project: Project;
   onLeave: () => void;
 }
 
 /** The focus stays in the field, and the arrow keys choose where Enter leads. */
-function ProjectSearch({ open, onLeave }: ProjectSearchProps) {
+function ProjectSearch({ project, onLeave }: ProjectSearchProps) {
   const query = useQuery(projectsQuery(useApi()));
   const listId = useId();
   const [search, setSearch] = useState('');
@@ -68,7 +69,7 @@ function ProjectSearch({ open, onLeave }: ProjectSearchProps) {
   );
   // Only without a search, so that Enter never leads there when no project matches.
   const optionCount = found.length + (wanted ? 0 : 1);
-  const openIndex = wanted ? 0 : found.findIndex(({ prefix }) => prefix === open.prefix);
+  const openIndex = wanted ? 0 : found.findIndex(({ prefix }) => prefix === project.prefix);
   // The list can get shorter when it's refreshed.
   const current = Math.min(chosen ?? Math.max(openIndex, 0), optionCount - 1);
   const currentId = optionCount > 0 ? `${listId}-${current.toString()}` : undefined;
@@ -122,11 +123,11 @@ function ProjectSearch({ open, onLeave }: ProjectSearchProps) {
           className="h-full min-w-0 flex-1 text-primary outline-none placeholder:text-muted"
         />
       </div>
-      <div className="px-3.5 not-has-[p:not(:empty)]:hidden">
+      <div className="px-3.5">
         <LoadStatus
           query={query}
           loading="Loading projects…"
-          loaded={found.length === 0 ? 'No project matches.' : undefined}
+          loaded={wanted && found.length === 0 ? 'No project matches.' : undefined}
         />
       </div>
       {optionCount > 0 && (
@@ -135,7 +136,7 @@ function ProjectSearch({ open, onLeave }: ProjectSearchProps) {
             <Link key={id} to="/projects/$prefix" params={{ prefix }} {...optionProps(index)}>
               <ProjectIcon color={color} size={26} />
               <span className="min-w-0 flex-1 truncate">{name}</span>
-              {prefix === open.prefix && <Icon name="check" />}
+              {prefix === project.prefix && <Icon name="check" />}
             </Link>
           ))}
           {!wanted && (
