@@ -62,7 +62,10 @@ export async function createProject(
   });
 }
 
-/** Names the project that has the prefix, which archived ones keep. */
+/**
+ * Names the project that has the prefix, which archived ones keep. Doesn't go through
+ * `visibleProjects`, because only admins can create a project.
+ */
 async function prefixInUse(transaction: Transaction, prefix: string): Promise<ExpectedError> {
   const [holder] = await transaction.select().from(projects).where(eq(projects.prefix, prefix));
   const name = holder?.name ?? 'Another project';

@@ -1,3 +1,4 @@
+import { ISSUE_PREFIX_LIMITS } from '@sisyphus/shared';
 import { FOR_ACCOUNTS } from '../graphql/access.ts';
 import { builder } from '../graphql/builder.ts';
 import { createProject } from './create-project.ts';
@@ -115,7 +116,8 @@ builder.mutationField('createProject', (t) =>
       prefix: t.arg.string({
         required: true,
         description:
-          '2 to 6 letters or numbers, starting with a letter. Stored in capitals, and needed for the IDs of issues.',
+          `${ISSUE_PREFIX_LIMITS.min.toString()} to ${ISSUE_PREFIX_LIMITS.max.toString()} letters or numbers, ` +
+          'starting with a letter. Stored in capitals, and needed for the IDs of issues.',
       }),
     },
     resolve: (_, args, { database, account }) => createProject(database, account, args),

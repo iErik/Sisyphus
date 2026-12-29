@@ -88,6 +88,11 @@ describe('creating a project', () => {
     expect([await database.$count(projects), await database.$count(statuses)]).toEqual([1, 6]);
   });
 
+  test('allows two projects with the same name', async () => {
+    await sendCreate({});
+    expect((await sendCreate({ prefix: 'LIST' })).data?.createProject['name']).toBe('Reading list');
+  });
+
   test('refuses the second of two that get the same prefix at the same moment', async () => {
     const first = `insert into project (id, name, color, prefix, created_at)
       values ('1', 'First', 'blue', 'READ', now())`;
@@ -135,6 +140,15 @@ describe('the suggested prefix', () => {
     for (let number = 3; number < 100; number += 1) await add(`READ${number.toString()}`);
     // Fewer letters, so that it isn't too long.
     expect(await suggest()).toBe('REA100');
+  });
+
+  test('fails instead of searching forever when every number is taken', async () => {
+    await database.$client.query(`insert into project (id, name, color, prefix, created_at)
+      select prefix, prefix, 'blue', prefix, now() from (
+        select left('READ', 6 - length(n::text)) || n as prefix from generate_series(2, 99999) n
+        union select 'READ'
+      ) as taken`);
+    await expect(suggestPrefix(database, ADMIN, 'Reading list')).rejects.toThrow('READ');
   });
 });
 
