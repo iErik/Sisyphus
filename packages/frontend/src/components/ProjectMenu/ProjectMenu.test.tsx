@@ -1,6 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { mockFetch, openApp, project } from '../../testing/open-app.tsx';
+import { ADA, mockFetch, openApp, project, server } from '../../testing/open-app.tsx';
 import { answerProjects } from '../../testing/projects.ts';
 
 const fetchMock = mockFetch();
@@ -32,7 +32,7 @@ const findCurrent = (field: HTMLElement) => {
 
 test('lists the projects and the start page, and begins at the open one', async () => {
   const field = await open();
-  expect(listOptions()).toEqual(['Boulder', 'Field notes', 'Homelab', 'Home']);
+  expect(listOptions()).toEqual(['Boulder', 'Field notes', 'Homelab', 'Home', 'New project']);
   expect(document.activeElement).toBe(field);
   expect(findCurrent(field)).toBe('Field notes');
   const marked = screen.getAllByRole('option').filter((option) => option.ariaCurrent === 'page');
@@ -41,11 +41,11 @@ test('lists the projects and the start page, and begins at the open one', async 
 
 test('moves with the arrow keys, also around the ends', async () => {
   const field = await open();
-  const visited = ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp'].map((key) => {
+  const visited = ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp'].map((key) => {
     press(field, key);
     return findCurrent(field);
   });
-  expect(visited).toEqual(['Homelab', 'Home', 'Boulder', 'Home']);
+  expect(visited).toEqual(['Homelab', 'Home', 'New project', 'Boulder', 'New project']);
 });
 
 test.each([
@@ -101,7 +101,7 @@ test('begins at the first project inside one that the list leaves out', async ()
   fireEvent.keyDown(field, { key: 'Escape' });
   fireEvent.click(screen.getByRole('button', { name: 'Field notes, project menu' }));
   await vi.waitFor(() => {
-    expect(listOptions()).toEqual(['Boulder', 'Home']);
+    expect(listOptions()).toEqual(['Boulder', 'Home', 'New project']);
   });
   expect(findCurrent(screen.getByRole('combobox'))).toBe('Boulder');
 });
@@ -112,7 +112,13 @@ test('says nothing about matches without a search, also when the list is empty',
   fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
   fireEvent.click(screen.getByRole('button', { name: 'Field notes, project menu' }));
   await vi.waitFor(() => {
-    expect(listOptions()).toEqual(['Home']);
+    expect(listOptions()).toEqual(['Home', 'New project']);
   });
   expect(screen.queryByText('No project matches.')).toBeNull();
+});
+
+test('offers members no new project', async () => {
+  server.account = { ...ADA, role: 'member' };
+  await open();
+  expect(listOptions()).toEqual(['Boulder', 'Field notes', 'Homelab', 'Home']);
 });

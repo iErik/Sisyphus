@@ -1,16 +1,34 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import { useState } from 'react';
+import { Button } from '../../components/Button/Button.tsx';
 import { LoadStatus } from '../../components/LoadStatus/LoadStatus.tsx';
+import { NewProjectWindow } from '../../components/NewProjectWindow/NewProjectWindow.tsx';
 import { ProjectIcon } from '../../components/ProjectIcon/ProjectIcon.tsx';
 import { useApi } from '../../utils/api.ts';
 import { projectsQuery } from '../../utils/projects.ts';
+import { useAccount } from '../../utils/session.ts';
 
 /** Leads to every project, until there is a dashboard. */
 export function HomePage() {
   const projects = useQuery(projectsQuery(useApi()));
+  const isAdmin = useAccount().role === 'admin';
+  const [isCreating, setIsCreating] = useState(false);
   return (
     <div className="mx-auto max-w-180 pt-9 pb-16">
-      <h1 className="mb-6 text-[28px]/[34px] font-medium tracking-[-0.02em]">Projects</h1>
+      <div className="mb-6 flex h-9 items-center justify-between">
+        <h1 className="text-[28px]/[34px] font-medium tracking-[-0.02em]">Projects</h1>
+        {isAdmin && (
+          <Button
+            look="main"
+            onClick={() => {
+              setIsCreating(true);
+            }}
+          >
+            New project
+          </Button>
+        )}
+      </div>
       <LoadStatus
         query={projects}
         loading="Loading projects…"
@@ -30,6 +48,13 @@ export function HomePage() {
           </li>
         ))}
       </ul>
+      {isCreating && (
+        <NewProjectWindow
+          onClose={() => {
+            setIsCreating(false);
+          }}
+        />
+      )}
     </div>
   );
 }

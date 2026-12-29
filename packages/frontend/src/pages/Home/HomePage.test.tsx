@@ -1,7 +1,7 @@
 import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
-import { mockFetch, openApp, project, PROJECTS } from '../../testing/open-app.tsx';
+import { ADA, mockFetch, openApp, project, PROJECTS, server } from '../../testing/open-app.tsx';
 import { answerProjects } from '../../testing/projects.ts';
 
 const fetchMock = mockFetch();
@@ -55,4 +55,12 @@ test('keeps showing the projects when a later refresh fails', async () => {
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(screen.getByText('Boulder')).toBeDefined();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('offers members no new project', async () => {
+  server.account = { ...ADA, role: 'member' };
+  answerProjects(fetchMock, [project('Boulder', 'BLDR')]);
+  openApp();
+  await screen.findByText('Boulder');
+  expect(screen.queryByRole('button', { name: 'New project' })).toBeNull();
 });
