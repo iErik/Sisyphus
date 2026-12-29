@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest';
 import { isIssuePrefix } from './issue-prefix.ts';
 
-test.each(['SIS', 'A', 'V2'])('accepts %j', (text) => {
+test.each(['SIS', 'sis', 'AB', 'V2', 'ABC123'])('accepts %j', (text) => {
   expect(isIssuePrefix(text)).toBe(true);
 });
 
-test.each(['', '2V', 'SIS-1', 'MY APP', 'SIS\n'])('rejects %j', (text) => {
+test.each(['', 'A', 'ABCDEFG', '2V', 'SIS-1', 'MY APP', 'ÁB', 'SIS\n'])('rejects %j', (text) => {
   expect(isIssuePrefix(text)).toBe(false);
 });
