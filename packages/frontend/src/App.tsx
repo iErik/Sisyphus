@@ -5,6 +5,7 @@ import { createAppRouter } from './router.tsx';
 import { createApi, ApiContext, useApi } from './utils/api.ts';
 import { listenToOtherTabs } from './utils/other-tabs.ts';
 import { createQueryClient } from './utils/query-client.ts';
+import { guardSession } from './utils/session-guard.ts';
 import { sessionQuery, updateAccountHere, type LastSession } from './utils/session.ts';
 
 interface AppProps {
@@ -45,9 +46,10 @@ interface PagesProps {
 }
 
 function Pages({ lastSession, onNewVisit }: PagesProps) {
-  const api = useApi();
-  const [queryClient] = useState(() =>
-    createQueryClient(api, () => {
+  const serverApi = useApi();
+  const [queryClient] = useState(createQueryClient);
+  const [api] = useState(() =>
+    guardSession(serverApi, queryClient, () => {
       onNewVisit('ended');
     }),
   );
@@ -78,8 +80,10 @@ function Pages({ lastSession, onNewVisit }: PagesProps) {
     [api, queryClient, lastSession, onNewVisit],
   );
   return (
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
+    <ApiContext value={api}>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </ApiContext>
   );
 }
