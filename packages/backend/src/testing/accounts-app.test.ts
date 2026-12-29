@@ -10,6 +10,11 @@ test('gives the answer of a request that waited for the changes', async () => {
   expect(await changeWhileWaiting(LOCK, readInvites)).toEqual([]);
 });
 
+test('works when the request waits with two queries', async () => {
+  const work = () => Promise.all([readInvites(), readInvites()]);
+  expect(await changeWhileWaiting(LOCK, work)).toEqual([[], []]);
+});
+
 test('fails at once when the request never waits for a lock', async () => {
   const start = performance.now();
   const work = () => Promise.resolve('an answer');

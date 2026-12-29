@@ -81,7 +81,7 @@ export function useAccountsApp(schema = publicSchema, mailer?: Mailer) {
     const { rowCount } = await database.$client.query(
       "select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
     );
-    return rowCount === 1;
+    return (rowCount ?? 0) >= 1;
   };
   /**
    * Saves other changes, given as SQL, at the moment when `work` waits for what they lock. On a busy
@@ -119,8 +119,9 @@ export function useAccountsApp(schema = publicSchema, mailer?: Mailer) {
       await other.query(`${lastChanges}; commit`);
       return await working;
     } finally {
-      // Closes the connection, which undoes everything if this failed halfway. The request can then go
-      // on, and has to finish before the next test starts.
+      // Undoes everything if this failed halfway, and waits for that, so that nothing stays locked. The
+      // request can then go on, and has to finish before the next test starts.
+      await other.query('rollback').catch(() => undefined);
       other.release(true);
       await Promise.allSettled([working]);
     }
