@@ -20,6 +20,7 @@
   --color-page: #050507;
   --color-card: #0d0d11;
   --color-field: #17171d;
+  --color-issue-card: #121217;
   --color-line: #ffffff14;
   --color-primary: #f4f3f1;
   --color-notice: #e2e0e7;
@@ -116,6 +117,22 @@
 
   --shadow-menu: 0 30px 80px var(--color-shadow);
   --shadow-window: 0 40px 120px var(--color-shadow);
+}
+
+/* The quiet glow of an active card, in the color of its status, which the card sets. */
+@theme inline {
+  --border-color-card-glow: color-mix(in srgb, var(--card-glow) 32%, transparent);
+  --background-image-card-glow: radial-gradient(
+    ellipse 89.3% 89.3% at 100% 0%,
+    color-mix(in srgb, var(--card-glow) 26%, transparent),
+    transparent
+  );
+}
+
+/* A narrow scrollbar, for parts of a page that scroll on their own. */
+@utility scrollbar-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-placeholder) transparent;
 }
 
 @layer base {

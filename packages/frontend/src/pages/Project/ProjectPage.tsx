@@ -1,20 +1,25 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { LoadStatus } from '../../components/LoadStatus/LoadStatus.tsx';
+import { Board } from '../../components/Project/Board/Board.tsx';
+import { BoardPlaceholder } from '../../components/Project/BoardPlaceholder/BoardPlaceholder.tsx';
 import { ConnectionStrip } from '../../components/Project/ConnectionStrip/ConnectionStrip.tsx';
 import { IssueList } from '../../components/Project/IssueList/IssueList.tsx';
 import { ListPlaceholder } from '../../components/Project/ListPlaceholder/ListPlaceholder.tsx';
+import { ViewSwitch } from '../../components/Project/ViewSwitch/ViewSwitch.tsx';
 import { RequestError, useApi } from '../../utils/api.ts';
 import { useConnection } from '../../utils/connection.ts';
 import { issuesQuery } from '../../utils/issues.ts';
+import { useProjectView } from '../../utils/project-view.ts';
 import { useProject } from '../../utils/projects.ts';
 import { NotFoundPage } from '../NotFound/NotFoundPage.tsx';
 
-/** The issues of one project. */
+/** The issues of one project, on a board or in a list. */
 export function ProjectPage() {
   const { prefix } = useParams({ from: '/app/projects/$prefix' });
   const project = useProject(prefix);
   const issues = useQuery(issuesQuery(useApi(), prefix));
+  const { view, choose } = useProjectView(project.data?.id);
   const { isLost, isTrying, tryAgain } = useConnection([project, issues]);
   // Only the project's own answer says that it doesn't exist.
   if (project.error instanceof RequestError && project.error.code === 'NOT_FOUND') return <NotFoundPage />;
@@ -36,15 +41,17 @@ export function ProjectPage() {
       ) : (
         <LoadStatus query={page} loading="Loading the issues…" isLoadingHidden />
       )}
+      {project.data && <ViewSwitch view={view} onChoose={choose} />}
       {!page.data && isLost && (
         <div className="grid flex-1 place-content-center text-center">
           <NotLoadedHeading className="text-base font-semibold">This page isn’t loaded yet</NotLoadedHeading>
           <p className="mt-1.5 text-muted">It appears here as soon as the server can be reached.</p>
         </div>
       )}
-      {!page.data && !isLost && page.isFetching && <ListPlaceholder />}
+      {!page.data && !isLost && page.isFetching && (view === 'board' ? <BoardPlaceholder /> : <ListPlaceholder />)}
+      {page.data && view === 'board' && <Board key={page.data.id} statuses={page.data.statuses} prefix={prefix} />}
       {/* Another project starts over with its own collapsed groups. */}
-      {page.data && <IssueList key={page.data.id} project={page.data} prefix={prefix} />}
+      {page.data && view === 'list' && <IssueList key={page.data.id} project={page.data} prefix={prefix} />}
     </div>
   );
 }

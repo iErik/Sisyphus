@@ -9,6 +9,8 @@ const BOULDER = project('Boulder', 'BLDR');
 
 beforeEach(() => {
   localStorage.clear();
+  // Most of these tests are about the list. The board has its own.
+  for (const id of ['BLDR', 'LAB']) localStorage.setItem(`sisyphus.project-view.${id}`, 'list');
 });
 
 test('shows the project of the address, and its menu in the top bar', async () => {
@@ -147,12 +149,14 @@ test.each(['no JSON', 'null', '{"To do":"yes"}'])('ignores %s in the browser’s
   expect(group('To do').ariaExpanded).toBe('true');
 });
 
-test('collapses groups also when the browser stores nothing', async () => {
+test('switches to the list and collapses groups also when the browser stores nothing', async () => {
   const refuse = () => {
     throw new DOMException('Refused', 'SecurityError');
   };
   vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse, clear: () => undefined });
-  await openList([status('To do', 'NOT_STARTED', issues(1))]);
+  answerProjects(fetchMock, [BOULDER], [status('To do', 'NOT_STARTED', issues(1))]);
+  openApp('/projects/BLDR');
+  fireEvent.click(await screen.findByRole('button', { name: 'List' }));
   fireEvent.click(group('To do'));
   expect(group('To do').ariaExpanded).toBe('false');
 });

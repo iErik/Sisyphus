@@ -5,7 +5,7 @@ import { graphql } from '../graphql/index.ts';
 import { RequestError, useApi, type Api } from './api.ts';
 import { PROJECTS_KEY } from './projects.ts';
 
-// What the list shows of each issue. The queries below use it by its name.
+// What the list and the board show of each issue. The queries below use it by its name.
 graphql(`
   fragment IssuePart on IssuePart {
     issues {
@@ -170,3 +170,11 @@ export function groupsOf(statuses: StatusWithIssues[]): StatusWithIssues[] {
     return category === 'NOT_STARTED' ? found.reverse() : found;
   });
 }
+
+const TITLE_LOOKS: Partial<Record<StatusWithIssues['category'], string>> = {
+  DONE: 'text-muted',
+  CANCELED: 'text-muted line-through',
+};
+
+/** How the title of an issue looks wherever it's listed, because any status can have any color. */
+export const titleLookOf = (category: StatusWithIssues['category']) => TITLE_LOOKS[category] ?? '';

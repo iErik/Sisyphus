@@ -13,6 +13,7 @@ test('shows a project’s issues in groups, which this browser keeps collapsed',
   await createIssue(page, 'BLDR', 'Find the hill', 'Done');
   await createIssue(page, 'BLDR', 'Go around', 'Canceled');
   await page.goto('/projects/BLDR');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
 
   const { keyboard } = page;
   const group = (name: string) => page.getByRole('button', { name, exact: true });
@@ -40,6 +41,7 @@ test('loads the rest of a long group, and moves the focus there', async ({ page 
   await createProject(page, 'Boulder', 'BLDR');
   for (let number = 1; number <= 51; number += 1) await createIssue(page, 'BLDR', `Push ${String(number)}`);
   await page.goto('/projects/BLDR');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
   const rows = page.getByRole('list', { name: 'Backlog' }).getByRole('listitem');
   await expect(rows).toHaveCount(50);
   await page.getByRole('button', { name: 'Show more issues in Backlog' }).press('Enter');
@@ -55,6 +57,7 @@ test('moves between the issues with the keyboard, and keeps the focused one in v
   await createIssue(page, 'BLDR', 'Look up', 'In progress');
   await page.setViewportSize({ width: 960, height: 640 });
   await page.goto('/projects/BLDR');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
   await expect(page.getByText('Look up')).toBeVisible();
 
   const { keyboard } = page;
@@ -106,6 +109,7 @@ test('keeps the list while the server is away, and loads it again by itself', as
   await createIssue(page, 'BLDR', 'Push 1');
   await createIssue(page, 'LAB', 'Buy a rack');
   await page.goto('/projects/BLDR');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
   await expect(page.getByText('Push 1')).toBeVisible();
 
   await page.route('**/graphql', (route) => route.abort());

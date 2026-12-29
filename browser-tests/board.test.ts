@@ -1,0 +1,68 @@
+import { expect, type Page } from '@playwright/test';
+import { expectAccessible } from './accessibility.ts';
+import { createAccount } from './accounts.ts';
+import { test } from './installation.ts';
+import { createIssue, createProject } from './projects.ts';
+
+const column = (page: Page, name: string) => page.getByRole('region', { name: new RegExp(`^${name}`) });
+const heightOf = (page: Page) => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+
+test('shows six columns of the same width, which scroll on their own', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  for (let number = 1; number <= 12; number += 1) await createIssue(page, 'BLDR', `Push ${String(number)}`, 'To do');
+  await createIssue(page, 'BLDR', 'W'.repeat(80), 'In progress');
+  await createIssue(page, 'BLDR', 'Go around', 'Canceled');
+  await page.goto('/projects/BLDR');
+  const board = page.getByRole('region', { name: 'Board' });
+  const canceled = column(page, 'Canceled');
+
+  for (const width of [960, 1920]) {
+    await page.setViewportSize({ width, height: 700 });
+    for (const name of ['Backlog', 'To do', 'In progress', 'Canceled']) {
+      expect((await column(page, name).boundingBox())?.width).toBe(269);
+    }
+    // Only the board and its columns scroll, never the page.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    expect(await heightOf(page)).toBe(0);
+    await expectAccessible(page);
+  }
+
+  await page.setViewportSize({ width: 960, height: 700 });
+  await expect(canceled).not.toBeInViewport();
+  await board.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+  });
+  await expect(canceled).toBeInViewport({ ratio: 1 });
+
+  const heading = column(page, 'To do').getByRole('heading');
+  await board.evaluate((element) => {
+    element.scrollLeft = 0;
+  });
+  const before = await heading.boundingBox();
+  await expect(page.getByText('Push 1', { exact: true })).not.toBeInViewport();
+  await column(page, 'To do').getByRole('group').focus();
+  await page.keyboard.press('End');
+  await expect(page.getByText('Push 1', { exact: true })).toBeInViewport({ ratio: 1 });
+  expect(await heading.boundingBox()).toEqual(before);
+});
+
+test('switches between the board and the list with the keyboard, and remembers it', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await page.goto('/projects/BLDR');
+  await expect(page.getByRole('heading', { name: 'No issues yet' })).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'Backlog 0' })).toBeVisible();
+  await expectAccessible(page);
+  await createIssue(page, 'BLDR', 'Push');
+  await page.reload();
+  await expect(page.getByText('Push')).toBeVisible();
+  const list = page.getByRole('button', { name: 'List', exact: true });
+  await list.focus();
+  await page.keyboard.press('Enter');
+  await expect(list).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Board' })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('list', { name: 'Statuses' })).toBeVisible();
+  await expect(page).toHaveURL('/projects/BLDR');
+});

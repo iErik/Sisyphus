@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { useCollapsedGroups } from '../../../utils/collapsed-groups.ts';
 import { groupsOf, type StatusWithIssues } from '../../../utils/issues.ts';
 import { useRowKeys } from '../../../utils/row-keys.ts';
+import { NoIssues } from '../NoIssues/NoIssues.tsx';
 import { StatusTile } from '../StatusTile/StatusTile.tsx';
 import { IssueGroup } from './IssueGroup/IssueGroup.tsx';
 
@@ -18,9 +19,8 @@ export function IssueList({ project: { id, statuses }, prefix }: IssueListProps)
   useRowKeys(groupsRef);
   if (groups.length === 0) {
     return (
-      <div className="grid flex-1 place-content-center rounded-[28px] border border-line bg-card p-5 text-center">
-        <h2 className="text-[28px] font-medium">No issues yet</h2>
-        <p className="mt-2.5 text-[15px] text-muted">Create the first one, and it shows up here.</p>
+      <div className="grid flex-1 place-content-center rounded-[28px] border border-line bg-card p-5">
+        <NoIssues />
       </div>
     );
   }
