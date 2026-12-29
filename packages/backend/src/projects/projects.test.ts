@@ -26,7 +26,7 @@ function add(prefix: string, more: Partial<typeof projects.$inferInsert> = {}) {
 }
 
 function addStatus(projectId: string, id: string, position: number) {
-  const status = { id, projectId, name: id, category: 'active', color: 'clay', position } as const;
+  const status = { id, projectId, name: id, category: 'active', color: 'red', position } as const;
   return database.insert(statuses).values(status);
 }
 
@@ -111,7 +111,7 @@ describe('one project', () => {
       color: 'BLUE',
       prefix: 'SIS',
       archivedAt: null,
-      statuses: [{ id: 'Doing', name: 'Doing', category: 'ACTIVE', color: 'CLAY' }],
+      statuses: [{ id: 'Doing', name: 'Doing', category: 'ACTIVE', color: 'RED' }],
     };
     expect(await sendFind('SIS')).toEqual({ data: { project } });
     expect(await sendFind('sis')).toEqual({ data: { project } });

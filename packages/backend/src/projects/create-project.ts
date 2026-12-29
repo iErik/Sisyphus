@@ -21,10 +21,10 @@ const PROJECT_RULES = {
 const FIRST_STATUSES: Pick<Status, 'name' | 'category' | 'color'>[] = [
   { name: 'Backlog', category: 'not_started', color: 'gray' },
   { name: 'To do', category: 'not_started', color: 'blue' },
-  { name: 'In progress', category: 'active', color: 'orange' },
+  { name: 'In progress', category: 'active', color: 'yellow' },
   { name: 'In review', category: 'active', color: 'purple' },
   { name: 'Done', category: 'done', color: 'green' },
-  { name: 'Canceled', category: 'canceled', color: 'clay' },
+  { name: 'Canceled', category: 'canceled', color: 'red' },
 ];
 
 /** Creates a project with its first statuses. */
