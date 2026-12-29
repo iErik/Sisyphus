@@ -1,9 +1,9 @@
 import { asc, eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { accounts } from '../accounts/accounts-tables.ts';
 import { projects, statuses } from '../projects/projects-tables.ts';
 import { ADA, browserHeaders, useAccountsApp } from '../testing/accounts-app.ts';
-import { createIssue } from './create-issue.ts';
+import { createIssue, lockProject } from './create-issue.ts';
 import { issues } from './issues-tables.ts';
 import { findIssue } from './issues.ts';
 
@@ -81,7 +81,7 @@ describe('creating an issue', () => {
       description,
       status: 'SIS active',
       priority: 'URGENT',
-      assignee: 'ADA@example.com',
+      assignee: ' ADA@example.com ',
     });
     expect(data?.createIssue).toMatchObject({
       title: 'Roll down',
@@ -199,6 +199,20 @@ describe('reading issues', () => {
     expect((await sendFind('SIS-1')).data?.issue).toMatchObject({ assignee: null, createdBy: null });
   });
 
+  test('loads the assignee and the creator with one query', async () => {
+    await sendCreate({ assignee: ADA.email });
+    const countQueries = async (fields: string) => {
+      const spy = vi.spyOn(database.$client, 'query');
+      const { data } = await send(`{ issue(id: "SIS-1") { ${fields} } }`);
+      const queries = spy.mock.calls.length;
+      spy.mockRestore();
+      expect(data?.issue).toMatchObject({ createdBy: { email: ADA.email } });
+      return queries;
+    };
+    const one = await countQueries('createdBy { email }');
+    expect(await countQueries('createdBy { email } assignee { email }')).toBe(one);
+  });
+
   test('nobody reads or creates one while signed out', async () => {
     await sendCreate();
     expect(codeOf(await sendFind('SIS-1', {}))).toBe('NOT_SIGNED_IN');
@@ -208,5 +222,7 @@ describe('reading issues', () => {
     const issue = { project: 'SIS', title: 'Push' };
     await expect(findIssue(database, undefined, 'SIS-1')).rejects.toMatchObject(refusal);
     await expect(createIssue(database, undefined, issue)).rejects.toMatchObject(refusal);
+    const lock = database.transaction((transaction) => lockProject(transaction, undefined, 'not a prefix'));
+    await expect(lock).rejects.toMatchObject(refusal);
   });
 });

@@ -53,7 +53,7 @@ export async function createIssue(
       priority: priority ?? 'none',
       assigneeId: assignee == null ? null : await findAssignee(transaction, assignee),
       createdBy,
-      position: await findTop(transaction, statusId),
+      position: await findTop(transaction, project.id, statusId),
       createdAt: now,
       updatedAt: now,
     };
@@ -76,11 +76,12 @@ export async function lockProject(
   asker: Account | undefined,
   prefix: string,
 ): Promise<Project> {
+  const visible = visibleProjects(asker);
   const [project] = isIssuePrefix(prefix)
     ? await transaction
         .select()
         .from(projects)
-        .where(and(visibleProjects(asker), eq(projects.prefix, prefix.toUpperCase())))
+        .where(and(visible, eq(projects.prefix, prefix.toUpperCase())))
         .for('no key update')
     : [];
   if (!project) throw projectNotFound();
@@ -105,22 +106,28 @@ async function findStatus(
   throw new ExpectedError('STATUS_UNKNOWN', 'This project has no such status.');
 }
 
-async function findAssignee(transaction: Transaction, email: string): Promise<string> {
+async function findAssignee(transaction: Transaction, input: string): Promise<string> {
+  const email = input.trim().toLowerCase();
   const [account] = ONE_LINE.test(email)
     ? await transaction
         .select({ id: accounts.id })
         .from(accounts)
-        .where(eq(accounts.email, email.toLowerCase()))
+        .where(eq(accounts.email, email))
     : [];
   if (account) return account.id;
   throw new ExpectedError('ACCOUNT_UNKNOWN', 'There is no account with this email.');
 }
 
 /** A position above every issue of a status. */
-async function findTop(transaction: Transaction, statusId: string): Promise<number> {
+async function findTop(
+  transaction: Transaction,
+  projectId: string,
+  statusId: string,
+): Promise<number> {
   const [first] = await transaction
     .select({ position: min(issues.position) })
     .from(issues)
-    .where(eq(issues.statusId, statusId));
+    // The index starts with the project, so PostgreSQL needs it to find the first one at once.
+    .where(and(eq(issues.projectId, projectId), eq(issues.statusId, statusId)));
   return (first?.position ?? 0) - POSITION_GAP;
 }

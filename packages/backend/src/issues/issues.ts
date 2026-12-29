@@ -4,7 +4,7 @@ import type { Database } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
 import { projects } from '../projects/projects-tables.ts';
 import { visibleProjects } from '../projects/projects.ts';
-import { parseIssueId } from './issue-id.ts';
+import { parseIssueId } from '../issue-id.ts';
 import { issues } from './issues-tables.ts';
 
 /** An issue, with the prefix that its ID starts with. */

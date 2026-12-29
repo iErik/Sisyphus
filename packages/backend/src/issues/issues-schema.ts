@@ -1,11 +1,10 @@
 import { Account } from '../accounts/accounts-schema.ts';
-import { loadAccounts } from '../accounts/list-accounts.ts';
 import { FOR_ACCOUNTS } from '../graphql/access.ts';
 import { builder } from '../graphql/builder.ts';
 import { Project, Status } from '../projects/projects-schema.ts';
 import { loadProjects, loadStatuses } from '../projects/projects.ts';
 import { createIssue } from './create-issue.ts';
-import { formatIssueId } from './issue-id.ts';
+import { formatIssueId } from '../issue-id.ts';
 import { findIssue, type Issue as StoredIssue } from './issues.ts';
 
 export const Priority = builder.enumType('Priority', {
@@ -46,19 +45,11 @@ export const Issue = builder.objectRef<StoredIssue>('Issue').implement({
       sort: ({ id }) => id,
       resolve: ({ statusId }) => statusId,
     }),
-    assignee: t.loadable({
-      type: Account,
-      nullable: true,
-      load: (ids: string[], { database, account }) => loadAccounts(database, account, ids),
-      sort: ({ id }) => id,
-      resolve: ({ assigneeId }) => assigneeId,
-    }),
-    createdBy: t.loadable({
+    assignee: t.field({ type: Account, nullable: true, resolve: ({ assigneeId }) => assigneeId }),
+    createdBy: t.field({
       type: Account,
       nullable: true,
       description: 'Missing if the account no longer exists.',
-      load: (ids: string[], { database, account }) => loadAccounts(database, account, ids),
-      sort: ({ id }) => id,
       resolve: ({ createdBy }) => createdBy,
     }),
   }),
