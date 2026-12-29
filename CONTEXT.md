@@ -24,6 +24,10 @@ _Avoid_: Project, epic, cycle
 A named step in a project's workflow. Each project defines its own, and every issue has exactly one.
 _Avoid_: State, column
 
+**Backlog**:
+The status where a project's new issues start. Every project has exactly one, always first, and it can have another name. It's the only status that can't be deleted.
+_Avoid_: Default status
+
 **Status category**:
 The fixed kind that every status belongs to: not started, active, done or canceled. It makes statuses comparable across projects.
 _Avoid_: Status type
@@ -31,6 +35,10 @@ _Avoid_: Status type
 **Label**:
 A name for grouping related issues within one project. Each project defines its own, and an issue can have several.
 _Avoid_: Tag, category
+
+**Draft**:
+Text that someone wrote in Sisyphus but hasn't saved yet. It's kept on their device, and only they can see it.
+_Avoid_: Unsaved change
 
 **Issue template**:
 A reusable starting point for new issues, defined in a project.
