@@ -1,3 +1,4 @@
+import { isIssuePrefix } from '@sisyphus/shared';
 import type { QueryClient } from '@tanstack/react-query';
 import {
   createRootRouteWithContext,
@@ -13,6 +14,7 @@ import { CheckingInvite, InvitePage } from './pages/Invite/InvitePage.tsx';
 import { LoadErrorPage } from './pages/LoadError/LoadErrorPage.tsx';
 import { MembersPage } from './pages/Members/MembersPage.tsx';
 import { NotFoundPage } from './pages/NotFound/NotFoundPage.tsx';
+import { ProjectPage } from './pages/Project/ProjectPage.tsx';
 import { CheckingResetLink, ResetPage } from './pages/Reset/ResetPage.tsx';
 import { SettingsPage } from './pages/Settings/SettingsPage.tsx';
 import { SetupPage } from './pages/Setup/SetupPage.tsx';
@@ -84,6 +86,18 @@ function AppLayout() {
 }
 
 const homeRoute = createRoute({ getParentRoute: () => appRoute, path: '/', component: HomePage });
+
+const projectRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/projects/$prefix',
+  component: ProjectPage,
+  // One address for each project, however someone typed it.
+  beforeLoad: ({ params: { prefix } }) => {
+    const capitals = prefix.toUpperCase();
+    if (!isIssuePrefix(prefix) || prefix === capitals) return;
+    redirect({ to: '/projects/$prefix', params: { prefix: capitals }, search: true, hash: true, throw: true });
+  },
+});
 
 const membersRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -165,7 +179,7 @@ async function findAccount(context: RouterContext): Promise<Account | null> {
 }
 
 const routeTree = rootRoute.addChildren([
-  appRoute.addChildren([homeRoute, membersRoute, settingsRoute, unknownRoute]),
+  appRoute.addChildren([homeRoute, projectRoute, membersRoute, settingsRoute, unknownRoute]),
   setupRoute,
   signInRoute,
   inviteRoute,

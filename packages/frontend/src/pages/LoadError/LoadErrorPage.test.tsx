@@ -1,6 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { ADA, mockFetch, openApp, readQuery, VERSION } from '../../testing/open-app.tsx';
+import { ADA, mockFetch, openApp, readQuery, PROJECTS } from '../../testing/open-app.tsx';
 
 mockFetch();
 
@@ -26,7 +26,7 @@ test('says why the app can’t open, and can try again', async () => {
   await screen.findByRole('alert');
 
   fetchMock.mockResolvedValueOnce(Response.json({ account: ADA }));
-  fetchMock.mockResolvedValueOnce(Response.json(VERSION));
+  fetchMock.mockResolvedValueOnce(Response.json(PROJECTS));
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-  expect(await screen.findByText('Connected to Sisyphus 1.2.3')).toBeDefined();
+  expect(await screen.findByText('Boulder')).toBeDefined();
 });

@@ -1,11 +1,19 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { App } from '../App.tsx';
+import type { Project } from '../utils/projects.ts';
 import type { Account } from '../utils/session.ts';
 import type { ServerInfo } from '../utils/server-info.ts';
 import type { Setup } from '../utils/setup.ts';
 
-export const VERSION = { data: { server: { version: '1.2.3' } } };
+export function project(name: string, prefix: string): Project {
+  const color = 'BLUE';
+  return { id: prefix, name, color, prefix };
+}
+
+/** What the server answers when the start page asks for the projects, with one that has this name. */
+export const projectsAnswer = (name: string) => ({ data: { projects: [project(name, 'BLDR')] } });
+export const PROJECTS = projectsAnswer('Boulder');
 
 export const ADA: Account = { id: '1', name: 'Ada', email: 'ada@example.com', role: 'admin' };
 

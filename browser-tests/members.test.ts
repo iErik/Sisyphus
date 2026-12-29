@@ -17,7 +17,7 @@ test('shows everyone to admins and members, opened with the keyboard alone', asy
     await page.context().clearCookies();
     await page.goto('/sign-in');
     await signIn(page, you);
-    await expect(page.getByText(/^Connected to Sisyphus/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
     for (const key of ['Tab', 'Tab', 'Enter']) await page.keyboard.press(key);
     await expect(page.locator(':focus')).toHaveText('Settings');
     await page.keyboard.press('ArrowDown');
@@ -168,7 +168,7 @@ async function openWithTwoPeople(page: Page): Promise<void> {
   await inviteGrace(page);
   await page.goto('/sign-in');
   await signIn(page);
-  await expect(page.getByText(/^Connected to Sisyphus/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
 }
 
 test('creates, replaces and revokes a reset link with the keyboard alone', async ({ page }) => {

@@ -5,7 +5,7 @@ import { test } from './installation.ts';
 test('opens the web UI, which reaches its server', async ({ page }) => {
   await createAccount(page);
   await expect(page.getByRole('link', { name: 'Sisyphus' })).toBeVisible();
-  await expect(page.getByText(/^Connected to Sisyphus \d/)).toBeVisible();
+  await expect(page.getByText('There are no projects yet')).toBeVisible();
 });
 
 test('opens the web UI at any address', async ({ page }) => {

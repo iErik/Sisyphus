@@ -4,6 +4,15 @@ import type { DocumentTypeDecoration } from '@graphql-typed-document-node/core';
 type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
 /** Internal type. DO NOT USE DIRECTLY. */
 export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
+/** The color of a project's icon. */
+export type ProjectColor =
+  | 'BLUE'
+  | 'GRAY'
+  | 'GREEN'
+  | 'ORANGE'
+  | 'PINK'
+  | 'PURPLE';
+
 /** What an account may do. */
 export type Role =
   | 'ADMIN'
@@ -82,11 +91,6 @@ export type ChangeMyNameMutationVariables = Exact<{
 
 export type ChangeMyNameMutation = { changeMyName: { name: string, email: string } };
 
-export type ServerVersionQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type ServerVersionQuery = { server: { version: string } };
-
 export type CanEmailLinksQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -96,6 +100,18 @@ export type InvitesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type InvitesQuery = { invites: Array<{ id: string, note: string | null, role: Role, expiresAt: string }> };
+
+export type ProjectsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type ProjectsQuery = { projects: Array<{ id: string, name: string, color: ProjectColor, prefix: string }> };
+
+export type ProjectQueryVariables = Exact<{
+  prefix: string;
+}>;
+
+
+export type ProjectQuery = { project: { id: string, name: string, color: ProjectColor, prefix: string } };
 
 export type ResetLinksQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -211,13 +227,6 @@ export const ChangeMyNameDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<ChangeMyNameMutation, ChangeMyNameMutationVariables>;
-export const ServerVersionDocument = new TypedDocumentString(`
-    query ServerVersion {
-  server {
-    version
-  }
-}
-    `) as unknown as TypedDocumentString<ServerVersionQuery, ServerVersionQueryVariables>;
 export const CanEmailLinksDocument = new TypedDocumentString(`
     query CanEmailLinks {
   canEmailLinks
@@ -233,6 +242,26 @@ export const InvitesDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<InvitesQuery, InvitesQueryVariables>;
+export const ProjectsDocument = new TypedDocumentString(`
+    query Projects {
+  projects {
+    id
+    name
+    color
+    prefix
+  }
+}
+    `) as unknown as TypedDocumentString<ProjectsQuery, ProjectsQueryVariables>;
+export const ProjectDocument = new TypedDocumentString(`
+    query Project($prefix: String!) {
+  project(prefix: $prefix) {
+    id
+    name
+    color
+    prefix
+  }
+}
+    `) as unknown as TypedDocumentString<ProjectQuery, ProjectQueryVariables>;
 export const ResetLinksDocument = new TypedDocumentString(`
     query ResetLinks {
   resetLinks {

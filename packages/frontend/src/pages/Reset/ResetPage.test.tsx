@@ -2,7 +2,7 @@ import { MutationCache } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { field, noteOf, sendForm } from '../../testing/forms.ts';
-import { ADA, errorResponse, mockFetch, openApp, server, VERSION } from '../../testing/open-app.tsx';
+import { ADA, errorResponse, mockFetch, openApp, server, PROJECTS } from '../../testing/open-app.tsx';
 import { listenToOtherTabs } from '../../utils/other-tabs.ts';
 
 const post = mockFetch({ setup: { needed: false }, account: null });
@@ -136,7 +136,7 @@ test('doesn’t tell the other tabs that nobody is signed in when someone else i
   answerOnce({ changed: true });
   // Someone signed in in another tab, and this one didn't hear about it.
   server.account = GRACE;
-  answerOnce(VERSION);
+  answerOnce(PROJECTS);
   save();
   await screen.findByRole('button', { name: /Grace/ });
   await waitFor(() => {
@@ -234,7 +234,7 @@ test('forgets what the last session saw, before someone else signs in', async ()
   server.account = null;
   save();
   await findTitle('Sign in');
-  answers['/graphql'] = VERSION;
+  answers['/graphql'] = PROJECTS;
   sendForm({ Email: GRACE.email, Password: PASSWORD }, 'Sign in');
   await screen.findByRole('button', { name: /Grace/ });
 
