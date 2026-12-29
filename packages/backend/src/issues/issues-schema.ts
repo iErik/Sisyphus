@@ -1,11 +1,14 @@
 import { Account } from '../accounts/accounts-schema.ts';
+import { ExpectedError } from '../errors.ts';
 import { FOR_ACCOUNTS } from '../graphql/access.ts';
 import { builder } from '../graphql/builder.ts';
 import { Project, Status } from '../projects/projects-schema.ts';
 import { loadProjects, loadStatuses } from '../projects/projects.ts';
+import { changeIssue } from './change-issue.ts';
 import { createIssue } from './create-issue.ts';
+import { deleteIssue } from './delete-issue.ts';
 import { formatIssueId } from './issue-id.ts';
-import { countOpenIssues, findIssue, type Issue as StoredIssue } from './issues.ts';
+import { canDeleteIssue, countOpenIssues, findIssue, type Issue as StoredIssue } from './issues.ts';
 
 export const Priority = builder.enumType('Priority', {
   description: 'How urgent an issue is.',
@@ -52,6 +55,20 @@ export const Issue = builder.objectRef<StoredIssue>('Issue').implement({
       description: 'Missing if the account no longer exists.',
       resolve: ({ createdBy }) => createdBy,
     }),
+    descriptionVersion: t.exposeInt('descriptionVersion', {
+      description: 'Goes up with every new description. `changeIssue` needs it to notice conflicts.',
+    }),
+    descriptionChangedAt: t.expose('descriptionChangedAt', { type: 'DateTime' }),
+    descriptionChangedBy: t.field({
+      type: Account,
+      nullable: true,
+      description: 'Missing if the account no longer exists.',
+      resolve: ({ descriptionChangedBy }) => descriptionChangedBy,
+    }),
+    canDelete: t.boolean({
+      description: 'Whether you can delete it: as an admin or its creator, unless the project is archived.',
+      resolve: (issue, _, { account }) => canDeleteIssue(account, issue),
+    }),
   }),
 });
 
@@ -89,5 +106,48 @@ builder.mutationField('createIssue', (t) =>
       assignee: t.arg.string({ description: 'The email of an account.' }),
     },
     resolve: (_, args, { database, account }) => createIssue(database, account, args),
+  }),
+);
+
+builder.mutationField('changeIssue', (t) =>
+  t.field({
+    extensions: FOR_ACCOUNTS,
+    description:
+      'Changes an issue, and saves either everything or nothing. Whatever is left out stays as it is. A new status puts the issue at the top of that status. Fails with `DESCRIPTION_CHANGED` if there is a newer description than the one this is based on, and with `PROJECT_ARCHIVED` in an archived project.',
+    type: Issue,
+    args: {
+      id: t.arg.id({ required: true, description: 'Such as SIS-12, in capitals or not.' }),
+      title: t.arg.string(),
+      description: t.arg.string({ description: 'Markdown. Needs `descriptionVersion`.' }),
+      descriptionVersion: t.arg.int({
+        description: "The issue's `descriptionVersion` when someone started to write.",
+      }),
+      status: t.arg.id({ description: "One of the project's own." }),
+      priority: t.arg({ type: Priority }),
+      assignee: t.arg.string({ description: 'The email of an account, or null for nobody.' }),
+    },
+    resolve: (_, { id, assignee, ...others }, { database, account }) =>
+      changeIssue(database, account, id, { ...withoutNull(others), assignee }),
+  }),
+);
+
+/** Refuses null, which would otherwise look like a way to empty a property. */
+function withoutNull<T extends object>(args: T): { [Key in keyof T]: NonNullable<T[Key]> | undefined } {
+  if (!Object.values(args).includes(null)) {
+    return args as { [Key in keyof T]: NonNullable<T[Key]> | undefined };
+  }
+  throw new ExpectedError('INVALID_INPUT', 'Only the assignee can be null. Leave out what stays the same.');
+}
+
+builder.mutationField('deleteIssue', (t) =>
+  t.id({
+    extensions: FOR_ACCOUNTS,
+    description:
+      'Deletes an issue for good, and gives back its ID, which no other issue ever gets. Only for admins and whoever created it. Fails with `PROJECT_ARCHIVED` in an archived project.',
+    args: { id: t.arg.id({ required: true, description: 'Such as SIS-12, in capitals or not.' }) },
+    resolve: async (_, { id }, { database, account }) => {
+      await deleteIssue(database, account, id);
+      return id.toUpperCase();
+    },
   }),
 );

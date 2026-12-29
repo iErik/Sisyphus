@@ -50,6 +50,13 @@
       "when": 1798514631738,
       "tag": "0006_issues",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798520102925,
+      "tag": "0007_issue_description_versions",
+      "breakpoints": true
     }
   ]
 }

@@ -13,3 +13,6 @@ export const issueDetails = z.object({
   description: z.string().check(z.maxLength(description.max), z.regex(SEVERAL_LINES)),
 });
 export type IssueDetails = z.infer<typeof issueDetails>;
+
+/** The same rules, for a client that changes only some of the texts. */
+export const issueChanges = z.partial(issueDetails);
