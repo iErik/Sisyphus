@@ -1,6 +1,8 @@
 import { FOR_ACCOUNTS } from '../graphql/access.ts';
 import { builder } from '../graphql/builder.ts';
+import { createProject } from './create-project.ts';
 import * as feature from './projects.ts';
+import { suggestPrefix } from './suggest-prefix.ts';
 
 export const ProjectColor = builder.enumType('ProjectColor', {
   description: "The color of a project's icon.",
@@ -91,4 +93,31 @@ builder.queryFields((t) => ({
     },
     resolve: (_, { prefix }, { database, account }) => feature.findProject(database, account, prefix),
   }),
+  suggestedPrefix: t.string({
+    extensions: FOR_ACCOUNTS,
+    description: 'An issue prefix that no project has yet, made from the name of a new one. Only for admins.',
+    args: { name: t.arg.string({ required: true }) },
+    resolve: (_, { name }, { database, account }) => suggestPrefix(database, account, name),
+  }),
 }));
+
+builder.mutationField('createProject', (t) =>
+  t.field({
+    extensions: FOR_ACCOUNTS,
+    description:
+      'Creates a project with six statuses, from Backlog to Canceled. Only for admins. ' +
+      'Fails with `PREFIX_IN_USE` if a project has the prefix, also an archived one.',
+    type: Project,
+    args: {
+      name: t.arg.string({ required: true }),
+      description: t.arg.string({ description: 'Plain text.' }),
+      color: t.arg({ type: ProjectColor, required: true }),
+      prefix: t.arg.string({
+        required: true,
+        description:
+          '2 to 6 letters or numbers, starting with a letter. Stored in capitals, and needed for the IDs of issues.',
+      }),
+    },
+    resolve: (_, args, { database, account }) => createProject(database, account, args),
+  }),
+);

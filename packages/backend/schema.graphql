@@ -60,6 +60,22 @@ type Mutation {
   ): CreatedInvite!
 
   """
+  Creates a project with six statuses, from Backlog to Canceled. Only for admins. Fails with `PREFIX_IN_USE` if a project has the prefix, also an archived one.
+  """
+  createProject(
+    color: ProjectColor!
+
+    """Plain text."""
+    description: String
+    name: String!
+
+    """
+    2 to 6 letters or numbers, starting with a letter. Stored in capitals, and needed for the IDs of issues.
+    """
+    prefix: String!
+  ): Project!
+
+  """
   Creates a reset link for 24 hours, and cancels earlier ones. Only for admins.
   """
   createResetLink(
@@ -145,6 +161,11 @@ type Query {
   """
   resetLinks: [ResetLink!]!
   server: Server!
+
+  """
+  An issue prefix that no project has yet, made from the name of a new one. Only for admins.
+  """
+  suggestedPrefix(name: String!): String!
 }
 
 """Lets one person set a new password."""
