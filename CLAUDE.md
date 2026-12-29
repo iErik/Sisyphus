@@ -82,11 +82,14 @@ A page's or component's folder holds everything that belongs to it: the `.tsx` f
 
 The interface should help people focus on one project at a time. Prototypes: https://claude.ai/artifact/SEz8hgp6Zj2QXRTFxqR6u4 (round 2 is the chosen direction), also in Figma: https://www.figma.com/design/e3t7OAup2FuoePbQTQHmiQ/Sisyphus.
 
+When you start on a design ticket, create a separate page for it in that Figma file and draw the design there. Name the page after the ticket's title, such as "Design the My issues view".
+
 - **Navigation:** along the top, with no sidebar. A menu on the project name switches projects and holds the views that span all of them.
 - **Issues:** every project has a list view and a board view, with a switch between them. In both, an issue opens in a panel on the right. On the board, the columns keep their width and slide left only when the panel would cover the opened card. Columns must not fold. The panel can expand into a large window over the dimmed view, not a full-screen page.
 - **Order of issues:** set by hand, with one order per project that everyone shares, on the board and in the list. New issues, and ones whose status changes through the picker, go to the top of their status.
 - **Columns:** every status always has one, including canceled ones and ones without issues. Columns have the same width on every screen, and the board scrolls sideways when they don't fit. Each column scrolls on its own, below its header.
 - **Canceled issues:** a line goes through their title wherever it's listed, because any status can have any color. They don't count toward the progress of a milestone or of sub-issues. Opening one shows the reason, if it has one, and a button to reopen it.
+- **My issues and All issues:** a list only, without a board, grouped by status category and then by project. Within a project, the highest priority comes first, then the most recently changed. Issues of archived projects are left out.
 - **Keyboard:** the arrow keys, J and K move the focus, and Enter opens the focused issue. An open issue stays open until then, and Escape closes it. Space lifts an issue to move it, and nothing is saved until it's dropped.
 - **Look:** near-black and quiet. Glowing, dark-centered gradients mark status and the open issue, and nothing else competes with them. Counts use a dot-matrix typeface. Milestone progress is a boulder on a hill.
 - **Status colors:** each status takes a color from a small set palette, with a default for each status category. No custom colors.
