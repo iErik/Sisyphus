@@ -6,7 +6,7 @@ import { createIssue } from '../issues/create-issue.ts';
 import { deleteIssue } from '../issues/delete-issue.ts';
 import { issues } from '../issues/issues-tables.ts';
 import { createProject } from '../projects/create-project.ts';
-import { projects } from '../projects/projects-tables.ts';
+import { projects, statuses } from '../projects/projects-tables.ts';
 import { ADA, browserHeaders, useAccountsApp } from '../testing/accounts-app.ts';
 
 const { database, post, ask, changeWhileWaiting } = useAccountsApp();
@@ -144,5 +144,8 @@ test('tells which projects have issues', async () => {
     return ((await answer.json()) as { data: { projects: object[] } }).data.projects;
   };
   await addIssue('ZEUS');
+  // Done and canceled issues count too, and members can ask as well.
+  await database.update(statuses).set({ category: 'done' });
+  await database.update(accounts).set({ role: 'member' });
   expect(await query()).toEqual([{ prefix: 'SIS', hasIssues: false }, { prefix: 'ZEUS', hasIssues: true }]);
 });
