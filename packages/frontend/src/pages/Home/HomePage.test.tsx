@@ -2,7 +2,7 @@ import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 import { ADA, mockFetch, openApp, project, PROJECTS, server } from '../../testing/open-app.tsx';
-import '../../testing/dialogs.ts';
+import { pressEscape } from '../../testing/dialogs.ts';
 import { field } from '../../testing/forms.ts';
 import { answerProjects } from '../../testing/projects.ts';
 
@@ -83,7 +83,28 @@ test('without projects, admins can create the first one', async () => {
   });
   await screen.findByText('Boulder');
   expect(field('Name').value).toBe('Homelab');
-  expect(dialog.isConnected).toBe(true);
+  expect(screen.getByRole('dialog', { name: 'Create your first project' })).toBe(dialog);
+
+  pressEscape(dialog);
+  const newButton = screen.getByRole('button', { name: 'New project' });
+  expect(document.activeElement).toBe(newButton);
+  fireEvent.click(newButton);
+  await screen.findByRole('dialog', { name: 'New project' });
+});
+
+test('keeps the window for a new project when the list turns out to be empty', async () => {
+  let answer: (response: Response) => void = () => undefined;
+  fetchMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  openApp();
+  fireEvent.click(await screen.findByRole('button', { name: 'New project' }));
+  const dialog = await screen.findByRole<HTMLDialogElement>('dialog', { name: 'New project' });
+  answer(Response.json(EMPTY));
+  const button = await screen.findByRole('button', { name: 'Create your first project' });
+  expect(screen.getByRole('dialog', { name: 'New project' })).toBe(dialog);
+
+  field('Name').focus();
+  pressEscape(dialog);
+  expect(document.activeElement).toBe(button);
 });
 
 test('without projects, admins can go on to invite people', async () => {
@@ -98,7 +119,8 @@ test('without projects, members learn that an admin has to create one', async ()
   server.account = { ...ADA, role: 'member' };
   answerProjects(fetchMock, []);
   openApp();
-  await screen.findByRole('heading', { name: 'No projects yet' });
+  // Focused, so that a screen reader reads it.
+  expect(await screen.findByRole('heading', { name: 'No projects yet' })).toBe(document.activeElement);
   screen.getByText(/^Only admins can create projects/);
   expect(screen.queryByRole('button', { name: /project|Invite/ })).toBeNull();
 });
