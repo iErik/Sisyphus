@@ -4,21 +4,51 @@ import { createAccount, signIn } from './accounts.ts';
 import { test } from './installation.ts';
 import { createProject } from './projects.ts';
 
-test('lists the projects, which open with the keyboard alone', async ({ page }) => {
+test('switches projects with the keyboard alone', async ({ page }) => {
   await createAccount(page);
   await expect(page.getByText('There are no projects yet')).toBeVisible();
-  await createProject(page, 'Homelab', 'LAB');
-  await createProject(page, 'Boulder', 'BLDR');
+  for (const [name, prefix] of [['Boulder', 'BLDR'], ['Field notes', 'FN']] as const) {
+    await createProject(page, name, prefix);
+  }
   await page.reload();
-  await expect(page.getByRole('listitem')).toHaveText(['Boulder', 'Homelab']);
+  await expect(page.getByRole('listitem')).toHaveText(['Boulder', 'Field notes']);
   await expectAccessible(page);
 
-  for (const key of ['Tab', 'Tab', 'Tab', 'Enter']) await page.keyboard.press(key);
+  const { keyboard } = page;
+  const focused = page.locator(':focus');
+  for (const key of ['Tab', 'Tab', 'Tab', 'Enter']) await keyboard.press(key);
   await expect(page).toHaveURL('/projects/BLDR');
   await expect(page.getByText('No issues yet')).toBeVisible();
+  const button = page.getByRole('button', { name: 'Boulder, project menu' });
+  await button.focus();
+  await keyboard.press('Enter');
+  await expect(focused).toHaveAccessibleName('Find a project');
+  await expect(page.getByRole('option', { selected: true })).toHaveText('Boulder');
   await expectAccessible(page);
+
+  // Already there while it's empty, because screen readers only announce changes inside it.
+  const status = page.getByRole('dialog', { name: 'Project menu' }).getByRole('status');
+  await expect(status).toHaveText('');
+  await keyboard.type('nothing');
+  await expect(status).toHaveText('No project matches.');
+
+  await keyboard.press('Escape');
+  await expect(button).toBeFocused();
+  await keyboard.press('Enter');
+  await keyboard.press('ArrowDown');
+  await keyboard.press('Enter');
+  await expect(page).toHaveURL('/projects/FN');
+  // The button is still there, with the name of the next project.
+  await expect(focused).toHaveAccessibleName('Field notes, project menu');
+  await expect(page.getByRole('heading', { name: 'Field notes' })).toBeVisible();
+
+  // Fails if anything covers the menu.
+  await page.getByRole('button', { name: /project menu$/ }).click();
+  await page.getByRole('option', { name: 'Boulder' }).click();
+  await expect(page).toHaveURL('/projects/BLDR');
   await page.goBack();
-  await expect(page.getByRole('listitem')).toHaveCount(2);
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Boulder' })).toBeVisible();
 });
 
 test('opens the address of a project after signing in, and after a reload', async ({ page, context }) => {
@@ -30,4 +60,23 @@ test('opens the address of a project after signing in, and after a reload', asyn
   await expect(page).toHaveURL('/projects/BLDR');
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Boulder' })).toBeVisible();
+});
+
+test('keeps a long menu on the screen, and scrolls to the project that the keys reach', async ({ page }) => {
+  await createAccount(page);
+  for (let number = 10; number < 25; number++) {
+    await createProject(page, `Project ${number.toString()} ${'with a long name '.repeat(4)}`, `P${number.toString()}`);
+  }
+  await page.setViewportSize({ width: 360, height: 400 });
+  await page.goto('/projects/P10');
+  await page.getByRole('button', { name: /project menu$/ }).click();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('option', { name: 'Home' })).toBeInViewport({ ratio: 1 });
+  const menu = await page.getByRole('dialog', { name: 'Project menu' }).boundingBox();
+  expect((menu?.y ?? 0) + (menu?.height ?? 400)).toBeLessThanOrEqual(400);
+  expect((menu?.x ?? 0) + (menu?.width ?? 360)).toBeLessThanOrEqual(360);
+  // Nothing sticks out of the page either.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole('option', { name: 'Home' }).click();
+  await expect(page).toHaveURL('/');
 });
