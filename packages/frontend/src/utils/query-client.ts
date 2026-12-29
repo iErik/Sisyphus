@@ -1,27 +1,8 @@
-import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
-import { RequestError, type Api } from './api.ts';
-import { isSigningOut, sessionCheckQuery, sessionQuery } from './session.ts';
+import { QueryClient } from '@tanstack/react-query';
 
-/**
- * A cache for one session. When the server refuses a request because nobody is signed in, this asks
- * who is signed in now. If that has changed, it reports that the session ended, unless someone is
- * just signing out.
- */
-export function createQueryClient(api: Api, onSessionEnd: () => void): QueryClient {
-  const checkSession = async () => {
-    const before = queryClient.getQueryData(sessionQuery(api).queryKey);
-    const now = await queryClient.query(sessionCheckQuery(api));
-    if (now.account?.id === before?.account?.id) return;
-    if (!isSigningOut(queryClient)) onSessionEnd();
-  };
-  const onError = (error: Error) => {
-    if (!(error instanceof RequestError) || error.code !== 'NOT_SIGNED_IN') return;
-    // If this fails too, the page still shows the error of its own request.
-    checkSession().catch(() => undefined);
-  };
-  const queryClient: QueryClient = new QueryClient({
-    queryCache: new QueryCache({ onError }),
-    mutationCache: new MutationCache({ onError }),
+/** A cache for one session. */
+export function createQueryClient(): QueryClient {
+  return new QueryClient({
     defaultOptions: {
       queries: {
         // Show errors at once, with a way to try again, rather than after several silent attempts.
@@ -32,5 +13,4 @@ export function createQueryClient(api: Api, onSessionEnd: () => void): QueryClie
       mutations: { networkMode: 'always' },
     },
   });
-  return queryClient;
 }

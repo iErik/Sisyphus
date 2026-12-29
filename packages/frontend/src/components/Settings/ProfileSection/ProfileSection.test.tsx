@@ -133,11 +133,24 @@ test("doesn't wait for a request that isn't its own", async () => {
   await screen.findByText('Saving…');
 });
 
-test('leads to sign-in when the session ended meanwhile', async () => {
+test('leads to sign-in when the session ended meanwhile, without showing an error first', async () => {
   await openSettings();
-  server.account = null;
+  const answerNow = fetch;
+  const check = Promise.withResolvers<Response>();
+  vi.stubGlobal('fetch', (url: URL, init?: RequestInit) =>
+    url.pathname === '/auth/session' ? check.promise : answerNow(url, init),
+  );
   fetchMock.mockResolvedValueOnce(errorResponse(401, 'NOT_SIGNED_IN', 'Sign in to do this.'));
   sendForm({ Name: 'Ada King' }, SAVE);
+  await screen.findByRole('button', { name: 'Saving…' });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(noteOf('Name')).toBeUndefined();
+  button('Saving…');
+
+  vi.stubGlobal('fetch', answerNow);
+  server.account = null;
+  check.resolve(Response.json({ account: null }));
   await screen.findByText('Your session has ended. Sign in to continue.');
   expect(window.location.search).toBe('?return=%2Fsettings');
 });

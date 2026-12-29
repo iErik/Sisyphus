@@ -86,7 +86,7 @@ export function sessionQuery(api: Api) {
     queryKey: ['session'],
     queryFn: ({ signal }) => api.get<Session>('/auth/session', signal),
     // The answer stays for as long as the cache does, so that everything in the cache belongs to
-    // the same person. A session that ends gets a new cache: see `query-client.ts`.
+    // the same person. A session that ends gets a new cache: see `session-guard.ts`.
     staleTime: 'static',
     gcTime: Infinity,
   });

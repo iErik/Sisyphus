@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
-import { ADA, createAccount, signIn } from './accounts.ts';
+import { ADA, createAccount, menuButton, signIn } from './accounts.ts';
 import { test } from './installation.ts';
 
 test('signs in with the keyboard alone, and opens the page someone wanted', async ({ page, context }) => {
@@ -86,6 +86,29 @@ test('leads to sign-in and back when the session ends while someone works', asyn
   await signIn(page);
   await expect(page.getByText(/^Connected to Sisyphus/)).toBeVisible();
   await expect(page).toHaveURL('/?view=board');
+});
+
+test('shows no error while it finds out that the session ended', async ({ page, context }) => {
+  await createAccount(page);
+  const answer = Promise.withResolvers<undefined>();
+  await page.route('**/auth/session', async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
+  await context.clearCookies();
+  const isAsking = page.waitForRequest('**/auth/session');
+  await menuButton(page, ADA).click();
+  await page.getByRole('menuitem', { name: 'Members' }).click();
+  await isAsking;
+  // Time in which an error could show up.
+  await page.waitForTimeout(300);
+  await expect(page.getByText('Loading people…')).toBeVisible();
+  await expect(page.getByText('Loading invites…')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  answer.resolve(undefined);
+  await expect(page.getByRole('alert')).toHaveText('Your session has ended. Sign in to continue.');
+  await expect(page).toHaveURL('/sign-in?return=%2Fmembers');
 });
 
 test("doesn't take an unreachable server for being signed out", async ({ page }) => {

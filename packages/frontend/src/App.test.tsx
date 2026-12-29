@@ -74,6 +74,21 @@ test('asks the server even when the browser says it is offline', async () => {
   expect(await screen.findByText('Connected to Sisyphus 1.2.3')).toBeDefined();
 });
 
+test('says that it is loading until it knows whether the session ended, and then why it failed', async () => {
+  const answerPage = answerLater();
+  openApp();
+  await screen.findByText('Connecting to the server…');
+  const answerCheck = answerLater();
+  holdNextSessionCheck();
+  await answerPage(REFUSED());
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('status').textContent).toBe('Connecting to the server…');
+  expect(screen.queryByRole('alert')).toBeNull();
+
+  await answerCheck(Response.json({ account: ADA }));
+  expect(screen.getByRole('alert').textContent).toBe('Sign in first.Try again');
+});
+
 test('leads to sign-in when the session ended, and back without the old data', async () => {
   fetchMock.mockResolvedValueOnce(Response.json({ data: { server: { version: 'for Ada' } } }));
   openApp('/?from=here');
