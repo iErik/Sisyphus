@@ -1,5 +1,4 @@
 import { Account } from '../accounts/accounts-schema.ts';
-import { ExpectedError } from '../errors.ts';
 import { FOR_ACCOUNTS } from '../graphql/access.ts';
 import { builder } from '../graphql/builder.ts';
 import { Project, Status } from '../projects/projects-schema.ts';
@@ -126,18 +125,9 @@ builder.mutationField('changeIssue', (t) =>
       priority: t.arg({ type: Priority }),
       assignee: t.arg.string({ description: 'The email of an account, or null for nobody.' }),
     },
-    resolve: (_, { id, assignee, ...others }, { database, account }) =>
-      changeIssue(database, account, id, { ...withoutNull(others), assignee }),
+    resolve: (_, { id, ...changes }, { database, account }) => changeIssue(database, account, id, changes),
   }),
 );
-
-/** Refuses null, which would otherwise look like a way to empty a property. */
-function withoutNull<T extends object>(args: T): { [Key in keyof T]: NonNullable<T[Key]> | undefined } {
-  if (!Object.values(args).includes(null)) {
-    return args as { [Key in keyof T]: NonNullable<T[Key]> | undefined };
-  }
-  throw new ExpectedError('INVALID_INPUT', 'Only the assignee can be null. Leave out what stays the same.');
-}
 
 builder.mutationField('deleteIssue', (t) =>
   t.id({
@@ -145,9 +135,6 @@ builder.mutationField('deleteIssue', (t) =>
     description:
       'Deletes an issue for good, and gives back its ID, which no other issue ever gets. Only for admins and whoever created it. Fails with `PROJECT_ARCHIVED` in an archived project.',
     args: { id: t.arg.id({ required: true, description: 'Such as SIS-12, in capitals or not.' }) },
-    resolve: async (_, { id }, { database, account }) => {
-      await deleteIssue(database, account, id);
-      return id.toUpperCase();
-    },
+    resolve: (_, { id }, { database, account }) => deleteIssue(database, account, id),
   }),
 );

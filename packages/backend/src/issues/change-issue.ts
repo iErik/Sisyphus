@@ -10,15 +10,15 @@ import { issues } from './issues-tables.ts';
 import type { Issue } from './issues.ts';
 import { lockIssue } from './lock-project.ts';
 
-/** What to change. Whatever is undefined stays as it is. */
+/** What to change. Whatever is undefined stays as it is, and only the assignee can be null. */
 export interface NewProperties {
-  title?: string | undefined;
-  description?: string | undefined;
+  title?: string | null | undefined;
+  description?: string | null | undefined;
   /** The version that a new description is based on. */
-  descriptionVersion?: number | undefined;
+  descriptionVersion?: number | null | undefined;
   /** The ID of one of the project's statuses. */
-  status?: string | undefined;
-  priority?: Issue['priority'] | undefined;
+  status?: string | null | undefined;
+  priority?: Issue['priority'] | null | undefined;
   /** The email of an account, or null for nobody. */
   assignee?: string | null | undefined;
 }
@@ -28,10 +28,12 @@ export async function changeIssue(
   database: Database,
   asker: Account | undefined,
   id: string,
-  { title, description, descriptionVersion, status, priority, assignee }: NewProperties,
+  { assignee, ...others }: NewProperties,
 ): Promise<Issue> {
   const { id: changedBy } = requireAccount(asker);
+  const { title, description, descriptionVersion, status, priority } = withoutNull(others);
   const texts = readInput(issueChanges, ISSUE_RULES, { title, description });
+  if (description !== undefined) requireVersion(descriptionVersion);
   return database.transaction(async (transaction) => {
     const issue = await lockIssue(transaction, asker, id);
     const now = new Date();
@@ -39,7 +41,9 @@ export async function changeIssue(
     if (texts.title !== undefined && texts.title !== issue.title) changes.title = texts.title;
     // The same text again is never a conflict, so that trying again after a lost answer works.
     if (texts.description !== undefined && texts.description !== issue.description) {
-      requireLatestVersion(issue, descriptionVersion);
+      if (descriptionVersion !== issue.descriptionVersion) {
+        throw new ExpectedError('DESCRIPTION_CHANGED', 'Someone changed this description in the meantime.');
+      }
       changes.description = texts.description;
       changes.descriptionVersion = issue.descriptionVersion + 1;
       changes.descriptionChangedAt = now;
@@ -61,11 +65,14 @@ export async function changeIssue(
   });
 }
 
-/** Refuses a description that is based on an older one, so that nobody overwrites text they never saw. */
-function requireLatestVersion(issue: Issue, version: number | undefined): void {
-  if (version === issue.descriptionVersion) return;
-  if (version === undefined) {
-    throw new ExpectedError('INVALID_INPUT', 'A new description needs the version it is based on.');
-  }
-  throw new ExpectedError('DESCRIPTION_CHANGED', 'Someone changed this description in the meantime.');
+/** Refuses null, which would otherwise look like a way to empty a property. */
+function withoutNull<T extends object>(changes: T): { [Key in keyof T]: Exclude<T[Key], null> } {
+  if (!Object.values(changes).includes(null)) return changes as { [Key in keyof T]: Exclude<T[Key], null> };
+  throw new ExpectedError('INVALID_INPUT', 'Only the assignee can be null. Leave out what stays the same.');
+}
+
+/** Makes sure that nobody can overwrite a newer description without knowing. */
+function requireVersion(version: number | undefined): void {
+  if (version !== undefined && Number.isInteger(version) && version >= 1) return;
+  throw new ExpectedError('INVALID_INPUT', 'A new description needs the version it is based on.');
 }

@@ -58,7 +58,7 @@ const sendDelete = (id = 'sis-1', as = headers) =>
 const codeOf = ({ errors }: Answer) => errors?.[0]?.extensions.code;
 const readRow = async (number = 1) =>
   (await database.select().from(issues).where(eq(issues.number, number)))[0];
-const makeMember = (createdBy: string) =>
+const makeMember = (createdBy: string | null) =>
   Promise.all([
     database.update(accounts).set({ role: 'member' }).where(eq(accounts.id, ada.id)),
     database.update(issues).set({ createdBy }),
@@ -104,6 +104,11 @@ describe('changing an issue', () => {
     expect((await sendChange({ assignee: null })).data?.changeIssue['assignee']).toBeNull();
   });
 
+  test('null is refused for anything else, also from the other APIs', async () => {
+    const cleared = changeIssue(database, ada, 'SIS-1', { status: null });
+    await expect(cleared).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
   test('what it already has changes nothing, also not its place or its date', async () => {
     await create('Rest');
     await database.update(issues).set({ updatedAt: LONG_AGO });
@@ -111,6 +116,7 @@ describe('changing an issue', () => {
     const same = {
       title: 'Push the boulder',
       description: 'It is heavy.',
+      descriptionVersion: 1,
       status: 'SIS not_started',
       priority: 'NONE',
       assignee: null,
@@ -129,6 +135,8 @@ describe('changing an issue', () => {
     [{ status: null }, 'INVALID_INPUT'],
     [{ priority: null }, 'INVALID_INPUT'],
     [{ description: 'New' }, 'INVALID_INPUT'],
+    [{ description: 'It is heavy.' }, 'INVALID_INPUT'],
+    [{ description: 'New', descriptionVersion: 0 }, 'INVALID_INPUT'],
     [{ description: 'New', descriptionVersion: 2 }, 'DESCRIPTION_CHANGED'],
     [{ status: 'ZEUS done' }, 'STATUS_UNKNOWN'],
     [{ assignee: 'nobody@example.com' }, 'ACCOUNT_UNKNOWN'],
@@ -196,8 +204,8 @@ describe('deleting an issue', () => {
     expect((await sendDelete()).data?.deleteIssue).toBe('SIS-1');
   });
 
-  test('is refused for others, who can tell in advance', async () => {
-    await makeMember('zeus');
+  test.each(['zeus', null])('is refused for others when %j created it, who can tell in advance', async (creator) => {
+    await makeMember(creator);
     expect((await send('{ issue(id: "SIS-1") { canDelete } }')).data?.issue).toEqual({ canDelete: false });
     expect(codeOf(await sendDelete())).toBe('NOT_ALLOWED');
     expect(await readRow()).toBeDefined();
