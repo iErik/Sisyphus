@@ -40,7 +40,9 @@ export function answerError(error: Error, context: Context): Response {
     const code = name.toUpperCase().replace(/\W+/g, '_');
     return answer(context, error.status, code, error.message || name);
   }
-  console.error('Unexpected error in a request:', describeError(error));
+  if (!isCancellation(error, context.req.raw.signal)) {
+    console.error('Unexpected error in a request:', describeError(error));
+  }
   return answer(context, 500, 'INTERNAL_SERVER_ERROR', 'Something went wrong on the server');
 }
 
@@ -50,4 +52,13 @@ export function answerNotFound(context: Context): Response {
 
 function answer(context: Context, status: ContentfulStatusCode, code: string, message: string) {
   return context.json({ error: { code, message } }, status);
+}
+
+/**
+ * Whether this error only says that the client canceled its request, for example by leaving the page.
+ * Anything else that goes wrong in a canceled request is still a real error. The reason is a text that
+ * the server library chose, sometimes with the name of the error in front.
+ */
+function isCancellation(error: Error, { aborted, reason }: AbortSignal): boolean {
+  return aborted && [error.message, String(error)].includes(String(reason));
 }

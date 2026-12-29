@@ -1,11 +1,15 @@
 import { fireEvent, screen } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 import { field, noteOf, sendForm } from '../../testing/forms.ts';
 import { ADA, errorResponse, mockFetch, openApp } from '../../testing/open-app.tsx';
 
 const post = mockFetch({
   setup: { needed: true, publicUrl: 'https://public.example.com' },
   account: null,
+});
+beforeEach(() => {
+  // What the start page asks for afterwards.
+  post.mockImplementation(() => Promise.resolve(Response.json({ data: { projects: [] } })));
 });
 const DETAILS = { Name: 'Ada', Email: 'ada@example.com', Password: 'push the boulder up' };
 
@@ -49,7 +53,7 @@ test('goes to the first of several wrong fields, and keeps what was typed', asyn
   expect(field('Name').value).toBe('Ada');
 });
 
-test('sends the details once, however often someone clicks, and says that Sisyphus is ready', async () => {
+test('sends the details once, however often someone clicks, then opens the start page', async () => {
   let answer!: (response: Response) => void;
   post.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
   await send();
@@ -63,7 +67,8 @@ test('sends the details once, however often someone clicks, and says that Sisyph
 
   answer(Response.json({ account: ADA }));
   await screen.findByRole('heading', { name: 'Sisyphus is ready' });
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Invite people' }));
+  expect(window.location.pathname).toBe('/');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Create your first project' }));
 });
 
 const KEPT = ' What you typed is still here.';

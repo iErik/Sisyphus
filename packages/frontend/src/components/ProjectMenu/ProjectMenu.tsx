@@ -157,10 +157,11 @@ function ProjectSearch({ project, onLeave, onCreate }: ProjectSearchProps) {
       </div>
       {optionCount > 0 && (
         <div role="listbox" id={listId} aria-label="Projects">
-          {found.map(({ id, name, color, prefix }, index) => (
+          {found.map(({ id, name, color, prefix, openIssueCount }, index) => (
             <Link key={id} to="/projects/$prefix" params={{ prefix }} {...optionProps(index)}>
               <ProjectIcon color={color} size={26} />
               <span className="min-w-0 flex-1 truncate">{name}</span>
+              <span className="text-[13px] text-muted">{openIssueCount} open</span>
               {prefix === project.prefix && <Icon name="check" />}
             </Link>
           ))}

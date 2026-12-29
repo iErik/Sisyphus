@@ -4,7 +4,7 @@ import { ADA, mockFetch, openApp, project, server } from '../../testing/open-app
 import { answerProjects } from '../../testing/projects.ts';
 
 const fetchMock = mockFetch();
-const PROJECTS = [project('Boulder', 'BLDR'), project('Field notes', 'FN'), project('Homelab', 'LAB')];
+const PROJECTS = [{ ...project('Boulder', 'BLDR'), openIssueCount: 9 }, project('Field notes', 'FN'), project('Homelab', 'LAB')];
 
 beforeEach(() => {
   // jsdom doesn't have it.
@@ -16,10 +16,11 @@ async function open(projects = PROJECTS) {
   answerProjects(fetchMock, projects);
   openApp('/projects/FN');
   fireEvent.click(await screen.findByRole('button', { name: 'Field notes, project menu' }));
-  await screen.findByRole('option', { name: 'Field notes' });
+  await screen.findByRole('option', { name: /^Field notes/ });
   return screen.getByRole('combobox', { name: 'Find a project' });
 }
-const listOptions = () => screen.queryAllByRole('option').map(({ textContent }) => textContent);
+const nameOf = (option: Element) => option.textContent.replace(/\d+ open$/, '');
+const listOptions = () => screen.queryAllByRole('option').map(nameOf);
 const press = (field: HTMLElement, ...keys: string[]) => {
   for (const key of keys) fireEvent.keyDown(field, { key });
 };
@@ -27,7 +28,7 @@ const press = (field: HTMLElement, ...keys: string[]) => {
 const findCurrent = (field: HTMLElement) => {
   const option = document.getElementById(field.getAttribute('aria-activedescendant') ?? '');
   expect(screen.queryAllByRole('option', { selected: true })).toEqual(option ? [option] : []);
-  return option?.textContent;
+  return option ? nameOf(option) : undefined;
 };
 
 test('lists the projects and the start page, and begins at the open one', async () => {
@@ -36,7 +37,8 @@ test('lists the projects and the start page, and begins at the open one', async 
   expect(document.activeElement).toBe(field);
   expect(findCurrent(field)).toBe('Field notes');
   const marked = screen.getAllByRole('option').filter((option) => option.ariaCurrent === 'page');
-  expect(marked.map(({ textContent }) => textContent)).toEqual(['Field notes']);
+  expect(marked.map(nameOf)).toEqual(['Field notes']);
+  screen.getByText('9 open');
 });
 
 test('moves with the arrow keys, also around the ends', async () => {

@@ -357,11 +357,11 @@ The color of a status. Any status can have any color, so it says nothing about t
 """
 enum StatusColor {
   BLUE
-  CLAY
   GRAY
   GREEN
   ORANGE
   PINK
   PURPLE
+  RED
   YELLOW
 }

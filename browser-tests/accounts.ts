@@ -30,7 +30,6 @@ export async function createAccount(page: Page): Promise<void> {
   await fillInSetup(page);
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByRole('heading', { name: 'Sisyphus is ready' }).waitFor();
-  await page.goto('/');
 }
 
 /** The button that opens the avatar menu. It shows who is signed in. */

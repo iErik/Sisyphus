@@ -13,7 +13,7 @@ export const statusColors = pgEnum('status_color', [
   'orange',
   'pink',
   'purple',
-  'clay',
+  'red',
 ]);
 
 export const statusCategories = pgEnum('status_category', ['not_started', 'active', 'done', 'canceled']);

@@ -22,15 +22,15 @@ type Documents = {
     "\n  mutation CreateResetLink($email: String!) {\n    createResetLink(email: $email) {\n      link\n      resetLink {\n        id\n        email\n        expiresAt\n      }\n    }\n  }\n": typeof types.CreateResetLinkDocument,
     "\n  mutation RevokeResetLink($id: ID!) {\n    revokeResetLink(id: $id) {\n      id\n    }\n  }\n": typeof types.RevokeResetLinkDocument,
     "\n  mutation EmailResetLink($token: String!) {\n    emailResetLink(token: $token) {\n      id\n    }\n  }\n": typeof types.EmailResetLinkDocument,
-    "\n  mutation CreateProject($name: String!, $description: String, $color: ProjectColor!, $prefix: String!) {\n    createProject(name: $name, description: $description, color: $color, prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n    }\n  }\n": typeof types.CreateProjectDocument,
+    "\n  mutation CreateProject($name: String!, $description: String, $color: ProjectColor!, $prefix: String!) {\n    createProject(name: $name, description: $description, color: $color, prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n": typeof types.CreateProjectDocument,
     "\n  query SuggestedPrefix($name: String!) {\n    suggestedPrefix(name: $name)\n  }\n": typeof types.SuggestedPrefixDocument,
     "\n  mutation ChangeMyEmail($email: String!, $currentPassword: String!) {\n    changeMyEmail(email: $email, currentPassword: $currentPassword) {\n      name\n      email\n    }\n  }\n": typeof types.ChangeMyEmailDocument,
     "\n  mutation ChangeMyPassword($newPassword: String!, $currentPassword: String!) {\n    changeMyPassword(newPassword: $newPassword, currentPassword: $currentPassword) {\n      email\n    }\n  }\n": typeof types.ChangeMyPasswordDocument,
     "\n  mutation ChangeMyName($name: String!) {\n    changeMyName(name: $name) {\n      name\n      email\n    }\n  }\n": typeof types.ChangeMyNameDocument,
     "\n  query CanEmailLinks {\n    canEmailLinks\n  }\n": typeof types.CanEmailLinksDocument,
     "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n": typeof types.InvitesDocument,
-    "\n  query Projects {\n    projects {\n      id\n      name\n      color\n      prefix\n    }\n  }\n": typeof types.ProjectsDocument,
-    "\n  query Project($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n    }\n  }\n": typeof types.ProjectDocument,
+    "\n  query Projects {\n    projects {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n": typeof types.ProjectsDocument,
+    "\n  query Project($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n": typeof types.ProjectDocument,
     "\n  query ResetLinks {\n    resetLinks {\n      id\n      email\n      expiresAt\n    }\n  }\n": typeof types.ResetLinksDocument,
     "\n  query ServerInfo {\n    server {\n      version\n      sourceUrl\n    }\n  }\n": typeof types.ServerInfoDocument,
 };
@@ -42,15 +42,15 @@ const documents: Documents = {
     "\n  mutation CreateResetLink($email: String!) {\n    createResetLink(email: $email) {\n      link\n      resetLink {\n        id\n        email\n        expiresAt\n      }\n    }\n  }\n": types.CreateResetLinkDocument,
     "\n  mutation RevokeResetLink($id: ID!) {\n    revokeResetLink(id: $id) {\n      id\n    }\n  }\n": types.RevokeResetLinkDocument,
     "\n  mutation EmailResetLink($token: String!) {\n    emailResetLink(token: $token) {\n      id\n    }\n  }\n": types.EmailResetLinkDocument,
-    "\n  mutation CreateProject($name: String!, $description: String, $color: ProjectColor!, $prefix: String!) {\n    createProject(name: $name, description: $description, color: $color, prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n    }\n  }\n": types.CreateProjectDocument,
+    "\n  mutation CreateProject($name: String!, $description: String, $color: ProjectColor!, $prefix: String!) {\n    createProject(name: $name, description: $description, color: $color, prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n": types.CreateProjectDocument,
     "\n  query SuggestedPrefix($name: String!) {\n    suggestedPrefix(name: $name)\n  }\n": types.SuggestedPrefixDocument,
     "\n  mutation ChangeMyEmail($email: String!, $currentPassword: String!) {\n    changeMyEmail(email: $email, currentPassword: $currentPassword) {\n      name\n      email\n    }\n  }\n": types.ChangeMyEmailDocument,
     "\n  mutation ChangeMyPassword($newPassword: String!, $currentPassword: String!) {\n    changeMyPassword(newPassword: $newPassword, currentPassword: $currentPassword) {\n      email\n    }\n  }\n": types.ChangeMyPasswordDocument,
     "\n  mutation ChangeMyName($name: String!) {\n    changeMyName(name: $name) {\n      name\n      email\n    }\n  }\n": types.ChangeMyNameDocument,
     "\n  query CanEmailLinks {\n    canEmailLinks\n  }\n": types.CanEmailLinksDocument,
     "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n": types.InvitesDocument,
-    "\n  query Projects {\n    projects {\n      id\n      name\n      color\n      prefix\n    }\n  }\n": types.ProjectsDocument,
-    "\n  query Project($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n    }\n  }\n": types.ProjectDocument,
+    "\n  query Projects {\n    projects {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n": types.ProjectsDocument,
+    "\n  query Project($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n": types.ProjectDocument,
     "\n  query ResetLinks {\n    resetLinks {\n      id\n      email\n      expiresAt\n    }\n  }\n": types.ResetLinksDocument,
     "\n  query ServerInfo {\n    server {\n      version\n      sourceUrl\n    }\n  }\n": types.ServerInfoDocument,
 };
@@ -86,7 +86,7 @@ export function graphql(source: "\n  mutation EmailResetLink($token: String!) {\
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateProject($name: String!, $description: String, $color: ProjectColor!, $prefix: String!) {\n    createProject(name: $name, description: $description, color: $color, prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n    }\n  }\n"): typeof import('./graphql').CreateProjectDocument;
+export function graphql(source: "\n  mutation CreateProject($name: String!, $description: String, $color: ProjectColor!, $prefix: String!) {\n    createProject(name: $name, description: $description, color: $color, prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n"): typeof import('./graphql').CreateProjectDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -114,11 +114,11 @@ export function graphql(source: "\n  query Invites {\n    invites {\n      id\n 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query Projects {\n    projects {\n      id\n      name\n      color\n      prefix\n    }\n  }\n"): typeof import('./graphql').ProjectsDocument;
+export function graphql(source: "\n  query Projects {\n    projects {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n"): typeof import('./graphql').ProjectsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query Project($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n    }\n  }\n"): typeof import('./graphql').ProjectDocument;
+export function graphql(source: "\n  query Project($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      name\n      color\n      prefix\n      openIssueCount\n    }\n  }\n"): typeof import('./graphql').ProjectDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

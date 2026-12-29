@@ -1,0 +1,1 @@
+ALTER TYPE "public"."status_color" RENAME VALUE 'clay' TO 'red';

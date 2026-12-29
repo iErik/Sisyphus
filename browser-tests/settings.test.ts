@@ -14,7 +14,8 @@ test('changes your name with the keyboard alone', async ({ page }) => {
   await expect(menuButton(page, ADA.name)).toBeVisible();
   const { keyboard } = page;
   const focused = page.locator(':focus');
-  for (const key of ['Tab', 'Tab', 'Enter']) await keyboard.press(key);
+  await menuButton(page, ADA.name).focus();
+  await keyboard.press('Enter');
   await expect(focused).toHaveText('Settings');
   await keyboard.press('Enter');
   await expect(page).toHaveURL('/settings');

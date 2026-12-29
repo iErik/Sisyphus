@@ -50,10 +50,10 @@ describe('creating a project', () => {
       statuses: [
         { name: 'Backlog', category: 'NOT_STARTED', color: 'GRAY' },
         { name: 'To do', category: 'NOT_STARTED', color: 'BLUE' },
-        { name: 'In progress', category: 'ACTIVE', color: 'ORANGE' },
+        { name: 'In progress', category: 'ACTIVE', color: 'YELLOW' },
         { name: 'In review', category: 'ACTIVE', color: 'PURPLE' },
         { name: 'Done', category: 'DONE', color: 'GREEN' },
-        { name: 'Canceled', category: 'CANCELED', color: 'CLAY' },
+        { name: 'Canceled', category: 'CANCELED', color: 'RED' },
       ],
     });
   });

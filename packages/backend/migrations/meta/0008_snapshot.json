@@ -1,5 +1,5 @@
 {
-  "id": "82e0cf7d-fdae-4d81-af6a-2e07a5af782b",
+  "id": "9bb93750-553f-4874-999b-67d56c8def41",
   "prevId": "ff85cb17-57b5-4b89-9b46-1ba453470761",
   "version": "7",
   "dialect": "postgresql",
@@ -997,13 +997,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
-        },
-        "order_version": {
-          "name": "order_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
         }
       },
       "indexes": {},
@@ -1189,7 +1182,7 @@
         "orange",
         "pink",
         "purple",
-        "clay"
+        "red"
       ]
     }
   },
