@@ -17,7 +17,7 @@ export function ArchivedStrip({ project, messageRef }: ArchivedStripProps) {
   const restore = useRestore(project);
   return (
     <Strip kind="locked">
-      <p ref={messageRef} tabIndex={-1} className="flex-1 py-2 pr-3 text-muted outline-none">
+      <p ref={messageRef} tabIndex={-1} className="grow py-2 pr-3 text-muted outline-none">
         <strong className="mr-1.5 font-semibold text-primary">This project is archived.</strong> You can read its
         issues, but not change them.
       </p>
