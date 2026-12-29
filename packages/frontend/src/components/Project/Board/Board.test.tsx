@@ -64,7 +64,7 @@ test('shows more issues of a column, and moves the focus to the first new one', 
   button.focus();
   fireEvent.click(button);
   await waitFor(() => {
-    expect(document.activeElement?.textContent).toContain('Push 4');
+    expect(document.activeElement).toBe(column('To do').getAllByRole('listitem')[3]);
   });
   expect(cardsOf('To do')).toHaveLength(5);
   expect(screen.queryByRole('button', { name: /^Show more/ })).toBeNull();

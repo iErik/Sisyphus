@@ -164,6 +164,9 @@ test('switches to the list and collapses groups also when the browser stores not
 test('shows more issues until there are no others, and moves the focus to the first new one', async () => {
   const { asked } = await openList([status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5, 6, 7))]);
   expect(rowsOf('To do')).toEqual(ids(1, 2, 3));
+  fireEvent.click(group('To do'));
+  expect(screen.queryByRole('button', { name: MORE })).toBeNull();
+  fireEvent.click(group('To do'));
   for (const [first, last] of [[4, 6], [7, 7]] as const) {
     const button = screen.getByRole('button', { name: MORE });
     button.focus();
