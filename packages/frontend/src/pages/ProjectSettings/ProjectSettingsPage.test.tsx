@@ -275,6 +275,28 @@ test('archives a project after a confirmation, and restores it without one', asy
   expect(sent).toEqual([{ name: 'ArchiveProject', id: 'BLDR' }, { name: 'RestoreProject', id: 'BLDR' }]);
 });
 
+test('changes the project menu at once, without waiting for the list', async () => {
+  await openSettings();
+  press('Boulder, project menu');
+  await screen.findByRole('option', { name: /^Boulder/ });
+  press('Boulder, project menu');
+  const answer = fetchMock.getMockImplementation();
+  fetchMock.mockImplementation((url, init) =>
+    readQuery(init).name === 'Projects' ? new Promise(() => undefined) : (answer?.(url, init) ?? Promise.reject(new Error())),
+  );
+  press('Archive project');
+  confirm();
+  await screen.findByText(ARCHIVED);
+  press('Boulder, project menu');
+  screen.getByRole('option', { name: /^Homelab/ });
+  expect(screen.queryByRole('option', { name: /^Boulder/ })).toBeNull();
+  press('Boulder, project menu');
+  press('Restore');
+  await screen.findByRole('button', { name: SAVE });
+  press('Boulder, project menu');
+  screen.getByRole('option', { name: /^Boulder/ });
+});
+
 test('says why archiving failed, stays open meanwhile, and archives once', async () => {
   const waiting = Promise.withResolvers<object>();
   const { sent } = await openSettings({ refusals: ['lost', waiting.promise] });
