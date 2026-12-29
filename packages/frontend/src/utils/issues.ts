@@ -170,11 +170,3 @@ export function groupsOf(statuses: StatusWithIssues[]): StatusWithIssues[] {
     return category === 'NOT_STARTED' ? found.reverse() : found;
   });
 }
-
-const TITLE_LOOKS: Partial<Record<StatusWithIssues['category'], string>> = {
-  DONE: 'text-muted',
-  CANCELED: 'text-muted line-through',
-};
-
-/** How the title of an issue looks wherever it's listed, because any status can have any color. */
-export const titleLookOf = (category: StatusWithIssues['category']) => TITLE_LOOKS[category] ?? '';

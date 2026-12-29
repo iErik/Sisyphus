@@ -19,7 +19,7 @@ export function ProjectPage() {
   const { prefix } = useParams({ from: '/app/projects/$prefix' });
   const project = useProject(prefix);
   const issues = useQuery(issuesQuery(useApi(), prefix));
-  const { view, choose } = useProjectView(project.data?.id);
+  const { view, choose } = useProjectView(prefix);
   const { isLost, isTrying, tryAgain } = useConnection([project, issues]);
   // Only the project's own answer says that it doesn't exist.
   if (project.error instanceof RequestError && project.error.code === 'NOT_FOUND') return <NotFoundPage />;
@@ -30,6 +30,7 @@ export function ProjectPage() {
     isFetching: isTrying,
     refetch: () => Promise.all([project, issues].filter(({ data }) => !data).map((query) => query.refetch())),
   };
+  const isLoading = !page.data && !isLost && page.isFetching;
   // The page's main heading, unless the project's name already is.
   const NotLoadedHeading = project.data ? 'h2' : 'h1';
   return (
@@ -41,14 +42,15 @@ export function ProjectPage() {
       ) : (
         <LoadStatus query={page} loading="Loading the issues…" isLoadingHidden />
       )}
-      {project.data && <ViewSwitch view={view} onChoose={choose} />}
+      {/* Without issues or their shapes, there's nothing to switch. */}
+      {project.data && (page.data ?? isLoading) && <ViewSwitch view={view} onChoose={choose} />}
       {!page.data && isLost && (
         <div className="grid flex-1 place-content-center text-center">
           <NotLoadedHeading className="text-base font-semibold">This page isn’t loaded yet</NotLoadedHeading>
           <p className="mt-1.5 text-muted">It appears here as soon as the server can be reached.</p>
         </div>
       )}
-      {!page.data && !isLost && page.isFetching && (view === 'board' ? <BoardPlaceholder /> : <ListPlaceholder />)}
+      {isLoading && (view === 'board' ? <BoardPlaceholder /> : <ListPlaceholder />)}
       {page.data && view === 'board' && <Board key={page.data.id} statuses={page.data.statuses} prefix={prefix} />}
       {/* Another project starts over with its own collapsed groups. */}
       {page.data && view === 'list' && <IssueList key={page.data.id} project={page.data} prefix={prefix} />}

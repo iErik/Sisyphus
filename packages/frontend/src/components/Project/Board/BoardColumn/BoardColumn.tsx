@@ -26,7 +26,7 @@ export function BoardColumn({ status, prefix }: BoardColumnProps) {
         role="group"
         aria-labelledby={id}
         // Scrolls with the keyboard, which no card can do yet.
-        tabIndex={hasIssues ? 0 : undefined}
+        tabIndex={hasIssues ? 0 : -1}
         className="-mx-1 mt-1 min-h-0 flex-1 overflow-y-auto rounded-[22px] p-1 -outline-offset-2 outline-primary scrollbar-quiet focus-visible:outline-2"
       >
         {hasIssues && (

@@ -1,6 +1,7 @@
 import type { StatusColor } from '../../../../graphql/graphql.ts';
-import { titleLookOf, type ListedIssue, type StatusWithIssues } from '../../../../utils/issues.ts';
+import type { ListedIssue, StatusWithIssues } from '../../../../utils/issues.ts';
 import { Assignee } from '../../Assignee/Assignee.tsx';
+import { IssueTitle } from '../../IssueTitle/IssueTitle.tsx';
 import { PriorityIcon } from '../../PriorityIcon/PriorityIcon.tsx';
 
 /** What `bg-card-glow` and `border-card-glow` take their color from. */
@@ -31,7 +32,9 @@ export function IssueCard({ issue: { id, title, priority, assignee }, status: { 
       <div className="flex items-center justify-between text-xs text-muted">
         {id} <PriorityIcon priority={priority} />
       </div>
-      <p className={`mt-2.25 font-medium wrap-anywhere ${titleLookOf(category)}`}>{title}</p>
+      <p className="mt-2.25 font-medium wrap-anywhere">
+        <IssueTitle title={title} category={category} />
+      </p>
       {assignee && (
         <div className="mt-3 flex justify-end">
           <Assignee account={assignee} size={20} />

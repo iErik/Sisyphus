@@ -1,6 +1,7 @@
-import { titleLookOf, type ListedIssue, type StatusWithIssues } from '../../../../utils/issues.ts';
+import type { ListedIssue, StatusWithIssues } from '../../../../utils/issues.ts';
 import { ROW_PROPS } from '../../../../utils/row-keys.ts';
 import { Assignee } from '../../Assignee/Assignee.tsx';
+import { IssueTitle } from '../../IssueTitle/IssueTitle.tsx';
 import { PriorityIcon } from '../../PriorityIcon/PriorityIcon.tsx';
 
 interface IssueRowProps {
@@ -17,7 +18,9 @@ export function IssueRow({ issue: { id, title, priority, assignee }, category }:
     >
       <PriorityIcon priority={priority} />
       <span className="min-w-16 shrink-0 text-xs text-muted">{id}</span>
-      <span className={`min-w-0 flex-1 truncate ${titleLookOf(category)}`}>{title}</span>
+      <span className="min-w-0 flex-1 truncate">
+        <IssueTitle title={title} category={category} />
+      </span>
       {assignee && <Assignee account={assignee} size={22} />}
     </li>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useRef, type RefObject } from 'react';
 import { useMoreIssues, type StatusWithIssues } from '../../../utils/issues.ts';
 import { Button } from '../../Button/Button.tsx';
 import { Notice } from '../../Notice/Notice.tsx';
@@ -17,20 +17,27 @@ interface ShowMoreProps {
 export function ShowMore({ status, prefix, listRef, fallbackRef, isHidden = false }: ShowMoreProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const more = useMoreIssues(prefix, status);
-  const { isSuccess, variables: before = 0 } = more;
-
-  // Runs once whenever it has succeeded, and never for a refresh.
-  useEffect(() => {
-    if (!isSuccess) return;
+  const { isSuccess, isError, reset, variables: before = 0 } = more;
+  const isGone = isHidden || status.issues.next === null;
+  const moveFocus = useEffectEvent(() => {
+    if (isHidden) return;
     // Someone may have gone elsewhere meanwhile. Without the button, nothing has the focus.
     const focused = document.activeElement;
     if (focused !== document.body && focused !== buttonRef.current) return;
     // The first new one is what someone wants to read next. There's none if others were deleted.
     const firstNew = listRef.current?.children[before] as HTMLElement | undefined;
     (firstNew ?? buttonRef.current ?? fallbackRef.current)?.focus();
-  }, [isSuccess, before, listRef, fallbackRef]);
+  });
+  // Runs once whenever it has succeeded, and never for a refresh.
+  useEffect(() => {
+    if (isSuccess) moveFocus();
+  }, [isSuccess, before]);
+  // So that an old error doesn't come back with the button.
+  useEffect(() => {
+    if (isGone && isError) reset();
+  }, [isGone, isError, reset]);
 
-  if (isHidden || status.issues.next === null) return null;
+  if (isGone) return null;
   return (
     <div className="grid justify-items-start gap-2 px-3.5 py-2">
       {more.error && <Notice kind="error" message={more.error.message} />}
