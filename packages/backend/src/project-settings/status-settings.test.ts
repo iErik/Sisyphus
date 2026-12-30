@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, ne } from 'drizzle-orm';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { accounts } from '../accounts/accounts-tables.ts';
 import type { Account } from '../accounts/accounts.ts';
@@ -51,12 +51,12 @@ const change = (id: string, changes: object, as = headers) =>
 const problemOf = ({ errors }: Answer) => errors?.map(({ message, extensions }) => [extensions.code, message])[0];
 const codeOf = (answer: Answer) => problemOf(answer)?.[0];
 
-/** The statuses of a project, in the order that the API gives them. */
-async function list(prefix = 'SIS') {
-  const query = 'query ($prefix: String!) { project(prefix: $prefix) { statuses { id name color isBacklog } } }';
-  return (await send(query, { prefix })).data?.project.statuses ?? [];
+/** The statuses of Sisyphus, in the order that the API gives them. */
+async function list() {
+  const query = '{ project(prefix: "SIS") { statuses { id name color isBacklog } } }';
+  return (await send(query, {})).data?.project.statuses ?? [];
 }
-const names = async (prefix?: string) => (await list(prefix)).map(({ name }) => name);
+const names = async () => (await list()).map(({ name }) => name);
 async function idOf(name: string) {
   const id = (await list()).find((status) => status.name === name)?.id;
   if (!id) throw new Error(`There is no status ${name}`);
@@ -75,7 +75,9 @@ describe('adding a status', () => {
     const { data } = await add({ category, name: ' New ' });
     expect(data?.status).toMatchObject({ name: 'New', category, color, isBacklog: false });
     expect(await names()).toEqual(FIRST.toSpliced(place, 0, 'New'));
-    expect(await names('ZEUS')).toEqual(FIRST);
+    // The other project keeps its positions, from 0 to 5.
+    const others = await database.select().from(statuses).where(ne(statuses.projectId, projectId));
+    expect(others.map((status) => status.position).toSorted()).toEqual([...FIRST.keys()]);
   });
 
   test('takes another color, and also fills a category without statuses', async () => {
@@ -114,9 +116,9 @@ describe('changing a status', () => {
     const same = { id, category: 'ACTIVE', isBacklog: false };
     expect((await change(id, { name: ' Checking ' })).data?.status).toEqual({ ...same, name: 'Checking', color: 'PURPLE' });
     expect((await change(id, { color: 'PINK' })).data?.status).toEqual({ ...same, name: 'Checking', color: 'PINK' });
-    const { data } = await change(id, { name: 'in REVIEW', color: 'BLUE' });
-    expect(data?.status).toEqual({ ...same, name: 'in REVIEW', color: 'BLUE' });
-    const after = before.map((status) => (status.id === id ? { ...status, name: 'in REVIEW', color: 'BLUE' } : status));
+    const { data } = await change(id, { name: 'CHECKING', color: 'BLUE' });
+    expect(data?.status).toEqual({ ...same, name: 'CHECKING', color: 'BLUE' });
+    const after = before.map((status) => (status.id === id ? { ...status, name: 'CHECKING', color: 'BLUE' } : status));
     expect(await list()).toEqual(after);
     for (const nothing of [{}, { name: null, color: null }]) expect((await change(id, nothing)).data?.status).toEqual(data?.status);
     expect(await list()).toEqual(after);
