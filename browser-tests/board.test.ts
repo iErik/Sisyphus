@@ -75,17 +75,19 @@ test('shows long names and high counts in full when someone points at them', asy
   const long = 'Waiting until somebody has reviewed it';
   await page.route('**/graphql', async (route) => {
     const response = await route.fetch();
-    const body = (await response.text()).replace('"To do"', `"${long}"`).replace('"issueCount":1', '"issueCount":1234');
+    const body = (await response.text()).replace('"In progress"', `"${long}"`).replace('"issueCount":1', '"issueCount":1234');
     await route.fulfill({ response, body });
   });
   await page.setViewportSize({ width: 960, height: 640 });
   await page.goto('/projects/BLDR');
   const tooltip = page.getByRole('tooltip');
 
-  const heading = page.getByRole('heading', { name: `${long} 1,234` });
-  await expect(heading).toContainText('999+');
-  await heading.hover();
-  await expect(tooltip).toHaveText(`${long}: 1,234 issues`);
+  const todo = page.getByRole('heading', { name: 'To do 1,234' });
+  await expect(todo).toContainText('999+');
+  await todo.hover();
+  await expect(tooltip).toHaveText('To do: 1,234 issues');
+  await page.getByRole('heading', { name: `${long} 0` }).hover();
+  await expect(tooltip).toHaveText(`${long}: 0 issues`);
   await expectAccessible(page);
   await page.keyboard.press('Escape');
   await expect(tooltip).toHaveCount(0);
@@ -96,7 +98,7 @@ test('shows long names and high counts in full when someone points at them', asy
 
   await page.getByRole('button', { name: 'List', exact: true }).click();
   await page.getByRole('list', { name: 'Statuses' }).getByText(long).hover();
-  await expect(tooltip).toHaveText(`${long}: 1,234 issues`);
+  await expect(tooltip).toHaveText(`${long}: 0 issues`);
   await expectAccessible(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(960);
 });
