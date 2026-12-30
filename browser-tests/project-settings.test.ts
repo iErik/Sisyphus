@@ -1,8 +1,15 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
 import { createAccount, GRACE, inviteGrace, signIn } from './accounts.ts';
 import { test } from './installation.ts';
 import { createIssue, createProject } from './projects.ts';
+
+async function archiveProject(page: Page, prefix: string) {
+  await page.goto(`/projects/${prefix}/settings`);
+  await page.getByRole('button', { name: 'Archive project' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive project' }).click();
+  await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible();
+}
 
 test('changes a project with the keyboard alone, until its first issue locks the prefix', async ({ page }) => {
   await createAccount(page);
@@ -89,10 +96,7 @@ test('archives and restores a project with the keyboard alone', async ({ page })
 test('shows members an archived project without a way to restore it', async ({ page }) => {
   await createAccount(page);
   await createProject(page, 'Boulder', 'BLDR');
-  await page.goto('/projects/BLDR/settings');
-  await page.getByRole('button', { name: 'Archive project' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Archive project' }).click();
-  await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible();
+  await archiveProject(page, 'BLDR');
   await inviteGrace(page);
   await page.goto('/projects/BLDR');
   await signIn(page, GRACE);
@@ -105,10 +109,7 @@ test('finds archived projects again with the keyboard alone', async ({ page }) =
   await createAccount(page);
   for (const [name, prefix] of [['Boulder', 'BLDR'], ['Kitchen', 'KIT']] as const) {
     await createProject(page, name, prefix);
-    await page.goto(`/projects/${prefix}/settings`);
-    await page.getByRole('button', { name: 'Archive project' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Archive project' }).click();
-    await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible();
+    await archiveProject(page, prefix);
   }
   const { keyboard } = page;
   const focused = page.locator(':focus');

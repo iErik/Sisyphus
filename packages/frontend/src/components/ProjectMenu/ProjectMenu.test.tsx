@@ -209,6 +209,43 @@ test('restores projects one after the other, and goes back after the last', asyn
   expect(window.location.pathname).toBe('/projects/FN');
 });
 
+test('keeps the focus, and the search, when others archive and restore projects meanwhile', async () => {
+  const old = archivedProject('Old website', 'OLD');
+  const kitchen = archivedProject('Kitchen', 'KIT');
+  const field = await open([...PROJECTS, old, kitchen]);
+  const refresh = (change: () => void) => {
+    change();
+    window.dispatchEvent(new Event('visibilitychange'));
+  };
+  press(field, 'ArrowUp');
+  while (findCurrent(field) !== ARCHIVED) press(field, 'ArrowDown');
+  press(field, 'Enter');
+  refresh(() => {
+    kitchen.archivedAt = null;
+  });
+  await waitFor(() => {
+    expect(screen.queryByText('Kitchen')).toBeNull();
+  });
+  screen.getByRole('button', { name: 'Restore Old website' }).focus();
+  refresh(() => {
+    [old.archivedAt, kitchen.archivedAt] = [null, '2026-12-01T00:00:00.000Z'];
+  });
+  await screen.findByText('Kitchen');
+  expect(document.activeElement).toBe(backButton());
+
+  refresh(() => {
+    kitchen.archivedAt = null;
+  });
+  const search = await screen.findByRole('combobox');
+  refresh(() => {
+    old.archivedAt = '2026-12-01T00:00:00.000Z';
+  });
+  await waitFor(() => {
+    expect(listOptions()).toContain(ARCHIVED);
+  });
+  expect(document.activeElement).toBe(search);
+});
+
 test('says why restoring failed, next to the project', async () => {
   const list = await openArchived();
   fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));

@@ -137,6 +137,8 @@ test.each(['admin', 'member'] as const)('if every project is archived, shows the
   answerProjects(fetchMock, [archivedProject('Kitchen', 'KIT'), archivedProject('Old website', 'OLD')]);
   openApp();
   await screen.findByRole('heading', { name: 'Archived projects' });
+  // The other list would be empty.
+  expect(screen.getAllByRole('list')).toHaveLength(1);
   expect(screen.getAllByRole('link', { name: /Kitchen|Old/ }).map((link) => link.textContent)).toEqual([
     'Kitchen',
     'Old website',

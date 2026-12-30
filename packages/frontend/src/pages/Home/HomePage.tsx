@@ -62,21 +62,23 @@ export function HomePage() {
             )}
           </div>
           <LoadStatus query={projects} loading="Loading projects…" />
-          <ul>
-            {active.map(({ id, name, color, prefix, openIssueCount }) => (
-              <li key={id}>
-                <Link
-                  to="/projects/$prefix"
-                  params={{ prefix }}
-                  className="flex h-11.5 items-center gap-3 rounded-[18px] px-3.5 outline-primary hover:bg-menu-highlight focus-visible:outline-2"
-                >
-                  <ProjectIcon color={color} size={26} />
-                  <span className="min-w-0 flex-1 truncate">{name}</span>
-                  <span className="text-[13px] text-muted">{openIssueCount} open</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          {active.length > 0 && (
+            <ul>
+              {active.map(({ id, name, color, prefix, openIssueCount }) => (
+                <li key={id}>
+                  <Link
+                    to="/projects/$prefix"
+                    params={{ prefix }}
+                    className="flex h-11.5 items-center gap-3 rounded-[18px] px-3.5 outline-primary hover:bg-menu-highlight focus-visible:outline-2"
+                  >
+                    <ProjectIcon color={color} size={26} />
+                    <span className="min-w-0 flex-1 truncate">{name}</span>
+                    <span className="text-[13px] text-muted">{openIssueCount} open</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
           {isAllArchived && (
             <>
               <h2 className="mb-1.5 px-3.5 text-muted">Archived projects</h2>

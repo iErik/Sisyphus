@@ -25,8 +25,9 @@ export function ProjectMenu({ project }: ProjectMenuProps) {
   // Asks before the menu opens, so that the projects are there at once.
   const { data } = useQuery(projectsQuery(useApi()));
   const { archived } = splitProjects(data);
-  // Once the last one is restored, there's nothing to show.
   const showsArchived = wantsArchived && archived.length > 0;
+  // Once the last one is restored, it's back to the others, also if another is archived later.
+  if (wantsArchived && !showsArchived) setWantsArchived(false);
   const leave = () => {
     setIsOpen(false);
   };
@@ -127,9 +128,11 @@ function ProjectSearch({ project, onLeave, onCreate, onShowArchived }: ProjectSe
     [name, prefix].some((text) => text.toLowerCase().includes(wanted)),
   );
   const hasArchived = archived.length > 0;
-  const archivedIndex = found.length + (isAdmin ? 3 : 2);
+  // Home, the settings and, for admins, a new project.
+  const ownCount = isAdmin ? 3 : 2;
+  const archivedIndex = found.length + ownCount;
   // Only without a search, so that Enter never leads there when no project matches.
-  const optionCount = wanted ? found.length : archivedIndex + (hasArchived ? 1 : 0);
+  const optionCount = wanted ? found.length : found.length + ownCount + (hasArchived ? 1 : 0);
   const openIndex = wanted ? 0 : found.findIndex(({ prefix }) => prefix === project.prefix);
   // The list can get shorter when it's refreshed.
   const current = Math.min(chosen ?? Math.max(openIndex, 0), optionCount - 1);

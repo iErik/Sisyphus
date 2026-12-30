@@ -13,9 +13,9 @@ interface ArchivedViewProps {
 export function ArchivedView({ projects, onBack, onLeave }: ArchivedViewProps) {
   const backRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    // Also when a restored project took the focus with it.
+    // Also when a project that's gone took the focus with it, even if another took its place.
     if (document.activeElement === document.body) backRef.current?.focus();
-  }, [projects.length]);
+  }, [projects]);
   return (
     <>
       <button
