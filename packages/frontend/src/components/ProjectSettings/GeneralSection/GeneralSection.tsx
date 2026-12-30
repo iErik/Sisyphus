@@ -11,24 +11,24 @@ import { Button } from '../../Button/Button.tsx';
 import { ColorChoice } from '../../ColorChoice/ColorChoice.tsx';
 import { Notice } from '../../Notice/Notice.tsx';
 import { PageSection } from '../../PageSection/PageSection.tsx';
+import { TextArea } from '../../TextArea/TextArea.tsx';
 import { TextField } from '../../TextField/TextField.tsx';
 
 const ChangeProject = graphql(`
-  mutation ChangeProject($id: ID!, $name: String, $color: ProjectColor, $prefix: String) {
-    changeProject(id: $id, name: $name, color: $color, prefix: $prefix) {
-      ...ProjectFields
-      hasIssues
+  mutation ChangeProject($id: ID!, $name: String, $description: String, $color: ProjectColor, $prefix: String) {
+    changeProject(id: $id, name: $name, description: $description, color: $color, prefix: $prefix) {
+      ...ProjectSettingsFields
     }
   }
 `);
 
-type Details = Pick<ProjectSettings, 'name' | 'color' | 'prefix'>;
+type Details = Pick<ProjectSettings, 'name' | 'color' | 'prefix'> & { description: string };
 
 interface GeneralSectionProps {
   project: ProjectSettings;
 }
 
-/** The name, icon and prefix of a project, which are saved together. */
+/** The name, description, icon and prefix of a project, which are saved together. */
 export function GeneralSection({ project }: GeneralSectionProps) {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -61,10 +61,12 @@ export function GeneralSection({ project }: GeneralSectionProps) {
   // Also when someone left the page meanwhile and came back.
   const isSaving = useIsMutating({ mutationKey: changeKey }) > 0;
 
-  const { name = project.name, color = project.color } = typed;
+  const stored = project.description ?? '';
+  const { name = project.name, description = stored, color = project.color } = typed;
   const prefix = (project.hasIssues ? undefined : typed.prefix) ?? project.prefix;
   const changes: Partial<Details> = {
     ...(name.trim() !== project.name && { name: name.trim() }),
+    ...(description.trim() !== stored && { description: description.trim() }),
     ...(color !== project.color && { color }),
     ...(prefix.trim().toUpperCase() !== project.prefix && { prefix: prefix.trim() }),
   };
@@ -109,6 +111,15 @@ export function GeneralSection({ project }: GeneralSectionProps) {
             edit({ name: target.value });
           }}
           error={errors.name}
+        />
+        <TextArea
+          label="Description (optional)"
+          name="description"
+          value={description}
+          onChange={({ target }) => {
+            edit({ description: target.value });
+          }}
+          error={errors.description}
         />
         <ColorChoice
           color={color}

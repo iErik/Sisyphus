@@ -104,11 +104,19 @@ export function listProject(queryClient: QueryClient, project: Project): void {
 
 const sortByName = (projects: Project[]) => projects.sort((one, other) => one.name.localeCompare(other.name));
 
+// Whatever changes a project asks for all of this, because `updateProject` replaces what the page knows.
+graphql(`
+  fragment ProjectSettingsFields on Project {
+    ...ProjectFields
+    description
+    hasIssues
+  }
+`);
+
 const ProjectSettings = graphql(`
   query ProjectSettings($prefix: String!) {
     project(prefix: $prefix) {
-      ...ProjectFields
-      hasIssues
+      ...ProjectSettingsFields
     }
   }
 `);

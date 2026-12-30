@@ -30,6 +30,16 @@ test('changes a project with the keyboard alone, until its first issue locks the
   await page.getByLabel('Name').focus();
   await keyboard.press('ControlOrMeta+a');
   await keyboard.type('Rolling stone');
+  await keyboard.press('Tab');
+  await expect(focused).toHaveAccessibleName('Description (optional)');
+  // It grows with its text up to ten lines, and then scrolls.
+  const height = async () => (await focused.boundingBox())?.height;
+  expect(await height()).toBe(84);
+  await keyboard.type(['Up the hill', ...Array<string>(4).fill('and down')].join('\n'));
+  expect(await height()).toBeGreaterThan(84);
+  for (let line = 1; line <= 10; line += 1) await keyboard.press('Enter');
+  expect(await height()).toBe(220);
+  await expectAccessible(page);
   for (const key of ['Tab', 'ArrowRight', 'Tab']) await keyboard.press(key);
   await expect(focused).toHaveAccessibleName('Issue prefix');
   await keyboard.type('roll');
@@ -41,6 +51,7 @@ test('changes a project with the keyboard alone, until its first issue locks the
 
   await createIssue(page, 'ROLL', 'Push');
   await page.reload();
+  await expect(page.getByLabel('Description (optional)')).toHaveValue(/^Up the hill\n(and down\n){3}and down$/);
   await expect(page.getByLabel('Issue prefix')).not.toBeEditable();
   await expect(page.getByText('because this project already has issues')).toBeVisible();
   await expectAccessible(page);
@@ -51,12 +62,17 @@ test('changes a project with the keyboard alone, until its first issue locks the
 test('shows members the settings of a project, read-only', async ({ page }) => {
   await createAccount(page);
   await createProject(page, 'Boulder', 'BLDR');
+  await page.goto('/projects/BLDR/settings');
+  await page.getByLabel('Description (optional)').fill('Up the hill');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Saved')).toBeVisible();
   await inviteGrace(page);
   await page.goto('/projects/bldr/settings');
   await signIn(page, GRACE);
   await expect(page).toHaveURL('/projects/BLDR/settings');
   await expect(page.getByText('Only admins can change project settings.')).toBeVisible();
-  await expect(page.getByLabel('Name')).not.toBeEditable();
+  for (const name of ['Name', 'Description']) await expect(page.getByLabel(name)).not.toBeEditable();
+  await expect(page.getByLabel('Description')).toHaveValue('Up the hill');
   await expectAccessible(page);
 });
 

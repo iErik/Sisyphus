@@ -36,8 +36,8 @@ interface Answer {
   errors?: { message: string; extensions: { code: string } }[];
 }
 const change = async (changes: object, as = headers) => {
-  const query = `mutation ($id: ID!, $name: String, $color: ProjectColor, $prefix: String) {
-    changeProject(id: $id, name: $name, color: $color, prefix: $prefix) { id name color prefix description hasIssues }
+  const query = `mutation ($id: ID!, $name: String, $description: String, $color: ProjectColor, $prefix: String) {
+    changeProject(id: $id, name: $name, description: $description, color: $color, prefix: $prefix) { id name color prefix description hasIssues }
   }`;
   return (await (await ask(query, as, { id, ...changes })).json()) as Answer;
 };
@@ -53,7 +53,7 @@ describe('changing a project', () => {
     expect((await addIssue('BLDR')).number).toBe(1);
   });
 
-  test.each([{}, { name: null, color: null, prefix: null }, { name: 'Sisyphus', color: 'BLUE', prefix: 'sis' }])(
+  test.each([{}, { name: null, description: null, color: null, prefix: null }, { description: ' Uphill. ' }, { name: 'Sisyphus', color: 'BLUE', prefix: 'sis' }])(
     'changes nothing with %j',
     async (changes) => {
       const before = await read();
@@ -65,6 +65,8 @@ describe('changing a project', () => {
   test.each([
     ['name', { name: ' ' }],
     ['name', { name: 'a\nb' }],
+    ['description', { description: 'a'.repeat(1001) }],
+    ['description', { description: 'a\0' }],
     ['issue prefix', { prefix: 'S' }],
     ['issue prefix', { prefix: 'ß' }],
   ])('refuses a wrong %s, and saves nothing', async (field, wrong) => {
@@ -72,6 +74,14 @@ describe('changing a project', () => {
     const [code, message] = problemOf(await change({ color: 'PINK', ...wrong })) ?? [];
     expect([code, message]).toEqual(['INVALID_INPUT', expect.stringContaining(`The ${field} must`)]);
     expect(await read()).toEqual(before);
+  });
+
+  test('changes the description, removes an empty one, and keeps the rest', async () => {
+    const before = await read();
+    for (const [typed, stored] of [[' Uphill,\nagain. ', 'Uphill,\nagain.'], [' \n', null], ['', null]] as const) {
+      expect((await change({ description: typed })).data?.changeProject).toMatchObject({ name: 'Sisyphus', description: stored });
+      expect(await read()).toEqual({ ...before, description: stored });
+    }
   });
 
   test('names the project that has the prefix, also an archived one, and saves nothing', async () => {
@@ -95,7 +105,7 @@ describe('changing a project', () => {
     expect(codeOf(await change({ id: '\0', name: 'Boulder' }))).toBe('NOT_FOUND');
   });
 
-  test.each([{ name: 'Boulder' }, { color: 'PINK' }, { prefix: 'BLDR' }])('refuses a member %j', async (changes) => {
+  test.each([{ name: 'Boulder' }, { description: '' }, { color: 'PINK' }, { prefix: 'BLDR' }])('refuses a member %j', async (changes) => {
     const before = await read();
     await database.update(accounts).set({ role: 'member' });
     expect(codeOf(await change(changes))).toBe('NOT_ALLOWED');

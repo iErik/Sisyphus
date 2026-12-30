@@ -21,6 +21,7 @@ builder.mutationField('changeProject', (t) =>
     args: {
       id: t.arg.id({ required: true, description: "The project's `id`, which stays the same when its prefix changes." }),
       name: t.arg.string(),
+      description: t.arg.string({ description: 'Plain text. An empty one removes it.' }),
       color: t.arg({ type: ProjectColor }),
       prefix: t.arg.string({ description: 'Needs a project without issues.' }),
     },
