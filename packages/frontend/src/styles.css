@@ -1,10 +1,14 @@
 /* Look for class names in this folder only. */
 @import 'tailwindcss' source('.');
 @import '@fontsource-variable/host-grotesk/wght.css';
+@import '@fontsource-variable/host-grotesk/wght-italic.css';
+@import '@fontsource-variable/geist-mono/wght.css';
 @import '@fontsource-variable/doto/full.css';
 
 @theme {
   --font-sans: 'Host Grotesk Variable', sans-serif;
+  /* For code. */
+  --font-mono: 'Geist Mono Variable', monospace;
   /* Dot-matrix, for counts. */
   --font-count: 'Doto Variable', monospace;
   --font-count--font-variation-settings: 'ROND' 100;
@@ -22,6 +26,7 @@
   --color-field: #17171d;
   --color-issue-card: #121217;
   --color-line: #ffffff14;
+  --color-quote-line: #ffffff47;
   --color-primary: #f4f3f1;
   --color-notice: #e2e0e7;
   --color-description: #d9d7de;
