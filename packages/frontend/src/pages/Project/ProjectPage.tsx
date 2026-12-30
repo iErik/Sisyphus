@@ -61,7 +61,9 @@ export function ProjectPage() {
             </div>
           )}
           {isLoading && (view === 'board' ? <BoardPlaceholder /> : <ListPlaceholder />)}
-          {page.data && view === 'board' && <Board key={page.data.id} statuses={page.data.statuses} prefix={prefix} />}
+          {page.data && view === 'board' && (
+            <Board key={page.data.id} statuses={page.data.statuses} prefix={prefix} openId={id} />
+          )}
           {/* Another project starts over with its own collapsed groups. */}
           {page.data && view === 'list' && <IssueList key={page.data.id} project={page.data} prefix={prefix} openId={id} />}
         </div>

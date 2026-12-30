@@ -14,6 +14,8 @@ import { readInput } from '../read-input.ts';
 /** What to change. Whatever is missing stays as it is. */
 export interface NewDetails {
   name?: string | null | undefined;
+  /** An empty one removes it. */
+  description?: string | null | undefined;
   color?: Project['color'] | null | undefined;
   prefix?: string | null | undefined;
 }
@@ -23,15 +25,22 @@ export async function changeProject(
   database: Database,
   asker: Account | undefined,
   id: string,
-  { name, color, prefix }: NewDetails,
+  { name, description, color, prefix }: NewDetails,
 ): Promise<Project> {
   requireAdmin(asker);
-  const texts = readInput(projectChanges, PROJECT_RULES, { name: name ?? undefined, prefix: prefix ?? undefined });
+  const texts = readInput(projectChanges, PROJECT_RULES, {
+    name: name ?? undefined,
+    description: description ?? undefined,
+    prefix: prefix ?? undefined,
+  });
   try {
     return await database.transaction(async (transaction) => {
       const project = await lockSettings(transaction, asker, id);
       const changes: Partial<Project> = {};
       if (texts.name !== undefined && texts.name !== project.name) changes.name = texts.name;
+      if (texts.description !== undefined && (texts.description || null) !== project.description) {
+        changes.description = texts.description || null;
+      }
       if (color != null && color !== project.color) changes.color = color;
       // The same prefix again is never a problem, so that trying again after a lost answer works.
       if (texts.prefix !== undefined && texts.prefix !== project.prefix) {

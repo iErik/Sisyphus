@@ -44,7 +44,7 @@ export function ExpiryField({ days, onChange }: ExpiryFieldProps) {
               <DropdownMenu.RadioItem
                 key={choice}
                 value={choice.toString()}
-                className="flex h-11 cursor-pointer items-center justify-between rounded-2xl px-3.5 outline-none data-highlighted:bg-menu-highlight"
+                className="flex h-11 items-center justify-between rounded-2xl px-3.5 outline-none data-highlighted:bg-menu-highlight"
               >
                 {describe(choice)}
                 <DropdownMenu.ItemIndicator>

@@ -150,6 +150,9 @@ type Mutation {
   changeProject(
     color: ProjectColor
 
+    """Plain text. An empty one removes it."""
+    description: String
+
     """The project's `id`, which stays the same when its prefix changes."""
     id: ID!
     name: String

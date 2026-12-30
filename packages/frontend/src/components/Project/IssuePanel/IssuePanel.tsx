@@ -8,6 +8,7 @@ import { Avatar } from '../../Avatar/Avatar.tsx';
 import { Button } from '../../Button/Button.tsx';
 import { Icon } from '../../Icon/Icon.tsx';
 import { LoadStatus } from '../../LoadStatus/LoadStatus.tsx';
+import { Markdown } from '../Markdown/Markdown.tsx';
 import { PriorityIcon } from '../PriorityIcon/PriorityIcon.tsx';
 import { StatusDot } from '../StatusDot/StatusDot.tsx';
 
@@ -70,9 +71,7 @@ export function IssuePanel({ id, issue, query, isLost, viewName, onClose }: Issu
             className="min-h-0 flex-1 overflow-y-auto rounded-b-[28px] px-6 pb-6 -outline-offset-2 outline-primary scrollbar-quiet focus-visible:outline-2"
           >
             {shown && <Properties issue={shown} />}
-            {shown?.description && (
-              <p className="text-[14.5px]/[1.55] font-medium wrap-anywhere whitespace-pre-wrap text-description">{shown.description}</p>
-            )}
+            {shown?.description && <Markdown text={shown.description} placeholder={<DescriptionPlaceholder />} />}
             {isLost && query.data === undefined && (
               <p className="text-muted">
                 {shown ? 'The description' : 'This issue'} isn’t loaded yet. It appears here as soon as the server can be reached.

@@ -13,7 +13,7 @@ export function answerProjects(fetchMock: Mock<typeof fetch>, projects: Project[
     if (name === 'RestoreProject') {
       const restored = projects.find(({ id }) => id === (variables as Partial<Project>).id);
       if (restored) restored.archivedAt = null;
-      return Promise.resolve(Response.json({ data: { project: { ...restored, hasIssues: false } } }));
+      return Promise.resolve(Response.json({ data: { project: { ...restored, description: null, hasIssues: false } } }));
     }
     const project = projects.find(({ prefix }) => prefix === (variables as Partial<Project>).prefix);
     const answer = project && { ...project, statuses: statuses.map((status) => partOf(status)) };
