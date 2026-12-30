@@ -1,4 +1,9 @@
+import { useRef } from 'react';
 import type { StatusColor } from '../../../graphql/graphql.ts';
+import { Tooltip } from '../../Tooltip/Tooltip.tsx';
+
+const HIGHEST_SHOWN = 999;
+const exactNumber = new Intl.NumberFormat('en');
 
 const COLORS: Record<StatusColor, string> = {
   GRAY: 'bg-tile-status-gray',
@@ -15,14 +20,31 @@ interface StatusTileProps {
   status: { name: string; color: StatusColor; issueCount: number };
 }
 
-/** The name of a status and how many issues have it, in its glowing color. */
+/** The name of a status and how many issues have it, in its glowing color. A tooltip shows what doesn't fit. */
 export function StatusTile({ status: { name, color, issueCount } }: StatusTileProps) {
+  const nameRef = useRef<HTMLSpanElement>(null);
+  const exact = exactNumber.format(issueCount);
+  const isCutOff = () => nameRef.current !== null && nameRef.current.scrollWidth > nameRef.current.clientWidth;
   return (
-    <div
-      className={`flex h-14 items-center gap-2.5 rounded-[20px] border border-status-line pr-4 pl-4.25 inset-shadow-[0_0_16px_var(--color-status-glow)] ${COLORS[color]}`}
+    <Tooltip
+      text={`${name}: ${exact} ${issueCount === 1 ? 'issue' : 'issues'}`}
+      isNeeded={() => issueCount > HIGHEST_SHOWN || isCutOff()}
     >
-      <span className="min-w-0 flex-1 truncate font-semibold">{name}</span>{' '}
-      <span className="font-count text-[32px]/8 font-black">{issueCount}</span>
-    </div>
+      <div
+        className={`relative flex h-14 items-center gap-2.5 rounded-[20px] border border-status-line pr-4 pl-4.25 inset-shadow-[0_0_16px_var(--color-status-glow)] ${COLORS[color]}`}
+      >
+        <span ref={nameRef} className="min-w-0 flex-1 truncate font-semibold">{name}</span>{' '}
+        <span className="font-count text-[32px]/8 font-black">
+          {issueCount > HIGHEST_SHOWN ? (
+            <>
+              <span aria-hidden="true">{HIGHEST_SHOWN}+</span>
+              <span className="sr-only">{exact}</span>
+            </>
+          ) : (
+            issueCount
+          )}
+        </span>
+      </div>
+    </Tooltip>
   );
 }

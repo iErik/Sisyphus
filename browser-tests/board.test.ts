@@ -66,3 +66,37 @@ test('switches between the board and the list with the keyboard, and remembers i
   await expect(page.getByRole('list', { name: 'Statuses' })).toBeVisible();
   await expect(page).toHaveURL('/projects/BLDR');
 });
+
+test('shows long names and high counts in full when someone points at them', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createIssue(page, 'BLDR', 'Push', 'To do');
+  // Nobody can rename a status yet, and a thousand issues would take a while.
+  const long = 'Waiting until somebody has reviewed it';
+  await page.route('**/graphql', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace('"To do"', `"${long}"`).replace('"issueCount":1', '"issueCount":1234');
+    await route.fulfill({ response, body });
+  });
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/projects/BLDR');
+  const tooltip = page.getByRole('tooltip');
+
+  const heading = page.getByRole('heading', { name: `${long} 1,234` });
+  await expect(heading).toContainText('999+');
+  await heading.hover();
+  await expect(tooltip).toHaveText(`${long}: 1,234 issues`);
+  await expectAccessible(page);
+  await page.keyboard.press('Escape');
+  await expect(tooltip).toHaveCount(0);
+  await page.getByRole('heading', { name: 'Backlog 0' }).hover();
+  // Longer than a tooltip takes to open.
+  await page.waitForTimeout(700);
+  await expect(tooltip).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await page.getByRole('list', { name: 'Statuses' }).getByText(long).hover();
+  await expect(tooltip).toHaveText(`${long}: 1,234 issues`);
+  await expectAccessible(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(960);
+});
