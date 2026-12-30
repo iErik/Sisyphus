@@ -1,12 +1,23 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useState, type FocusEvent, type RefObject } from 'react';
 
-const STEPS: Partial<Record<string, 'up' | 'down'>> = { arrowdown: 'down', j: 'down', arrowup: 'up', k: 'up' };
+type Step = 'up' | 'down' | 'left' | 'right';
+const STEPS: Partial<Record<string, Step>> = {
+  arrowdown: 'down',
+  j: 'down',
+  arrowup: 'up',
+  k: 'up',
+  arrowleft: 'left',
+  arrowright: 'right',
+};
 
 const FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 const MENUS_AND_WINDOWS = 'dialog[open], [role="dialog"], [role="menu"]';
 
 /** What an element needs so that `useRowKeys` can move to it. */
 export const ROW_PROPS = { 'data-row': true, tabIndex: -1 };
+
+/** For an element with rows of its own next to others. Up and down stay in it, left and right leave it. */
+export const COLUMN_PROPS = { 'data-column': true };
 
 /** For an element that scrolls with the arrow keys while it has the focus. */
 export const SCROLL_PROPS = { 'data-scrolls': true, tabIndex: 0 };
@@ -19,8 +30,9 @@ export function focusRow(row: HTMLElement): void {
 
 /**
  * Moves the focus between the rows inside an element with the arrow keys, J and K, wherever the focus is
- * on the page. From outside of them, it starts at the open row, or at the first. The first or last row
- * leaves the arrow keys to the browser, which scrolls the page.
+ * on the page. From outside of them, it starts at the open row, or at the first. If the open one has no
+ * neighbor in that direction, it gets the focus itself, so that the keys always lead in. The first or last row
+ * leaves the arrow keys to the browser, which scrolls the page. Left and right only work inside a column.
  */
 export function useRowKeys(listRef: RefObject<HTMLElement | null>): void {
   useEffect(() => {
@@ -29,11 +41,10 @@ export function useRowKeys(listRef: RefObject<HTMLElement | null>): void {
       if (!step || !isFree(event)) return;
       const focused = document.activeElement ?? document.body;
       if (event.key.startsWith('Arrow') && focused.closest('[data-scrolls]')) return;
-      const rows = [...(listRef.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])];
-      const outside = rows.find((row) => row.ariaCurrent) ?? document.body;
-      const start = focused.closest('[data-row]') ?? (listRef.current?.contains(focused) ? focused : outside);
-      const side = step === 'down' ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING;
-      const row = rows.filter((one) => start.compareDocumentPosition(one) & side).at(step === 'down' ? 0 : -1);
+      const list = listRef.current;
+      if (!list) return;
+      const from = list.contains(focused) ? (focused.closest('[data-row]') ?? focused) : undefined;
+      const row = step === 'left' || step === 'right' ? findBeside(list, from, step) : findNext(list, from, step);
       if (!row) return;
       event.preventDefault();
       focusRow(row);
@@ -43,6 +54,48 @@ export function useRowKeys(listRef: RefObject<HTMLElement | null>): void {
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [listRef]);
+}
+
+const rowsIn = (element: Element) => [...element.querySelectorAll<HTMLElement>('[data-row]')];
+
+/** The row above or below an element, or the one to start at. In a column, it stays there. */
+function findNext(list: Element, from: Element | undefined, step: 'up' | 'down'): HTMLElement | undefined {
+  const open = rowsIn(list).find((row) => row.ariaCurrent);
+  const start = from ?? open ?? document.body;
+  const side = step === 'down' ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING;
+  const rows = rowsIn(start.closest('[data-column]') ?? list);
+  const next = rows.filter((row) => start.compareDocumentPosition(row) & side).at(step === 'down' ? 0 : -1);
+  return next ?? (from ? undefined : open);
+}
+
+/** The row at about the same height on the screen, in the nearest column that has any. */
+function findBeside(list: Element, from: Element | undefined, step: 'left' | 'right'): HTMLElement | undefined {
+  const columns = [...list.querySelectorAll('[data-column]')];
+  const here = columns.findIndex((column) => from && column.contains(from));
+  if (!from || here === -1) return undefined;
+  const others = step === 'left' ? columns.slice(0, here).reverse() : columns.slice(here + 1);
+  const rows = others.map(rowsIn).find(({ length }) => length > 0) ?? [];
+  const middle = middleOf(from);
+  return rows.sort((one, other) => Math.abs(middleOf(one) - middle) - Math.abs(middleOf(other) - middle))[0];
+}
+
+function middleOf(element: Element): number {
+  const { top, height } = element.getBoundingClientRect();
+  return top + height / 2;
+}
+
+/**
+ * The only row that Tab moves the focus to, so that nobody has to go through all of them: the last one
+ * with the focus, the open one, or the first. `onFocus` belongs on an element around the rows.
+ */
+export function useTabStop(shown: string[], openId: string | undefined) {
+  const [lastFocused, setLastFocused] = useState<string>();
+  return {
+    tabStop: [lastFocused, openId].find((id) => id !== undefined && shown.includes(id)) ?? shown[0],
+    onFocus: ({ target }: FocusEvent) => {
+      if (target.matches('[data-row]')) setLastFocused(target.id);
+    },
+  };
 }
 
 /** Whether a key isn't meant for something else, such as a field, a menu or a shortcut of the browser. */
