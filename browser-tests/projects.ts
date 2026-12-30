@@ -10,15 +10,15 @@ export async function createProject(page: Page, name: string, prefix: string): P
 }
 
 /** Creates an issue at the top of the project's first status, or of the one with this name. */
-export async function createIssue(page: Page, prefix: string, title: string, statusName?: string): Promise<void> {
+export async function createIssue(page: Page, prefix: string, title: string, statusName?: string, description?: string): Promise<void> {
   const ask = 'query ($prefix: String!) { project(prefix: $prefix) { statuses { id name } } }';
   const { data } = (await post(page, '/graphql', { query: ask, variables: { prefix } })) as {
     data: { project: { statuses: { id: string; name: string }[] } };
   };
   const status = data.project.statuses.find(({ name }) => name === statusName)?.id;
-  const query = `mutation ($project: String!, $title: String!, $status: ID) {
-    createIssue(project: $project, title: $title, status: $status) { id }
+  const query = `mutation ($project: String!, $title: String!, $status: ID, $description: String) {
+    createIssue(project: $project, title: $title, status: $status, description: $description) { id }
   }`;
-  const answer = await post(page, '/graphql', { query, variables: { project: prefix, title, status } });
+  const answer = await post(page, '/graphql', { query, variables: { project: prefix, title, status, description } });
   expect(answer).toHaveProperty('data.createIssue.id');
 }
