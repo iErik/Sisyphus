@@ -123,8 +123,7 @@ test('moves through the whole board with the keyboard, and never cuts off the fo
   const board = page.getByRole('region', { name: 'Board' });
   const focused = page.locator(':focus');
   /** The focused card and its outline of 2 pixels, 2 pixels away, have to fit in all that scrolls. */
-  const press = async (key: string) => {
-    await keyboard.press(key);
+  const expectWhole = async () => {
     const cutOff = await focused.evaluate((card) => {
       const { top, bottom, left, right } = card.getBoundingClientRect();
       const around = [card.closest('[role="group"]'), card.closest('[role="region"]'), document.documentElement];
@@ -134,6 +133,10 @@ test('moves through the whole board with the keyboard, and never cuts off the fo
       }).length;
     });
     expect(cutOff).toBe(0);
+  };
+  const press = async (key: string) => {
+    await keyboard.press(key);
+    await expectWhole();
   };
   await expect(board.getByText('BLDR-12', { exact: true })).toBeVisible();
   await expectAccessible(page);
@@ -161,6 +164,13 @@ test('moves through the whole board with the keyboard, and never cuts off the fo
   await expect(page.getByRole('button', { name: 'Board', exact: true })).toBeFocused();
   await keyboard.press('Tab');
   await expect(focused).toHaveText(last ?? '');
+
+  // Closing an issue leads to its card, also one far down.
+  await page.goto('/projects/BLDR/issue/BLDR-25');
+  await expect(column(page, 'Done').getByText('BLDR-25')).toBeAttached();
+  await keyboard.press('Escape');
+  await expect(focused).toContainText('BLDR-25');
+  await expectWhole();
 });
 
 test('keeps the board while the server is away, and loads it again by itself', async ({ page }) => {

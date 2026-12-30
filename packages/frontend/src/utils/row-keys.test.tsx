@@ -176,3 +176,11 @@ test('starts at the open row, but not with left and right', () => {
   press('j');
   expect(focused()).toBe('C2');
 });
+
+test.each(['j', 'k'])('goes to the open row with %s if it’s alone in its column', (key) => {
+  render(<Columns open="D1" />);
+  expect(press(key)).toBe(false);
+  expect(focused()).toBe('D1');
+  press('ArrowLeft');
+  expect(focused()).toBe('C1');
+});

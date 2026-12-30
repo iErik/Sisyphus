@@ -30,7 +30,8 @@ export function focusRow(row: HTMLElement): void {
 
 /**
  * Moves the focus between the rows inside an element with the arrow keys, J and K, wherever the focus is
- * on the page. From outside of them, it starts at the open row, or at the first. The first or last row
+ * on the page. From outside of them, it starts at the open row, or at the first. If the open one has no
+ * neighbor in that direction, it gets the focus itself, so that the keys always lead in. The first or last row
  * leaves the arrow keys to the browser, which scrolls the page. Left and right only work inside a column.
  */
 export function useRowKeys(listRef: RefObject<HTMLElement | null>): void {
@@ -59,10 +60,12 @@ const rowsIn = (element: Element) => [...element.querySelectorAll<HTMLElement>('
 
 /** The row above or below an element, or the one to start at. In a column, it stays there. */
 function findNext(list: Element, from: Element | undefined, step: 'up' | 'down'): HTMLElement | undefined {
-  const start = from ?? rowsIn(list).find((row) => row.ariaCurrent) ?? document.body;
+  const open = rowsIn(list).find((row) => row.ariaCurrent);
+  const start = from ?? open ?? document.body;
   const side = step === 'down' ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING;
   const rows = rowsIn(start.closest('[data-column]') ?? list);
-  return rows.filter((row) => start.compareDocumentPosition(row) & side).at(step === 'down' ? 0 : -1);
+  const next = rows.filter((row) => start.compareDocumentPosition(row) & side).at(step === 'down' ? 0 : -1);
+  return next ?? (from ? undefined : open);
 }
 
 /** The row at about the same height on the screen, in the nearest column that has any. */
@@ -72,8 +75,8 @@ function findBeside(list: Element, from: Element | undefined, step: 'left' | 'ri
   if (!from || here === -1) return undefined;
   const others = step === 'left' ? columns.slice(0, here).reverse() : columns.slice(here + 1);
   const rows = others.map(rowsIn).find(({ length }) => length > 0) ?? [];
-  const height = middleOf(from);
-  return rows.sort((one, other) => Math.abs(middleOf(one) - height) - Math.abs(middleOf(other) - height))[0];
+  const middle = middleOf(from);
+  return rows.sort((one, other) => Math.abs(middleOf(one) - middle) - Math.abs(middleOf(other) - middle))[0];
 }
 
 function middleOf(element: Element): number {
