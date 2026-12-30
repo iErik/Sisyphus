@@ -76,7 +76,9 @@ export async function startRawServer(onConnection: (socket: Socket) => void) {
     sockets.push(socket);
     socket.on('error', () => undefined);
     onConnection(socket);
-  }).listen(0, 'localhost');
+  });
+  // On every address, because `localhost` can mean only the IPv6 one, and the mailer also uses the IPv4 one.
+  server.listen(0);
   await once(server, 'listening');
   return {
     sockets,
