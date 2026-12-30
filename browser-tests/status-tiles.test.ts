@@ -156,16 +156,62 @@ test('leads from the tiles to groups far down, with eleven statuses in a narrow 
   expect((await boxOf(group('Canceled').locator('xpath=ancestor::section/..'))).height).toBe(320);
 });
 
-test('shows the whole outline of an empty board, without faded edges', async ({ page }) => {
+test('keeps faded edges inside the focus outline of an empty board', async ({ page }) => {
   await createAccount(page);
   await createProject(page, 'Boulder', 'BLDR');
   await page.setViewportSize({ width: 960, height: 640 });
   await page.goto('/projects/BLDR');
   const board = page.getByRole('region', { name: 'Board' });
-  const edge = page.locator('[data-faded="right"]');
-  await expect(edge).toBeVisible();
+  const left = page.locator('[data-faded="left"]');
+  const right = page.locator('[data-faded="right"]');
+  await expect(right).toBeVisible();
   await page.getByRole('button', { name: 'Board', exact: true }).focus();
   await page.keyboard.press('Tab');
   await expect(board).toBeFocused();
-  await expect(edge).toBeHidden();
+  await expect(right).toBeVisible();
+
+  const boardBox = await boxOf(board);
+  const expectInside = async (edge: Locator, side: 'left' | 'right') => {
+    const box = await boxOf(edge);
+    expect(box.y - boardBox.y).toBeGreaterThanOrEqual(2);
+    expect(boardBox.bottom - box.bottom).toBeGreaterThanOrEqual(2);
+    if (side === 'left') expect(box.x - boardBox.x).toBeGreaterThanOrEqual(2);
+    else expect(boardBox.right - box.right).toBeGreaterThanOrEqual(2);
+  };
+  await expectInside(right, 'right');
+
+  // Arrow keys scroll the empty board and update the faded edges inside the outline.
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => fadedIn(board)).toEqual(['left', 'right']);
+  await expectInside(left, 'left');
+  await expectInside(right, 'right');
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => fadedIn(board)).toEqual(['right']);
+});
+
+test('keeps the Show more button and its outline clear of the sticky heading', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  for (let number = 1; number <= 51; number += 1) await createIssue(page, 'BLDR', `Push ${String(number)}`, 'In progress');
+  for (let number = 1; number <= 15; number += 1) await createIssue(page, 'BLDR', `Wait ${String(number)}`, 'Backlog');
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/projects/BLDR');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+
+  const tiles = page.getByRole('list', { name: 'Statuses' });
+  const heading = page.getByRole('heading', { name: 'In progress', exact: true });
+  const backlog = page.getByRole('heading', { name: 'Backlog', exact: true }).getByRole('button');
+  const showMore = page.getByRole('button', { name: 'Show more issues in In progress' });
+
+  // Jump to Backlog so In progress's Show more button is scrolled out of view above.
+  await tiles.getByRole('button', { name: 'Backlog 15', exact: true }).click();
+  await expect(backlog).toBeFocused();
+  const list = await boxOf(backlog.locator('xpath=ancestor::section/..'));
+  expect((await boxOf(showMore)).bottom).toBeLessThanOrEqual(list.y);
+
+  // Shift+Tab brings Show more back with its whole 4px outer outline below the sticky heading.
+  await page.keyboard.press('Shift+Tab');
+  await expect(showMore).toBeFocused();
+  const [buttonBox, headingBox] = await Promise.all([boxOf(showMore), boxOf(heading)]);
+  expect(buttonBox.y - 4).toBeGreaterThanOrEqual(headingBox.bottom);
 });

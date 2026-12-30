@@ -75,7 +75,7 @@ export function IssueList({ project: { id, statuses }, prefix, openId }: IssueLi
             onFocus(event);
             showFocused(event);
           }}
-          className="absolute inset-0 isolate scroll-pt-10 scroll-pb-3 overflow-y-auto rounded-[28px] border border-line bg-card px-2.5 pb-3 scrollbar-quiet"
+          className="absolute inset-0 isolate scroll-pt-11 scroll-pb-3 overflow-y-auto rounded-[28px] border border-line bg-card px-2.5 pb-3 scrollbar-quiet"
         >
           {groups.map((status) => (
             <IssueGroup
