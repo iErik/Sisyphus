@@ -107,3 +107,83 @@ test('shows long names and high counts in full when someone points at them', asy
   await expectAccessible(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(960);
 });
+
+test('moves through the whole board with the keyboard, and never cuts off the focused card', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  // One in three is a few lines high. "In progress" and "In review" stay empty.
+  const title = (number: number) => `Push ${String(number)}${number % 3 === 0 ? ' up the whole hill'.repeat(5) : ''}`;
+  for (const name of ['Backlog', 'To do', 'Done']) {
+    for (let number = 1; number <= 12; number += 1) await createIssue(page, 'BLDR', title(number), name);
+  }
+  await createIssue(page, 'BLDR', 'Go around', 'Canceled');
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/projects/BLDR');
+  const { keyboard } = page;
+  const board = page.getByRole('region', { name: 'Board' });
+  const focused = page.locator(':focus');
+  /** The focused card and its outline of 2 pixels, 2 pixels away, have to fit in all that scrolls. */
+  const press = async (key: string) => {
+    await keyboard.press(key);
+    const cutOff = await focused.evaluate((card) => {
+      const { top, bottom, left, right } = card.getBoundingClientRect();
+      const around = [card.closest('[role="group"]'), card.closest('[role="region"]'), document.documentElement];
+      return around.filter((element) => {
+        const box = element?.getBoundingClientRect();
+        return !box || top - 4 < box.top || bottom + 4 > box.bottom || left - 4 < box.left || right + 4 > box.right;
+      }).length;
+    });
+    expect(cutOff).toBe(0);
+  };
+  await expect(board.getByText('BLDR-12', { exact: true })).toBeVisible();
+  await expectAccessible(page);
+
+  for (const key of Array<string>(12).fill('j')) await press(key);
+  await expect(focused).toContainText('BLDR-1 Push 1');
+  await expect(focused).toHaveCSS('outline-style', 'solid');
+  await press('ArrowRight');
+  await expect(column(page, 'To do').locator(':focus')).toHaveCount(1);
+  for (const key of Array<string>(12).fill('ArrowUp')) await press(key);
+  await expect(focused).toContainText('BLDR-24');
+  await press('ArrowRight');
+  await expect(column(page, 'Done').locator(':focus')).toContainText('BLDR-36');
+  await press('ArrowRight');
+  await expect(focused).toContainText('Go around');
+  await press('ArrowRight');
+  await expect(focused).toContainText('Go around');
+  await expectAccessible(page);
+  for (const key of Array<string>(3).fill('ArrowLeft')) await press(key);
+  await expect(column(page, 'Backlog').locator(':focus')).toHaveCount(1);
+
+  // Tab leaves the board at once, and comes back to the same card.
+  const last = await focused.textContent();
+  await keyboard.press('Shift+Tab');
+  await expect(page.getByRole('button', { name: 'Board', exact: true })).toBeFocused();
+  await keyboard.press('Tab');
+  await expect(focused).toHaveText(last ?? '');
+});
+
+test('keeps the board while the server is away, and loads it again by itself', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createProject(page, 'Homelab', 'LAB');
+  await createIssue(page, 'BLDR', 'Push 1');
+  await createIssue(page, 'BLDR', 'Push 2');
+  await createIssue(page, 'LAB', 'Buy a rack');
+  await page.goto('/projects/BLDR');
+  await expect(page.getByText('Push 1')).toBeVisible();
+
+  await page.route('**/graphql', (route) => route.abort());
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('alert')).toContainText('Can’t reach the server');
+  for (const key of ['j', 'j']) await page.keyboard.press(key);
+  await expect(page.locator(':focus')).toContainText('Push 1');
+  await expectAccessible(page);
+
+  await page.getByRole('button', { name: 'Boulder, project menu' }).click();
+  await page.getByRole('option', { name: /^Homelab/ }).click();
+  await expect(page.getByRole('heading', { name: 'This page isn’t loaded yet' })).toBeVisible();
+  await page.unroute('**/graphql');
+  await expect(page.getByText('Buy a rack')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('alert')).toBeHidden();
+});

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { ROW_PROPS, useRowKeys } from './row-keys.ts';
+import { COLUMN_PROPS, ROW_PROPS, useRowKeys } from './row-keys.ts';
 
 const scrollIntoView = vi.fn();
 
@@ -114,4 +114,65 @@ test.each([
   rerender(<List />);
   press('j');
   expect(focused()).toBe('One');
+});
+
+/** Four columns, of which the second is empty. Each card has the height on the screen of its middle. */
+function Columns({ open }: { open?: string }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  useRowKeys(listRef);
+  const card = (name: string, middle: number) => (
+    <p
+      {...ROW_PROPS}
+      aria-current={name === open || undefined}
+      ref={(element) => {
+        if (element) element.getBoundingClientRect = () => new DOMRect(0, middle - 10, 100, 20);
+      }}
+    >
+      {name}
+    </p>
+  );
+  return (
+    <div ref={listRef}>
+      <button type="button">Outside</button>
+      <div {...COLUMN_PROPS}>{card('A1', 10)}{card('A2', 60)}{card('A3', 200)}</div>
+      <div {...COLUMN_PROPS}><button type="button">Empty</button></div>
+      <div {...COLUMN_PROPS}>{card('C1', 30)}{card('C2', 90)}<button type="button">More</button></div>
+      <div {...COLUMN_PROPS}>{card('D1', 0)}</div>
+    </div>
+  );
+}
+
+test.each([
+  // Up and down stay in the column.
+  ['A1', 'j', 'A2'],
+  ['A3', 'ArrowDown', 'A3'],
+  ['C1', 'k', 'C1'],
+  ['More', 'ArrowUp', 'C2'],
+  ['More', 'j', 'More'],
+  ['Outside', 'j', 'A1'],
+  // Left and right skip empty columns, and stop at the last one.
+  ['A1', 'ArrowRight', 'C1'],
+  ['A2', 'ArrowRight', 'C1'],
+  ['A3', 'ArrowRight', 'C2'],
+  ['C2', 'ArrowRight', 'D1'],
+  ['C2', 'ArrowLeft', 'A2'],
+  ['D1', 'ArrowLeft', 'C1'],
+  ['D1', 'ArrowRight', 'D1'],
+  ['A1', 'ArrowLeft', 'A1'],
+  ['Empty', 'ArrowLeft', 'A1'],
+  ['Outside', 'ArrowRight', 'Outside'],
+])('moves between columns: from %s with %s to %s', (from, key, to) => {
+  render(<Columns />);
+  focus(from);
+  // A key that leads nowhere stays with the browser.
+  expect(press(key)).toBe(from === to);
+  expect(focused()).toBe(to);
+});
+
+test('starts at the open row, but not with left and right', () => {
+  render(<Columns open="C1" />);
+  expect(press('ArrowRight')).toBe(true);
+  expect(focused()).toBeUndefined();
+  press('j');
+  expect(focused()).toBe('C2');
 });

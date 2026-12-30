@@ -8,12 +8,14 @@ const fetchMock = mockFetch();
 const BOULDER = project('Boulder', 'BLDR');
 
 beforeEach(() => {
+  // jsdom can't scroll.
+  Element.prototype.scrollIntoView = () => undefined;
   localStorage.clear();
 });
 
-const openBoard = async (statuses: FakeStatus[]) => {
+const openBoard = async (statuses: FakeStatus[], path = '/projects/BLDR') => {
   answerProjects(fetchMock, [BOULDER], statuses);
-  openApp('/projects/BLDR');
+  openApp(path);
   await screen.findByRole('region', { name: 'Board' });
 };
 const column = (name: string) => within(screen.getByRole('region', { name: new RegExp(`^${name}`) }));
@@ -87,4 +89,20 @@ test('moves the focus to the column when all its issues are gone', async () => {
   await waitFor(() => {
     expect(document.activeElement).toBe(column('To do').getByRole('group'));
   });
+});
+
+test('has one card that Tab moves to, and gives it the focus once its issue is closed', async () => {
+  await openBoard([status('To do', 'NOT_STARTED', issues(1, 2)), status('Doing', 'ACTIVE', issues(3))], '/projects/BLDR/issue/BLDR-3');
+  const card = (name: string, index = 0) => column(name).getAllByRole('listitem')[index];
+  const stops = () => screen.getByRole('region', { name: 'Board' }).querySelectorAll('[tabindex="0"]');
+  expect([...stops()]).toEqual([card('Doing')]);
+  expect(card('Doing')?.ariaCurrent).toBe('true');
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  await waitFor(() => {
+    expect(document.activeElement).toBe(card('Doing'));
+  });
+  expect(card('Doing')?.ariaCurrent).toBeNull();
+  fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+  expect(document.activeElement).toBe(card('To do'));
+  expect([...stops()]).toEqual([card('To do')]);
 });
