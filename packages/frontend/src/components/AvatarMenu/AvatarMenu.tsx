@@ -16,7 +16,7 @@ interface AvatarMenuProps {
 }
 
 const ITEM_LOOK =
-  'grid cursor-pointer grid-cols-[auto_1fr] items-center gap-x-3.25 rounded-[18px] px-3.75 py-3.25 outline-none data-highlighted:bg-menu-highlight';
+  'grid grid-cols-[auto_1fr] items-center gap-x-3.25 rounded-[18px] px-3.75 py-3.25 outline-none data-highlighted:bg-menu-highlight';
 
 const PAGES = [
   { to: '/settings', icon: 'settings', name: 'Settings' },
