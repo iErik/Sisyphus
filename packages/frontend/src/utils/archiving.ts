@@ -7,8 +7,7 @@ import { updateProject, type Project } from './projects.ts';
 const ArchiveProject = graphql(`
   mutation ArchiveProject($id: ID!) {
     project: archiveProject(id: $id) {
-      ...ProjectFields
-      hasIssues
+      ...ProjectSettingsFields
     }
   }
 `);
@@ -16,8 +15,7 @@ const ArchiveProject = graphql(`
 const RestoreProject = graphql(`
   mutation RestoreProject($id: ID!) {
     project: restoreProject(id: $id) {
-      ...ProjectFields
-      hasIssues
+      ...ProjectSettingsFields
     }
   }
 `);

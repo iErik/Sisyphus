@@ -7,6 +7,7 @@ import type { ProjectSettings } from '../../utils/projects.ts';
 
 const fetchMock = mockFetch();
 const PREFIX = 'Issue prefix';
+const DESCRIPTION = 'Description (optional)';
 const SAVE = 'Save changes';
 const ARCHIVED_AT = '2027-01-31T12:00:00.000Z';
 const ARCHIVED = 'This project is archived.';
@@ -18,12 +19,13 @@ type Answer = object | Promise<object> | 'lost';
 /** Opens the settings of Boulder. The server refuses changes with these answers first, then saves them. It never answers the `failing` query. */
 async function openSettings({
   hasIssues = false,
+  description = null as string | null,
   archivedAt = null as string | null,
   refusals = [] as Answer[],
   failing = '',
   path = '/projects/BLDR/settings',
 } = {}) {
-  const stored: ProjectSettings = { ...project('Boulder', 'BLDR'), hasIssues, archivedAt };
+  const stored: ProjectSettings = { ...project('Boulder', 'BLDR'), description, hasIssues, archivedAt };
   const sent: object[] = [];
   fetchMock.mockImplementation(async (_, init) => {
     const { name, variables } = readQuery(init);
@@ -45,6 +47,7 @@ async function openSettings({
       if (refused) return Response.json(await refused);
       const { prefix = stored.prefix, ...others } = variables as Partial<ProjectSettings>;
       Object.assign(stored, others, { prefix: prefix.toUpperCase() });
+      stored.description ||= null;
       return Response.json({ data: { changeProject: stored } });
     }
     const found = projects.find(({ prefix }) => prefix === (variables as { prefix: string }).prefix);
@@ -81,6 +84,24 @@ test('saves only what changed, and shows it in the project menu', async () => {
   expect(field('Name').value).toBe('Rolling stone');
   fireEvent.click(icon('Gray'));
   expect(screen.queryByText('Saved')).toBeNull();
+});
+
+test('changes and empties the description, and refuses one that is too long', async () => {
+  const { sent } = await openSettings({ description: 'Uphill.' });
+  expect(field(DESCRIPTION).value).toBe('Uphill.');
+  const long = 'a'.repeat(1001);
+  sendForm({ [DESCRIPTION]: long }, SAVE);
+  expect(noteOf(DESCRIPTION)).toBe('Use up to 1000 characters.');
+  expect([document.activeElement, field(DESCRIPTION).value]).toEqual([field(DESCRIPTION), long]);
+  expect(sent).toEqual([]);
+  sendForm({ Name: 'Stone', [DESCRIPTION]: ' Up,\nagain ' }, SAVE);
+  await screen.findByText('Saved');
+  expect([noteOf(DESCRIPTION), field(DESCRIPTION).value]).toEqual([undefined, 'Up,\nagain']);
+  sendForm({ [DESCRIPTION]: ' ' }, SAVE);
+  await waitFor(() => {
+    expect(field(DESCRIPTION).value).toBe('');
+  });
+  expect(sent).toEqual([{ id: 'BLDR', name: 'Stone', description: 'Up,\nagain' }, { id: 'BLDR', description: '' }]);
 });
 
 test('moves to the new address after a new prefix, which replaces the old one', async () => {
@@ -192,7 +213,8 @@ test('saves once, however often someone presses, and keeps what is typed meanwhi
 
 test('shows members everything, but lets them change nothing', async () => {
   server.account = { ...ADA, role: 'member' };
-  await openSettings();
+  await openSettings({ description: 'Uphill.' });
+  expect([field('Description').value, field('Description').readOnly]).toEqual(['Uphill.', true]);
   screen.getByText('Only admins can change project settings.');
   expect([field('Name').readOnly, field(PREFIX).readOnly]).toEqual([true, true]);
   screen.getByText('Blue');
@@ -328,6 +350,8 @@ test('shows members that a project is archived, but no way to restore it', async
   server.account = { ...ADA, role: 'member' };
   await openSettings({ archivedAt: ARCHIVED_AT });
   await screen.findByText(ARCHIVED);
+  // It has none, and an empty field would say nothing.
+  expect(screen.queryByLabelText('Description')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
   expect(screen.queryByText('Only admins can change project settings.')).toBeNull();
   expect(field('Name').readOnly).toBe(true);
