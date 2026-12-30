@@ -17,7 +17,7 @@ export const PROJECT_RULES = {
     `${ISSUE_PREFIX_LIMITS.max.toString()} letters or numbers, starting with a letter.`,
 };
 
-/** What every project starts with, in the order of the board. */
+/** What every project starts with, in the order of the board. The first one is its Backlog. */
 const FIRST_STATUSES: Pick<Status, 'name' | 'category' | 'color'>[] = [
   { name: 'Backlog', category: 'not_started', color: 'gray' },
   { name: 'To do', category: 'not_started', color: 'blue' },
@@ -56,6 +56,7 @@ export async function createProject(
         id: randomUUID(),
         projectId: project.id,
         position,
+        isBacklog: position === 0,
       })),
     );
     return project;

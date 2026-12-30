@@ -26,7 +26,7 @@ async function addProject(prefix: string) {
   await database.insert(statuses).values(
     CATEGORIES.map((category, position) => {
       const name = `${prefix} ${category}`;
-      return { id: name, projectId: prefix, name, category, color: 'gray', position } as const;
+      return { id: name, projectId: prefix, name, category, color: 'gray', position, isBacklog: position === 0 } as const;
     }),
   );
 }

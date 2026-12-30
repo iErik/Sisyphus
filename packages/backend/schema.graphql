@@ -83,6 +83,25 @@ type IssuePart {
 
 type Mutation {
   """
+  Adds a status to a project, as the last one of its category. Only for admins. Fails with `STATUS_NAME_IN_USE` if another status has the name, with `TOO_MANY_STATUSES` if the project has 30, and with `PROJECT_ARCHIVED` if it is archived.
+  """
+  addStatus(
+    """It can't change later."""
+    category: StatusCategory!
+
+    """Depends on the category if it is left out."""
+    color: StatusColor
+
+    """
+    Up to 40 characters, on one line. No other status of the project may have it, in capitals or not.
+    """
+    name: String!
+
+    """The project's `id`, not its prefix."""
+    projectId: ID!
+  ): Status!
+
+  """
   Archives a project: everyone can still read its issues, but nobody can change them or its settings. Does nothing if it is archived already. Only for admins.
   """
   archiveProject(
@@ -141,6 +160,19 @@ type Mutation {
     """Needs a project without issues."""
     prefix: String
   ): Project!
+
+  """
+  Changes the name or the color of a status, also of Backlog. Whatever is left out stays as it is. Only for admins. Fails with `STATUS_NAME_IN_USE` if another status of the project has the name, and with `PROJECT_ARCHIVED` if the project is archived.
+  """
+  changeStatus(
+    color: StatusColor
+    id: ID!
+
+    """
+    Up to 40 characters, on one line. No other status of the project may have it, in capitals or not.
+    """
+    name: String
+  ): Status!
 
   """Creates an invite. Only for admins."""
   createInvite(
@@ -368,6 +400,11 @@ type Status {
   category: StatusCategory!
   color: StatusColor!
   id: ID!
+
+  """
+  Whether new issues start here. One status of each project does this, whatever its name.
+  """
+  isBacklog: Boolean!
 
   """How many issues have this status."""
   issueCount: Int!
