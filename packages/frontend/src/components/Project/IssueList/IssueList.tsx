@@ -6,7 +6,7 @@ import { showFocused, useRowKeys, useTabStop } from '../../../utils/row-keys.ts'
 import { FadedEdges } from '../FadedEdges/FadedEdges.tsx';
 import { NoIssues } from '../NoIssues/NoIssues.tsx';
 import { StatusTile } from '../StatusTile/StatusTile.tsx';
-import { groupIdOf, IssueGroup } from './IssueGroup/IssueGroup.tsx';
+import { goToGroup, IssueGroup } from './IssueGroup/IssueGroup.tsx';
 
 interface IssueListProps {
   project: { id: string; statuses: StatusWithIssues[] };
@@ -20,7 +20,7 @@ interface IssueListProps {
  * and scroll on their own, so that the tiles stay in view.
  */
 export function IssueList({ project: { id, statuses }, prefix, openId }: IssueListProps) {
-  const { isCollapsed, collapse } = useCollapsedGroups(id);
+  const { isCollapsed, setCollapsed } = useCollapsedGroups(id);
   const groups = groupsOf(statuses);
   const tilesRef = useRef<HTMLUListElement>(null);
   const groupsRef = useRef<HTMLDivElement>(null);
@@ -29,11 +29,9 @@ export function IssueList({ project: { id, statuses }, prefix, openId }: IssueLi
   const { tabStop, onFocus } = useTabStop(shown, openId);
   const goTo = (status: StatusWithIssues) => {
     flushSync(() => {
-      if (isCollapsed(status)) collapse(status, false);
+      if (isCollapsed(status)) setCollapsed(status, false);
     });
-    const group = document.getElementById(groupIdOf(status));
-    group?.scrollIntoView({ block: 'start' });
-    group?.querySelector('button')?.focus({ preventScroll: true });
+    goToGroup(status);
   };
   if (groups.length === 0) {
     return (
@@ -54,12 +52,16 @@ export function IssueList({ project: { id, statuses }, prefix, openId }: IssueLi
         >
           {statuses.map((status) => (
             <li key={status.id} className="min-w-40 flex-1">
-              <StatusTile
-                status={status}
-                onOpen={() => {
-                  goTo(status);
-                }}
-              />
+              {status.issueCount > 0 ? (
+                <StatusTile
+                  status={status}
+                  onOpen={() => {
+                    goTo(status);
+                  }}
+                />
+              ) : (
+                <StatusTile status={status} isDimmed />
+              )}
             </li>
           ))}
         </ul>
@@ -83,7 +85,7 @@ export function IssueList({ project: { id, statuses }, prefix, openId }: IssueLi
               tabStop={tabStop}
               isCollapsed={isCollapsed(status)}
               onToggle={() => {
-                collapse(status, !isCollapsed(status));
+                setCollapsed(status, !isCollapsed(status));
               }}
             />
           ))}

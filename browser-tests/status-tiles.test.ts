@@ -61,6 +61,15 @@ test('leads from the tiles to groups far down, with eleven statuses in a narrow 
   await expect.poll(() => fadedIn(board)).toEqual(['left', 'right']);
   await expectClear(focused, board);
 
+  // Tab brings a card back that's partly below a faded edge.
+  await board.evaluate((element) => {
+    element.scrollLeft = 576;
+  });
+  await keyboard.press('Shift+Tab');
+  await keyboard.press('Tab');
+  await expect(focused).toContainText('Push 20');
+  await expectClear(focused, board);
+
   await page.getByRole('button', { name: 'List', exact: true }).click();
   await expect.poll(() => fadedIn(tiles)).toEqual(['right']);
   expect(await pageSize(page)).toEqual([960, 640]);
@@ -95,6 +104,15 @@ test('leads from the tiles to groups far down, with eleven statuses in a narrow 
   }
   await expect(focused).toContainText('Wait 20');
 
+  // Going back up to headings that were scrolled past, none loses the top of its outline.
+  for (const name of ['Backlog', 'Ready to release', 'In progress']) {
+    await keyboard.press('Shift+Tab');
+    await expect(group(name)).toBeFocused();
+    expect((await boxOf(focused)).y - 2).toBeGreaterThanOrEqual(list.y + 1);
+  }
+  await tile('Backlog 20').click();
+  await keyboard.press('ArrowDown');
+
   // Collapsing a group far into it keeps its heading.
   await keyboard.press('ArrowUp');
   await expect(focused).toContainText('Release');
@@ -121,7 +139,6 @@ test('leads from the tiles to groups far down, with eleven statuses in a narrow 
   await expect(group('Canceled')).toBeFocused();
   await expect(group('Canceled')).toHaveCSS('outline-style', 'solid');
   await expect(page.getByText('Go around')).toBeInViewport({ ratio: 1 });
-  await keyboard.press('Shift+Tab');
   await page.reload();
   await expect(page.getByText('Go around')).toBeVisible();
 
@@ -133,4 +150,18 @@ test('leads from the tiles to groups far down, with eleven statuses in a narrow 
   // In a very low window, the list keeps a useful height and the page scrolls instead.
   await page.setViewportSize({ width: 960, height: 360 });
   expect((await boxOf(group('Canceled').locator('xpath=ancestor::section/..'))).height).toBe(320);
+});
+
+test('shows the whole outline of an empty board, without faded edges', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/projects/BLDR');
+  const board = page.getByRole('region', { name: 'Board' });
+  const edge = page.locator('[data-faded="right"]');
+  await expect(edge).toBeVisible();
+  await page.getByRole('button', { name: 'Board', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(board).toBeFocused();
+  await expect(edge).toBeHidden();
 });

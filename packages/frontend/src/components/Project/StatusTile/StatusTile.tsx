@@ -18,12 +18,14 @@ const COLORS: Record<StatusColor, string> = {
 
 interface StatusTileProps {
   status: { name: string; color: StatusColor; issueCount: number };
-  /** Makes it a button, unless there are no issues to show. */
+  /** Makes it a button. */
   onOpen?: () => void;
+  /** Shows that there's nothing to open, next to tiles that are buttons. */
+  isDimmed?: boolean;
 }
 
 /** The name of a status and how many issues have it, in its glowing color. A tooltip shows what doesn't fit. */
-export function StatusTile({ status: { name, color, issueCount }, onOpen }: StatusTileProps) {
+export function StatusTile({ status: { name, color, issueCount }, onOpen, isDimmed = false }: StatusTileProps) {
   const nameRef = useRef<HTMLSpanElement>(null);
   const exact = exactNumber.format(issueCount);
   const isCutOff = () => {
@@ -56,7 +58,7 @@ export function StatusTile({ status: { name, color, issueCount }, onOpen }: Stat
       text={`${name}: ${exact} ${issueCount === 1 ? 'issue' : 'issues'}`}
       isNeeded={() => issueCount > HIGHEST_SHOWN || isCutOff()}
     >
-      {onOpen && issueCount > 0 ? (
+      {onOpen ? (
         <button
           type="button"
           onClick={onOpen}
@@ -65,7 +67,7 @@ export function StatusTile({ status: { name, color, issueCount }, onOpen }: Stat
           {content}
         </button>
       ) : (
-        <div className={onOpen ? `before:bg-tile-empty ${layer} ${look}` : look}>{content}</div>
+        <div className={isDimmed ? `before:bg-tile-empty ${layer} ${look}` : look}>{content}</div>
       )}
     </Tooltip>
   );

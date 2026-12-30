@@ -14,8 +14,14 @@ interface IssueGroupProps {
   onToggle: () => void;
 }
 
-/** The ID of a group on the page. */
-export const groupIdOf = (status: Pick<StatusWithIssues, 'id'>) => `group-${status.id}`;
+const groupIdOf = ({ id }: StatusWithIssues) => `group-${id}`;
+
+/** Scrolls to the group of a status, and gives its heading the focus. */
+export function goToGroup(status: StatusWithIssues): void {
+  const group = document.getElementById(groupIdOf(status));
+  group?.scrollIntoView({ block: 'start' });
+  group?.querySelector('button')?.focus({ preventScroll: true });
+}
 
 /** The issues of one status. Its heading collapses and opens it, and stays in view above them. */
 export function IssueGroup({ status, prefix, tabStop, isCollapsed, onToggle }: IssueGroupProps) {
@@ -31,7 +37,7 @@ export function IssueGroup({ status, prefix, tabStop, isCollapsed, onToggle }: I
     if (!isCollapsed) groupRef.current?.scrollIntoView({ block: 'nearest' });
   };
   return (
-    // The list leaves room above whatever it scrolls to, for this heading. The group and the heading don't need it.
+    // The list leaves room above whatever it scrolls to, for this heading. The group needs none, and the heading only the space above it.
     <section ref={groupRef} id={groupIdOf(status)} aria-labelledby={id} className="-scroll-mt-10">
       <h2 id={id} className="sticky top-0 z-1 bg-card pt-1.5 text-xs">
         <button
@@ -39,7 +45,7 @@ export function IssueGroup({ status, prefix, tabStop, isCollapsed, onToggle }: I
           type="button"
           aria-expanded={!isCollapsed}
           onClick={onClick}
-          className="flex h-8 w-full -scroll-mt-10 items-center gap-2.25 rounded-[14px] px-3.5 outline-primary hover:bg-field focus-visible:outline-2"
+          className="flex h-8 w-full -scroll-mt-8.5 items-center gap-2.25 rounded-[14px] px-3.5 outline-primary hover:bg-field focus-visible:outline-2"
         >
           <StatusDot color={color} />
           <span className="min-w-0 truncate font-semibold">{name}</span>{' '}

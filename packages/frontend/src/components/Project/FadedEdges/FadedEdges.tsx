@@ -1,7 +1,10 @@
 import { useEffect, useState, type RefObject } from 'react';
 
 interface FadedEdgesProps {
-  /** What scrolls sideways. This goes next to it, in an element around both that is just as large. */
+  /**
+   * What scrolls sideways. This goes right after it, in an element around both that is just as large. If it can
+   * take the focus itself, it needs the class `peer`, so that these don't cover its outline.
+   */
   scrollRef: RefObject<HTMLElement | null>;
   /** How wide they are, as a class. Scrolling to something has to leave more room than that. */
   width: string;
@@ -29,7 +32,7 @@ export function FadedEdges({ scrollRef, width }: FadedEdgesProps) {
       window.removeEventListener('resize', measure);
     };
   });
-  const look = `pointer-events-none absolute inset-y-0 z-1 from-page to-transparent ${width}`;
+  const look = `pointer-events-none absolute inset-y-0 z-1 peer-focus-visible:hidden from-page to-transparent ${width}`;
   return (
     <>
       {hasMore.left && <div data-faded="left" className={`left-0 bg-linear-to-r ${look}`} />}

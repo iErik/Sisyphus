@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { StatusWithIssues } from '../../../utils/issues.ts';
-import { useRowKeys, useTabStop } from '../../../utils/row-keys.ts';
+import { showFocused, useRowKeys, useTabStop } from '../../../utils/row-keys.ts';
 import { FadedEdges } from '../FadedEdges/FadedEdges.tsx';
 import { NoIssues } from '../NoIssues/NoIssues.tsx';
 import { BoardColumn } from './BoardColumn/BoardColumn.tsx';
@@ -29,10 +29,13 @@ export function Board({ statuses, prefix, openId }: BoardProps) {
         ref={boardRef}
         role="region"
         aria-label="Board"
-        onFocus={onFocus}
+        onFocus={(event) => {
+          onFocus(event);
+          showFocused(event);
+        }}
         // The focused card scrolls the board. Without cards, the board itself takes the focus.
         tabIndex={isEmpty ? 0 : undefined}
-        className="absolute inset-0 flex gap-3 scroll-px-11.5 overflow-x-auto px-6 -outline-offset-2 outline-primary scrollbar-quiet focus-visible:outline-2"
+        className="peer absolute inset-0 flex gap-3 scroll-px-11.5 overflow-x-auto px-6 -outline-offset-2 outline-primary scrollbar-quiet focus-visible:outline-2"
       >
         {statuses.map((status) => (
           <BoardColumn key={status.id} status={status} prefix={prefix} tabStop={tabStop} openId={openId} />

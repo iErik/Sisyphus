@@ -14,7 +14,7 @@ export function useCollapsedGroups(projectId: string) {
   const [choices, setChoices] = useState(() => readChoices(projectId));
   const isCollapsed = ({ id, category }: StatusWithIssues) =>
     choices[id] ?? (category === 'DONE' || category === 'CANCELED');
-  const collapse = ({ id }: StatusWithIssues, shouldCollapse: boolean) => {
+  const setCollapsed = ({ id }: StatusWithIssues, shouldCollapse: boolean) => {
     const change = { [id]: shouldCollapse };
     setChoices({ ...choices, ...change });
     try {
@@ -24,7 +24,7 @@ export function useCollapsedGroups(projectId: string) {
       // The browser keeps nothing, or has no room left. It still works until the page closes.
     }
   };
-  return { isCollapsed, collapse };
+  return { isCollapsed, setCollapsed };
 }
 
 function readChoices(projectId: string): Choices {
