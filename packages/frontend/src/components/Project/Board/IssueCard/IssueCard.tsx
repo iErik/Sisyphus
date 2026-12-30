@@ -1,20 +1,8 @@
-import type { StatusColor } from '../../../../graphql/graphql.ts';
 import type { ListedIssue, StatusWithIssues } from '../../../../utils/issues.ts';
+import { GLOWS } from '../../../../utils/status-glows.ts';
 import { Assignee } from '../../Assignee/Assignee.tsx';
 import { IssueTitle } from '../../IssueTitle/IssueTitle.tsx';
 import { PriorityIcon } from '../../PriorityIcon/PriorityIcon.tsx';
-
-/** What `bg-card-glow` and `border-card-glow` take their color from. */
-const GLOWS: Record<StatusColor, string> = {
-  GRAY: '[--card-glow:var(--color-status-gray)]',
-  BLUE: '[--card-glow:var(--color-status-blue)]',
-  GREEN: '[--card-glow:var(--color-status-green)]',
-  YELLOW: '[--card-glow:var(--color-status-yellow)]',
-  ORANGE: '[--card-glow:var(--color-status-orange)]',
-  PINK: '[--card-glow:var(--color-status-pink)]',
-  PURPLE: '[--card-glow:var(--color-status-purple)]',
-  RED: '[--card-glow:var(--color-status-red)]',
-};
 
 interface IssueCardProps {
   issue: ListedIssue;
