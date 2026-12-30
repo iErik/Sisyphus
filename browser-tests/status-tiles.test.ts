@@ -104,12 +104,16 @@ test('leads from the tiles to groups far down, with eleven statuses in a narrow 
   }
   await expect(focused).toContainText('Wait 20');
 
-  // Going back up to headings that were scrolled past, none loses the top of its outline.
-  for (const name of ['Backlog', 'Ready to release', 'In progress']) {
-    await keyboard.press('Shift+Tab');
-    await expect(group(name)).toBeFocused();
-    expect((await boxOf(focused)).y - 2).toBeGreaterThanOrEqual(list.y + 1);
-  }
+  // A heading that the next group has pushed halfway out comes back with its whole outline.
+  await group('Ready to release').focus();
+  await group('In progress').evaluate((heading) => {
+    const section = heading.closest('section');
+    section?.parentElement?.scrollTo(0, section.offsetHeight - 20);
+  });
+  expect((await boxOf(group('In progress'))).y).toBeLessThan(list.y);
+  await keyboard.press('Shift+Tab');
+  await expect(group('In progress')).toBeFocused();
+  expect((await boxOf(focused)).y - 2).toBeGreaterThanOrEqual(list.y + 1);
   await tile('Backlog 20').click();
   await keyboard.press('ArrowDown');
 
