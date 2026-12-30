@@ -43,12 +43,17 @@ test('keeps text readable in the settings, on the members page and in its window
   await page.goto('/members');
   await expect(page.getByText('Contractor')).toBeVisible();
   await expect(page.getByText('Reset link expires')).toBeVisible();
+  await page.getByRole('button', { name: /^Revoke Contractor/ }).hover();
   await expectReadable(page);
   await page.getByRole('button', { name: 'Invite people' }).click();
   await expect(page.getByRole('dialog', { name: 'Invite someone' })).toBeVisible();
   await expectReadable(page);
   await page.getByRole('button', { name: 'Create link' }).click();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
+  await expectReadable(page);
+  await page.getByRole('button', { name: 'Copy' }).click();
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+  await page.getByRole('button', { name: 'Copied' }).hover();
   await expectReadable(page);
   await page.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: /^Revoke Contractor/ }).click();

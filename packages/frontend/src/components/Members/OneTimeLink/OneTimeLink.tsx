@@ -49,7 +49,7 @@ export function OneTimeLink({ title, description, label, link, email, onClose }:
         />
         <button
           type="button"
-          className={`flex h-8 items-center gap-1.5 rounded-xl px-3.5 outline-offset-2 outline-primary focus-visible:outline-2 ${isCopied ? 'border border-transparent bg-field-button bg-origin-border font-semibold' : 'main-button'}`}
+          className={`flex h-8 items-center gap-1.5 rounded-xl px-3.5 outline-offset-2 outline-primary focus-visible:outline-2 ${isCopied ? 'field-button' : 'main-button'}`}
           onClick={() => void copy()}
         >
           {isCopied && <Icon name="check" />}

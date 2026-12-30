@@ -71,6 +71,8 @@
   --color-on-avatar: #08080b;
   --color-danger-button: #ff5a5a24;
   --color-danger-button-line: #ff8f8f4d;
+  /* Behind a button that has no background of its own, when someone points at it. */
+  --color-plain-button-hovered: #ffffff1a;
   --color-shadow: #000000b3;
 
   /* Glass: a see-through fill, and an edge that's brighter at the top. */
@@ -85,6 +87,7 @@
   --background-image-solid-card-edge: linear-gradient(#ffffff4d, #ffffff21 25%);
   /* A button inside a field, unless it's the main one. */
   --background-image-field-button: linear-gradient(#ffffff24, #ffffff12);
+  --background-image-field-button-hovered: linear-gradient(#ffffff33, #ffffff21);
   --background-image-main-button: linear-gradient(#ffffff, #dedae6);
   --background-image-main-button-hovered: linear-gradient(#ffffff, #f7f6f9);
   --background-image-danger-button-hovered: linear-gradient(#ffffff0f, #ffffff0f);
@@ -237,6 +240,14 @@
   @apply border border-main-button-line bg-main-button bg-origin-border font-semibold text-on-action shadow-main-button;
   &:hover {
     @apply bg-main-button-hovered shadow-main-button-hovered;
+  }
+}
+
+/* A button inside a field, unless it's the main one. */
+@utility field-button {
+  @apply border border-transparent bg-field-button bg-origin-border font-semibold;
+  &:not(:disabled, [aria-disabled='true']):hover {
+    @apply bg-field-button-hovered;
   }
 }
 

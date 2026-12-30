@@ -43,7 +43,7 @@ export function TextField({ label, type = 'text', help, error, button, ...input 
           <button
             type="button"
             aria-label={isShown ? 'Hide password' : 'Show password'}
-            className="h-7 rounded-full px-2.5 text-xs font-semibold outline-primary focus-visible:outline-2"
+            className="h-7 rounded-full px-2.5 text-xs font-semibold outline-primary hover:bg-plain-button-hovered focus-visible:outline-2"
             onClick={() => {
               setIsShown(!isShown);
             }}
