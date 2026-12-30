@@ -24,7 +24,13 @@ interface StatusTileProps {
 export function StatusTile({ status: { name, color, issueCount } }: StatusTileProps) {
   const nameRef = useRef<HTMLSpanElement>(null);
   const exact = exactNumber.format(issueCount);
-  const isCutOff = () => nameRef.current !== null && nameRef.current.scrollWidth > nameRef.current.clientWidth;
+  const isCutOff = () => {
+    if (!nameRef.current) return false;
+    // `scrollWidth` is rounded, and would miss a name that's cut off by less than a pixel.
+    const text = document.createRange();
+    text.selectNodeContents(nameRef.current);
+    return text.getBoundingClientRect().width > nameRef.current.getBoundingClientRect().width;
+  };
   return (
     <Tooltip
       text={`${name}: ${exact} ${issueCount === 1 ? 'issue' : 'issues'}`}

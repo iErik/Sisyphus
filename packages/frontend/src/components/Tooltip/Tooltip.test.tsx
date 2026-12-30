@@ -1,6 +1,7 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render as renderAlone, screen } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { Tooltip } from './Tooltip.tsx';
+import { Tooltip, TooltipGroup } from './Tooltip.tsx';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -11,6 +12,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const render = (element: ReactElement) => renderAlone(element, { wrapper: TooltipGroup });
 const wait = (milliseconds: number) => {
   act(() => {
     vi.advanceTimersByTime(milliseconds);
@@ -51,16 +53,47 @@ test('opens inside the window that the element is in', () => {
   expect(screen.getByRole('dialog').contains(screen.getByRole('tooltip'))).toBe(true);
 });
 
-test('asks each time whether it’s needed', () => {
+test('leaves another tooltip open, and keeps its delay, while it isn’t needed', () => {
   let isNeeded = false;
-  render(<Tooltip text="Draft" isNeeded={() => isNeeded}><button>D</button></Tooltip>);
-  const button = screen.getByRole('button');
-  fireEvent.pointerMove(button);
-  wait(500);
-  expect(tooltip()).toBeUndefined();
-  fireEvent.pointerLeave(button);
-  isNeeded = true;
-  fireEvent.pointerMove(button);
+  render(
+    <>
+      <Tooltip text="Draft"><button>D</button></Tooltip>
+      <Tooltip text="To do" isNeeded={() => isNeeded}><button>T</button></Tooltip>
+    </>,
+  );
+  const draft = screen.getByRole('button', { name: 'D' });
+  const todo = screen.getByRole('button', { name: 'T' });
+  act(() => {
+    draft.focus();
+  });
+  fireEvent.pointerMove(todo);
   wait(500);
   expect(tooltip()).toBe('Draft');
+  act(() => {
+    draft.blur();
+  });
+  act(() => {
+    todo.focus();
+  });
+  wait(500);
+  expect(tooltip()).toBeUndefined();
+  isNeeded = true;
+  fireEvent.pointerMove(todo);
+  wait(300);
+  expect(tooltip()).toBeUndefined();
+  wait(200);
+  expect(tooltip()).toBe('To do');
+});
+
+test('opens at once while another one is open', () => {
+  render(
+    <>
+      <Tooltip text="Draft"><button>D</button></Tooltip>
+      <Tooltip text="To do"><button>T</button></Tooltip>
+    </>,
+  );
+  fireEvent.pointerMove(screen.getByRole('button', { name: 'D' }));
+  wait(500);
+  fireEvent.pointerMove(screen.getByRole('button', { name: 'T' }));
+  expect(tooltip()).toBe('To do');
 });

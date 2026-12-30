@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
+import { TooltipGroup } from '../../Tooltip/Tooltip.tsx';
 import { StatusTile } from './StatusTile.tsx';
 
 const color = 'BLUE';
@@ -7,11 +8,11 @@ const color = 'BLUE';
 afterEach(cleanup);
 
 /** Shows a tile, and points at it for longer than a tooltip takes to open. */
-async function pointAt(name: string, issueCount: number, widths = { scrollWidth: 80, clientWidth: 80 }) {
-  const { container } = render(<StatusTile status={{ name, color, issueCount }} />);
-  for (const [key, value] of Object.entries(widths)) {
-    vi.spyOn(screen.getByText(name), key as keyof typeof widths, 'get').mockReturnValue(value);
-  }
+async function pointAt(name: string, issueCount: number, textWidth = 80) {
+  const { container } = render(<StatusTile status={{ name, color, issueCount }} />, { wrapper: TooltipGroup });
+  // jsdom has no layout.
+  Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, textWidth);
+  vi.spyOn(screen.getByText(name), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 80));
   const tile = container.firstElementChild;
   if (tile) fireEvent.pointerMove(tile);
   await new Promise((resolve) => setTimeout(resolve, 450));
@@ -33,6 +34,6 @@ test('shows a higher count as 999+, and the exact one to screen readers and in t
 });
 
 test('shows a name in the tooltip if it’s cut off', async () => {
-  await pointAt('Waiting for a review', 1, { scrollWidth: 120, clientWidth: 80 });
+  await pointAt('Waiting for a review', 1, 80.1);
   expect(tooltip()).toBe('Waiting for a review: 1 issue');
 });
