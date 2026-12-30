@@ -17,7 +17,7 @@ export function ColorChoice({ color, onChange }: ColorChoiceProps) {
         {PROJECT_COLORS.map((option) => (
           <label
             key={option}
-            className="relative grid size-11 cursor-pointer place-items-center rounded-[15px] border-[1.5px] border-transparent outline-offset-2 outline-primary has-checked:border-primary has-focus-visible:outline-2"
+            className="relative grid size-11 place-items-center rounded-[15px] border-[1.5px] border-transparent outline-offset-2 outline-primary has-checked:border-primary has-focus-visible:outline-2"
           >
             <input
               type="radio"

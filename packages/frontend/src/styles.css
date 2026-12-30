@@ -167,4 +167,13 @@
   body {
     @apply bg-page font-sans text-sm text-primary;
   }
+
+  /* Shows that something can be used, fields too. Links do this on their own. */
+  :is(button, input, select, textarea, label:has(input), [role^='menuitem'], [role='option']):not(
+      :disabled,
+      [aria-disabled='true'],
+      [readonly]
+    ) {
+    cursor: pointer;
+  }
 }

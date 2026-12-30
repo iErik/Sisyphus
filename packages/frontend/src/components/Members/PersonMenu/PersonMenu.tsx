@@ -39,7 +39,7 @@ const EmailResetLink = graphql(`
   }
 `);
 
-const ITEM_LOOK = 'cursor-pointer rounded-2xl px-3.5 py-2.75 outline-none data-highlighted:bg-menu-highlight';
+const ITEM_LOOK = 'rounded-2xl px-3.5 py-2.75 outline-none data-highlighted:bg-menu-highlight';
 
 interface PersonMenuProps {
   person: { name: string; email: string };

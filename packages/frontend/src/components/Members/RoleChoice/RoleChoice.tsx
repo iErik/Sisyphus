@@ -23,7 +23,7 @@ export function RoleChoice({ role, onChange }: RoleChoiceProps) {
         {ROLES.map((option) => (
           <label
             key={option}
-            className="relative grid flex-1 cursor-pointer place-items-center rounded-full text-muted outline-offset-2 outline-primary has-checked:bg-action has-checked:font-semibold has-checked:text-on-action has-focus-visible:outline-2"
+            className="relative grid flex-1 place-items-center rounded-full text-muted outline-offset-2 outline-primary has-checked:bg-action has-checked:font-semibold has-checked:text-on-action has-focus-visible:outline-2"
           >
             <input
               type="radio"
