@@ -1,10 +1,12 @@
 import { useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { useCollapsedGroups } from '../../../utils/collapsed-groups.ts';
 import { groupsOf, type StatusWithIssues } from '../../../utils/issues.ts';
-import { useRowKeys, useTabStop } from '../../../utils/row-keys.ts';
+import { showFocused, useRowKeys, useTabStop } from '../../../utils/row-keys.ts';
+import { FadedEdges } from '../FadedEdges/FadedEdges.tsx';
 import { NoIssues } from '../NoIssues/NoIssues.tsx';
 import { StatusTile } from '../StatusTile/StatusTile.tsx';
-import { IssueGroup } from './IssueGroup/IssueGroup.tsx';
+import { groupIdOf, IssueGroup } from './IssueGroup/IssueGroup.tsx';
 
 interface IssueListProps {
   project: { id: string; statuses: StatusWithIssues[] };
@@ -13,14 +15,26 @@ interface IssueListProps {
   openId: string | undefined;
 }
 
-/** A project's issues, grouped by status, below a tile for every status. */
+/**
+ * A project's issues, grouped by status, below a tile for every status. The groups fill the rest of the page
+ * and scroll on their own, so that the tiles stay in view.
+ */
 export function IssueList({ project: { id, statuses }, prefix, openId }: IssueListProps) {
-  const { isCollapsed, toggle } = useCollapsedGroups(id);
+  const { isCollapsed, collapse } = useCollapsedGroups(id);
   const groups = groupsOf(statuses);
+  const tilesRef = useRef<HTMLUListElement>(null);
   const groupsRef = useRef<HTMLDivElement>(null);
   useRowKeys(groupsRef);
   const shown = groups.flatMap((status) => (isCollapsed(status) ? [] : status.issues.issues.map((issue) => issue.id)));
   const { tabStop, onFocus } = useTabStop(shown, openId);
+  const goTo = (status: StatusWithIssues) => {
+    flushSync(() => {
+      if (isCollapsed(status)) collapse(status, false);
+    });
+    const group = document.getElementById(groupIdOf(status));
+    group?.scrollIntoView({ block: 'start' });
+    group?.querySelector('button')?.focus({ preventScroll: true });
+  };
   if (groups.length === 0) {
     return (
       <div className="grid flex-1 place-content-center rounded-[28px] border border-line bg-card p-5">
@@ -30,35 +44,50 @@ export function IssueList({ project: { id, statuses }, prefix, openId }: IssueLi
   }
   return (
     <>
-      <ul
-        aria-label="Statuses"
-        // Scrolls with the keyboard if the tiles don't fit.
-        tabIndex={0}
-        className="flex shrink-0 gap-2.5 overflow-x-auto rounded-[20px] -outline-offset-2 outline-primary scrollbar-quiet focus-visible:outline-2"
-      >
-        {statuses.map((status) => (
-          <li key={status.id} className="min-w-40 flex-1">
-            <StatusTile status={status} />
-          </li>
-        ))}
-      </ul>
-      <div
-        ref={groupsRef}
-        onFocus={onFocus}
-        className="flex-1 rounded-[28px] border border-line bg-card px-2.5 pt-1 pb-3"
-      >
-        {groups.map((status) => (
-          <IssueGroup
-            key={status.id}
-            status={status}
-            prefix={prefix}
-            tabStop={tabStop}
-            isCollapsed={isCollapsed(status)}
-            onToggle={() => {
-              toggle(status);
-            }}
-          />
-        ))}
+      {/* Larger than the tiles, because it would cut off their outline, which takes 4 pixels. */}
+      <div className="relative -m-1.5 shrink-0">
+        <ul
+          ref={tilesRef}
+          aria-label="Statuses"
+          onFocus={showFocused}
+          className="flex scroll-px-15.5 gap-2.5 overflow-x-auto p-1.5 scrollbar-quiet"
+        >
+          {statuses.map((status) => (
+            <li key={status.id} className="min-w-40 flex-1">
+              <StatusTile
+                status={status}
+                onOpen={() => {
+                  goTo(status);
+                }}
+              />
+            </li>
+          ))}
+        </ul>
+        <FadedEdges scrollRef={tilesRef} width="w-14" />
+      </div>
+      <div className="relative min-h-80 flex-1">
+        {/* Apart from the space that it fills, so that a long list never makes the page longer. */}
+        <div
+          ref={groupsRef}
+          onFocus={(event) => {
+            onFocus(event);
+            showFocused(event);
+          }}
+          className="absolute inset-0 isolate scroll-pt-10 scroll-pb-3 overflow-y-auto rounded-[28px] border border-line bg-card px-2.5 pb-3 scrollbar-quiet"
+        >
+          {groups.map((status) => (
+            <IssueGroup
+              key={status.id}
+              status={status}
+              prefix={prefix}
+              tabStop={tabStop}
+              isCollapsed={isCollapsed(status)}
+              onToggle={() => {
+                collapse(status, !isCollapsed(status));
+              }}
+            />
+          ))}
+        </div>
       </div>
     </>
   );

@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import type { StatusWithIssues } from '../../../utils/issues.ts';
 import { useRowKeys, useTabStop } from '../../../utils/row-keys.ts';
+import { FadedEdges } from '../FadedEdges/FadedEdges.tsx';
 import { NoIssues } from '../NoIssues/NoIssues.tsx';
 import { BoardColumn } from './BoardColumn/BoardColumn.tsx';
 
@@ -31,12 +32,13 @@ export function Board({ statuses, prefix, openId }: BoardProps) {
         onFocus={onFocus}
         // The focused card scrolls the board. Without cards, the board itself takes the focus.
         tabIndex={isEmpty ? 0 : undefined}
-        className="absolute inset-0 flex gap-3 scroll-px-6 overflow-x-auto px-6 -outline-offset-2 outline-primary scrollbar-quiet focus-visible:outline-2"
+        className="absolute inset-0 flex gap-3 scroll-px-11.5 overflow-x-auto px-6 -outline-offset-2 outline-primary scrollbar-quiet focus-visible:outline-2"
       >
         {statuses.map((status) => (
           <BoardColumn key={status.id} status={status} prefix={prefix} tabStop={tabStop} openId={openId} />
         ))}
       </div>
+      <FadedEdges scrollRef={boardRef} width="w-10" />
       {isEmpty && (
         <div className="pointer-events-none absolute inset-x-6 top-14 bottom-0 grid place-content-center">
           <NoIssues />

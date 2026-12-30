@@ -29,6 +29,14 @@ export function focusRow(row: HTMLElement): void {
 }
 
 /**
+ * For `onFocus`. The browser doesn't scroll to something that's partly in view already, so its outline could be
+ * cut off. Not after a click, because it would move away before the mouse button is up.
+ */
+export function showFocused({ target }: FocusEvent<HTMLElement>): void {
+  if (target.matches(':focus-visible')) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/**
  * Moves the focus between the rows inside an element with the arrow keys, J and K, wherever the focus is
  * on the page. From outside of them, it starts at the open row, or at the first. If the open one has no
  * neighbor in that direction, it gets the focus itself, so that the keys always lead in. The first or last row

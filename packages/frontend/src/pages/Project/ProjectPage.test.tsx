@@ -6,9 +6,13 @@ import { answerProjects } from '../../testing/projects.ts';
 
 const fetchMock = mockFetch();
 const BOULDER = project('Boulder', 'BLDR');
+const scrollIntoView = vi.fn();
 
 beforeEach(() => {
   localStorage.clear();
+  // jsdom has no layout.
+  Element.prototype.scrollIntoView = scrollIntoView;
+  scrollIntoView.mockReset();
   // Most of these tests are about the list. The board has its own.
   for (const id of ['BLDR', 'LAB']) localStorage.setItem(`sisyphus.project-view.${id}`, 'list');
 });
@@ -88,7 +92,9 @@ async function openList(statuses: FakeStatus[], answers: (object | Promise<objec
   return { asked };
 }
 const headings = () => screen.getAllByRole('heading', { level: 2 }).map(({ textContent }) => textContent);
-const group = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+const group = (name: string) =>
+  within(screen.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) })).getByRole('button');
+const tile = (name: string) => within(screen.getByRole('list', { name: 'Statuses' })).getByRole('button', { name });
 const rowsOf = (name: string) =>
   within(screen.getByRole('list', { name }))
     .getAllByRole('listitem')
@@ -149,6 +155,38 @@ test('remembers which groups are collapsed, for each project', async () => {
   answerProjects(fetchMock, [project('Homelab', 'LAB')], statuses);
   openApp('/projects/LAB');
   expect((await screen.findByRole('button', { name: 'To do' })).ariaExpanded).toBe('true');
+});
+
+test('leads from a tile to the heading of its group, which it opens and keeps open', async () => {
+  const statuses = [status('To do', 'NOT_STARTED', issues(1)), status('Doing', 'ACTIVE'), status('Done', 'DONE', issues(2))];
+  await openList(statuses);
+  fireEvent.click(tile('Done 1'));
+  expect(group('Done').ariaExpanded).toBe('true');
+  expect(document.activeElement).toBe(group('Done'));
+  expect(scrollIntoView.mock.contexts[0]).toBe(group('Done').closest('section'));
+  // It never closes one.
+  fireEvent.click(tile('Done 1'));
+  fireEvent.click(tile('To do 1'));
+  expect([group('To do').ariaExpanded, group('Done').ariaExpanded]).toEqual(['true', 'true']);
+  expect(document.activeElement).toBe(group('To do'));
+  cleanup();
+  await openList(statuses);
+  expect(group('Done').ariaExpanded).toBe('true');
+});
+
+test('shows a status without issues as plain text, which leads nowhere', async () => {
+  await openList([status('To do', 'NOT_STARTED', issues(1)), status('Doing', 'ACTIVE')]);
+  const tiles = within(screen.getByRole('list', { name: 'Statuses' }));
+  expect(tiles.getAllByRole('button').map(({ textContent }) => textContent)).toEqual(['To do 1']);
+  expect(tiles.getByText('Doing').closest('[tabindex], [role], button, a')).toBeNull();
+});
+
+test('keeps the heading in view when its group collapses, and stays where it is when it opens', async () => {
+  await openList([status('To do', 'NOT_STARTED', issues(1))]);
+  fireEvent.click(group('To do'));
+  expect(scrollIntoView.mock.contexts).toEqual([group('To do').closest('section')]);
+  fireEvent.click(group('To do'));
+  expect(scrollIntoView).toHaveBeenCalledOnce();
 });
 
 test.each(['no JSON', 'null', '{"To do":"yes"}'])('ignores %s in the browser’s storage', async (stored) => {
@@ -425,7 +463,6 @@ test('keeps the strip while a page tries again that never loaded', async () => {
 });
 
 test('moves between the issues with the keyboard, past collapsed groups', async () => {
-  Element.prototype.scrollIntoView = () => undefined;
   await openList([
     status('To do', 'NOT_STARTED', issues(1, 2)),
     status('Doing', 'ACTIVE', issues(3)),

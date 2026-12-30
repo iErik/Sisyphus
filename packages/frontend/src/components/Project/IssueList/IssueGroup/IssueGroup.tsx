@@ -1,4 +1,5 @@
 import { useId, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import type { StatusWithIssues } from '../../../../utils/issues.ts';
 import { ShowMore } from '../../ShowMore/ShowMore.tsx';
 import { StatusDot } from '../../StatusDot/StatusDot.tsx';
@@ -13,22 +14,32 @@ interface IssueGroupProps {
   onToggle: () => void;
 }
 
-/** The issues of one status. Its heading collapses and opens it. */
+/** The ID of a group on the page. */
+export const groupIdOf = (status: Pick<StatusWithIssues, 'id'>) => `group-${status.id}`;
+
+/** The issues of one status. Its heading collapses and opens it, and stays in view above them. */
 export function IssueGroup({ status, prefix, tabStop, isCollapsed, onToggle }: IssueGroupProps) {
   const { name, color, issueCount } = status;
   const id = useId();
+  const groupRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
+  const onClick = () => {
+    flushSync(onToggle);
+    // If its heading was above its place, holding on to the top, it would now be out of view.
+    if (!isCollapsed) groupRef.current?.scrollIntoView({ block: 'nearest' });
+  };
   return (
-    <section aria-labelledby={id}>
-      <h2 id={id} className="pt-1.5 text-xs">
+    // The list leaves room above whatever it scrolls to, for this heading. The group and the heading don't need it.
+    <section ref={groupRef} id={groupIdOf(status)} aria-labelledby={id} className="-scroll-mt-10">
+      <h2 id={id} className="sticky top-0 z-1 bg-card pt-1.5 text-xs">
         <button
           ref={headingRef}
           type="button"
           aria-expanded={!isCollapsed}
-          onClick={onToggle}
-          className="flex h-8 w-full items-center gap-2.25 rounded-[14px] px-3.5 outline-primary hover:bg-field focus-visible:outline-2"
+          onClick={onClick}
+          className="flex h-8 w-full -scroll-mt-10 items-center gap-2.25 rounded-[14px] px-3.5 outline-primary hover:bg-field focus-visible:outline-2"
         >
           <StatusDot color={color} />
           <span className="min-w-0 truncate font-semibold">{name}</span>{' '}

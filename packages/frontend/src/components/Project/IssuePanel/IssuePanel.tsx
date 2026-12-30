@@ -40,7 +40,7 @@ export function IssuePanel({ id, issue, query, isLost, viewName, onClose }: Issu
   return (
     <section
       aria-label={`Issue ${id}`}
-      className={`sticky ${isLost ? 'top-18' : 'top-3.5'} flex h-full max-h-[calc(100dvh-8.5rem)] min-h-80 flex-col overflow-hidden rounded-[28px] border border-line bg-card ${shown ? `bg-panel-glow bg-origin-border bg-no-repeat ${GLOWS[shown.status.color]}` : ''}`}
+      className={`flex h-full flex-col overflow-hidden rounded-[28px] border border-line bg-card ${shown ? `bg-panel-glow bg-origin-border bg-no-repeat ${GLOWS[shown.status.color]}` : ''}`}
     >
       <div className="flex items-center justify-between gap-3 pt-4.5 pr-4.5 pl-6">
         <span className="truncate text-xs">{id}</span>
