@@ -110,11 +110,13 @@ test('links to images instead of loading them, and never puts a link in another'
 });
 
 test('shows footnotes without links to nowhere', async () => {
-  await show('Up[^1]\n\n[^1]: Slowly');
+  await show('### Big\n\nUp[^1]\n\n[^1]: Slowly');
   within(screen.getByRole('list')).getByText('Slowly');
   // Only for screen readers.
   const heading = screen.getByRole('heading', { level: 3, name: 'Footnotes' });
   expect([heading.id, heading.className]).toEqual(['footnote-label', 'sr-only']);
+  // It doesn't count for the levels of the others.
+  screen.getByRole('heading', { level: 3, name: 'Big' });
   expect(screen.queryByRole('link')).toBeNull();
 });
 
