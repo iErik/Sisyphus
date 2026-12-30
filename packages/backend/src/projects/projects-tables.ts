@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, integer, pgEnum, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { boolean, check, integer, pgEnum, pgTable, text, unique, uniqueIndex } from 'drizzle-orm/pg-core';
 import { time } from '../database/columns.ts';
 
 export const projectColors = pgEnum('project_color', ['gray', 'blue', 'green', 'orange', 'pink', 'purple']);
@@ -51,9 +51,14 @@ export const statuses = pgTable(
      * statuses would then fail halfway.
      */
     position: integer().notNull(),
+    /** Where new issues start. Every project has one, which can have any name. */
+    isBacklog: boolean('is_backlog').notNull().default(false),
     /** Goes up whenever the order of its issues changes, so that clients notice that between two parts. */
     orderVersion: integer('order_version').notNull().default(0),
   },
   // The ID is unique by itself. Issues refer to both, so that they can't have another project's status.
-  (table) => [unique().on(table.projectId, table.id)],
+  (table) => [
+    unique().on(table.projectId, table.id),
+    uniqueIndex('status_backlog_unique').on(table.projectId).where(sql`${table.isBacklog}`),
+  ],
 );

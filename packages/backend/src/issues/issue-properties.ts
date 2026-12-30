@@ -14,7 +14,7 @@ export const ISSUE_RULES = {
 /** How far apart two neighbors start. Leaves room to move about 20 issues to the same place. */
 export const POSITION_GAP = 2 ** 20;
 
-/** Makes sure that the project has this status, or gives its first one. */
+/** Makes sure that the project has this status, or gives its Backlog. */
 export async function findStatus(
   transaction: Transaction,
   projectId: string,
@@ -22,11 +22,10 @@ export async function findStatus(
 ): Promise<string> {
   // Compares here, because PostgreSQL can't look for some texts, such as one with a null character.
   const all = await transaction
-    .select({ id: statuses.id })
+    .select({ id: statuses.id, isBacklog: statuses.isBacklog })
     .from(statuses)
-    .where(eq(statuses.projectId, projectId))
-    .orderBy(statuses.position, statuses.id);
-  const status = id == null ? all[0] : all.find((one) => one.id === id);
+    .where(eq(statuses.projectId, projectId));
+  const status = all.find((one) => (id == null ? one.isBacklog : one.id === id));
   if (status) return status.id;
   throw new ExpectedError('STATUS_UNKNOWN', 'This project has no such status.');
 }

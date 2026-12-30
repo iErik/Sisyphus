@@ -48,6 +48,9 @@ export const Status = builder.objectRef<feature.Status>('Status').implement({
     name: t.exposeString('name'),
     category: t.expose('category', { type: StatusCategory }),
     color: t.expose('color', { type: StatusColor }),
+    isBacklog: t.exposeBoolean('isBacklog', {
+      description: 'Whether new issues start here. One status of each project does this, whatever its name.',
+    }),
   }),
 });
 

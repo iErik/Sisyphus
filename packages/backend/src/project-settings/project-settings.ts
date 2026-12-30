@@ -89,7 +89,7 @@ export async function findProjectsWithIssues(
 }
 
 /** Gives a project whose settings are about to change, and refuses an archived one. */
-async function lockSettings(
+export async function lockSettings(
   transaction: Transaction,
   asker: Account | undefined,
   id: string,

@@ -26,7 +26,7 @@ beforeEach(async () => {
     await database.insert(projects).values({ id, name: id, color: 'blue', prefix: id, createdAt: LONG_AGO });
     const rows = (['todo', 'doing', 'done'] as const).map((name, position) => {
       const statusId = `${id} ${name}`;
-      return { id: statusId, projectId: id, name, category: 'active', color: 'gray', position } as const;
+      return { id: statusId, projectId: id, name, category: 'active', color: 'gray', position, isBacklog: position === 0 } as const;
     });
     await database.insert(statuses).values(rows);
   }

@@ -2,7 +2,7 @@ import { isIssuePrefix } from '@sisyphus/shared';
 import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { Account } from '../accounts/accounts.ts';
 import { requireAccount } from '../accounts/permissions.ts';
-import type { Database } from '../database/database.ts';
+import type { Database, Transaction } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
 import { projects, statuses } from './projects-tables.ts';
 
@@ -68,7 +68,7 @@ export async function loadProjects(
 
 /** These statuses, in any order. Leaves out those of projects that the account may not see. */
 export async function loadStatuses(
-  database: Database,
+  database: Database | Transaction,
   asker: Account | undefined,
   ids: string[],
 ): Promise<Status[]> {
@@ -81,7 +81,7 @@ export async function loadStatuses(
 
 /** The status with this ID, of any project, also an archived one. */
 export async function findAnyStatus(
-  database: Database,
+  database: Database | Transaction,
   asker: Account | undefined,
   id: string,
 ): Promise<Status> {
@@ -93,7 +93,7 @@ export async function findAnyStatus(
 
 /** The statuses of all these projects together, each project's in its own order. */
 export async function listStatuses(
-  database: Database,
+  database: Database | Transaction,
   asker: Account | undefined,
   projectIds: string[],
 ): Promise<Status[]> {
