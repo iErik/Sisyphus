@@ -24,6 +24,7 @@
   --color-line: #ffffff14;
   --color-primary: #f4f3f1;
   --color-notice: #e2e0e7;
+  --color-description: #d9d7de;
   --color-muted: #a09ea9;
   --color-disabled: #6f6d78;
   --color-danger: #ff9c9c;
@@ -122,13 +123,27 @@
   --shadow-window: 0 40px 120px var(--color-shadow);
 }
 
-/* The quiet glow of an active card, in the color of its status, which the card sets. */
+/* Glows in the color of a status, which the element sets: an active card, the open row and the panel. */
 @theme inline {
   --border-color-card-glow: color-mix(in srgb, var(--card-glow) 32%, transparent);
   --background-image-card-glow: radial-gradient(
     ellipse 89.3% 89.3% at 100% 0%,
     color-mix(in srgb, var(--card-glow) 26%, transparent),
     transparent
+  );
+  --background-image-row-glow: radial-gradient(
+    ellipse 60% 200% at 100% 50%,
+    color-mix(in srgb, var(--card-glow) 30%, transparent),
+    transparent
+  );
+  /* As high as the first line of the title, however long that is. */
+  --background-image-panel-glow: radial-gradient(
+    ellipse 80% 164px at 100% 0%,
+    color-mix(in srgb, var(--card-glow), white 30%),
+    color-mix(in srgb, var(--card-glow) 81%, transparent) 28%,
+    color-mix(in srgb, color-mix(in srgb, var(--card-glow), black 40%) 64%, transparent) 47%,
+    color-mix(in srgb, color-mix(in srgb, var(--card-glow), black 70%) 41%, transparent) 63%,
+    transparent 78%
   );
 }
 

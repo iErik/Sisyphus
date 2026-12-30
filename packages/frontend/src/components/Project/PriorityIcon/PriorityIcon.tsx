@@ -9,10 +9,10 @@ const NAMES: Record<Priority, string> = {
   URGENT: 'Urgent',
 };
 
-/** How urgent an issue is, which screen readers say. */
-export function PriorityIcon({ priority }: { priority: Priority }) {
-  return (
-    <svg role="img" aria-label={NAMES[priority]} viewBox="0 0 14 14" className="size-3.5 shrink-0">
+/** How urgent an issue is. Only screen readers say it, unless `isNamed` shows the name too. */
+export function PriorityIcon({ priority, isNamed = false }: { priority: Priority; isNamed?: boolean }) {
+  const icon = (
+    <svg role="img" aria-label={NAMES[priority]} aria-hidden={isNamed} viewBox="0 0 14 14" className="size-3.5 shrink-0">
       {priority === 'URGENT' && (
         <>
           <rect width="14" height="14" rx="4" className="fill-urgent" />
@@ -42,4 +42,5 @@ export function PriorityIcon({ priority }: { priority: Priority }) {
         ))}
     </svg>
   );
+  return isNamed ? <>{icon} {NAMES[priority]}</> : icon;
 }

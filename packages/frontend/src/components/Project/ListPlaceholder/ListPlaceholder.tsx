@@ -5,7 +5,7 @@ const ROWS = Array.from({ length: 12 }, (_, index) => index);
 export function ListPlaceholder() {
   return (
     <div aria-hidden="true" className="flex flex-1 animate-appear-late flex-col gap-3">
-      <div className="flex gap-2.5">
+      <div className="flex gap-2.5 overflow-hidden">
         {TILES.map((tile) => (
           <div key={tile} className="flex h-14 flex-1 items-center rounded-[20px] border border-line bg-card pl-4.5">
             <div className="h-2.5 w-20 rounded-full bg-placeholder" />

@@ -168,6 +168,13 @@ export type InvitesQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type InvitesQuery = { invites: Array<{ id: string, note: string | null, role: Role, expiresAt: string }> };
 
+export type IssueQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type IssueQuery = { issue: { id: string, title: string, description: string, priority: Priority, assignee: { name: string, email: string } | null, status: { name: string, color: StatusColor } } };
+
 export type IssuePartFragment = { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, assignee: { name: string, email: string } | null }> };
 
 export type ProjectIssuesQueryVariables = Exact<{
@@ -427,6 +434,24 @@ export const InvitesDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<InvitesQuery, InvitesQueryVariables>;
+export const IssueDocument = new TypedDocumentString(`
+    query Issue($id: ID!) {
+  issue(id: $id) {
+    id
+    title
+    description
+    priority
+    assignee {
+      name
+      email
+    }
+    status {
+      name
+      color
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<IssueQuery, IssueQueryVariables>;
 export const ProjectIssuesDocument = new TypedDocumentString(`
     query ProjectIssues($prefix: String!) {
   project(prefix: $prefix) {

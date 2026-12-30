@@ -23,6 +23,7 @@ import { SetupPage } from './pages/Setup/SetupPage.tsx';
 import { SignInPage } from './pages/SignIn/SignInPage.tsx';
 import type { Api } from './utils/api.ts';
 import { checkLink } from './utils/links.ts';
+import { readIssueId } from './utils/issue.ts';
 import { inProject } from './utils/projects.ts';
 import { readReturnAddress } from './utils/return-address.ts';
 import { sessionQuery, useAccount, type Account, type LastSession } from './utils/session.ts';
@@ -101,7 +102,21 @@ const projectRoute = createRoute({
   },
 });
 
-const projectPageRoute = createRoute({ getParentRoute: () => projectRoute, path: '/', component: ProjectPage });
+// Stays as it is while someone opens and closes issues.
+const projectPageRoute = createRoute({ getParentRoute: () => projectRoute, id: 'issues', component: ProjectPage });
+
+const noIssueRoute = createRoute({ getParentRoute: () => projectPageRoute, path: '/' });
+
+const issueRoute = createRoute({
+  getParentRoute: () => projectPageRoute,
+  path: '/issue/$id',
+  // An ID says which project it belongs to, because no prefix changes while there are issues.
+  beforeLoad: ({ params: { prefix, id }, location }) => {
+    const wanted = readIssueId(id);
+    if (!wanted || (wanted.id === id && wanted.prefix === prefix)) return;
+    goTo(location.href.replace(/^[^?#]*/, `/projects/${wanted.prefix}/issue/${wanted.id}`));
+  },
+});
 
 const projectSettingsRoute = createRoute({
   getParentRoute: () => projectRoute,
@@ -191,7 +206,7 @@ async function findAccount(context: RouterContext): Promise<Account | null> {
 const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
     homeRoute,
-    projectRoute.addChildren([projectPageRoute, projectSettingsRoute]),
+    projectRoute.addChildren([projectPageRoute.addChildren([noIssueRoute, issueRoute]), projectSettingsRoute]),
     membersRoute,
     settingsRoute,
     unknownRoute,

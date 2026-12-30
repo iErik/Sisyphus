@@ -7,13 +7,15 @@ import { IssueRow } from '../IssueRow/IssueRow.tsx';
 interface IssueGroupProps {
   status: StatusWithIssues;
   prefix: string;
+  /** The only issue that Tab moves the focus to. */
+  tabStop: string | undefined;
   isCollapsed: boolean;
   onToggle: () => void;
 }
 
 /** The issues of one status. Its heading collapses and opens it. */
-export function IssueGroup({ status, prefix, isCollapsed, onToggle }: IssueGroupProps) {
-  const { name, category, color, issueCount } = status;
+export function IssueGroup({ status, prefix, tabStop, isCollapsed, onToggle }: IssueGroupProps) {
+  const { name, color, issueCount } = status;
   const id = useId();
   const headingRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -40,7 +42,7 @@ export function IssueGroup({ status, prefix, isCollapsed, onToggle }: IssueGroup
       {!isCollapsed && (
         <ul ref={listRef} aria-labelledby={id}>
           {status.issues.issues.map((issue) => (
-            <IssueRow key={issue.id} issue={issue} category={category} />
+            <IssueRow key={issue.id} issue={issue} status={status} prefix={prefix} isTabStop={issue.id === tabStop} />
           ))}
         </ul>
       )}

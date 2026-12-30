@@ -25,7 +25,8 @@ export function ShowMore({ status, prefix, listRef, fallbackRef, isHidden = fals
     const focused = document.activeElement;
     if (focused !== document.body && focused !== buttonRef.current) return;
     // The first new one is what someone wants to read next. There's none if others were deleted.
-    const firstNew = listRef.current?.children[before] as HTMLElement | undefined;
+    const item = listRef.current?.children[before] as HTMLElement | undefined;
+    const firstNew = item?.querySelector('a') ?? item;
     (firstNew ?? buttonRef.current ?? fallbackRef.current)?.focus();
   });
   // Runs once whenever it has succeeded, and never for a refresh.
