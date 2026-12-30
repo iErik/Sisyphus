@@ -11,6 +11,12 @@ export function project(name: string, prefix: string): Project {
   return { id: prefix, name, color, prefix, archivedAt: null, openIssueCount: 0 };
 }
 
+/** One that was archived. */
+export const archivedProject = (name: string, prefix: string): Project => ({
+  ...project(name, prefix),
+  archivedAt: '2027-01-31T12:00:00.000Z',
+});
+
 /** What the server answers when the start page asks for the projects, with one that has this name. */
 export const projectsAnswer = (name: string) => ({ data: { projects: [project(name, 'BLDR')] } });
 export const PROJECTS = projectsAnswer('Boulder');

@@ -3,12 +3,13 @@ import { Link } from '@tanstack/react-router';
 import { Popover } from 'radix-ui';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useApi } from '../../utils/api.ts';
-import { projectsQuery, type Project } from '../../utils/projects.ts';
+import { projectsQuery, splitProjects, type Project } from '../../utils/projects.ts';
 import { useAccount } from '../../utils/session.ts';
 import { Icon } from '../Icon/Icon.tsx';
 import { LoadStatus } from '../LoadStatus/LoadStatus.tsx';
 import { NewProjectWindow } from '../NewProjectWindow/NewProjectWindow.tsx';
 import { ProjectIcon } from '../ProjectIcon/ProjectIcon.tsx';
+import { ArchivedView } from './ArchivedView/ArchivedView.tsx';
 
 interface ProjectMenuProps {
   /** The one that is open. */
@@ -19,9 +20,17 @@ interface ProjectMenuProps {
 export function ProjectMenu({ project }: ProjectMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  const [wantsArchived, setWantsArchived] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   // Asks before the menu opens, so that the projects are there at once.
-  useQuery(projectsQuery(useApi()));
+  const { data } = useQuery(projectsQuery(useApi()));
+  const { archived } = splitProjects(data);
+  const showsArchived = wantsArchived && archived.length > 0;
+  // Once the last one is restored, it's back to the others, also if another is archived later.
+  if (wantsArchived && !showsArchived) setWantsArchived(false);
+  const leave = () => {
+    setIsOpen(false);
+  };
 
   useEffect(() => {
     if (!isCreating) return;
@@ -31,7 +40,14 @@ export function ProjectMenu({ project }: ProjectMenuProps) {
   }, [isCreating]);
 
   return (
-    <Popover.Root modal={false} open={isOpen} onOpenChange={setIsOpen}>
+    <Popover.Root
+      modal={false}
+      open={isOpen}
+      onOpenChange={(opens) => {
+        setIsOpen(opens);
+        setWantsArchived(false);
+      }}
+    >
       <Popover.Trigger
         ref={triggerRef}
         aria-label={`${project.name}, project menu`}
@@ -47,17 +63,34 @@ export function ProjectMenu({ project }: ProjectMenuProps) {
         align="start"
         sideOffset={10}
         aria-label="Project menu"
+        onEscapeKeyDown={(event) => {
+          if (!showsArchived) return;
+          // Goes back first, and closes the menu the next time.
+          event.preventDefault();
+          setWantsArchived(false);
+        }}
         className="z-10 max-h-(--radix-popover-content-available-height) w-87 max-w-(--radix-popover-content-available-width) overflow-y-auto rounded-[28px] border border-menu-line bg-menu p-2.5 shadow-menu outline-none"
       >
-        <ProjectSearch
-          project={project}
-          onLeave={() => {
-            setIsOpen(false);
-          }}
-          onCreate={() => {
-            setIsCreating(true);
-          }}
-        />
+        {showsArchived ? (
+          <ArchivedView
+            projects={archived}
+            onBack={() => {
+              setWantsArchived(false);
+            }}
+            onLeave={leave}
+          />
+        ) : (
+          <ProjectSearch
+            project={project}
+            onLeave={leave}
+            onCreate={() => {
+              setIsCreating(true);
+            }}
+            onShowArchived={() => {
+              setWantsArchived(true);
+            }}
+          />
+        )}
       </Popover.Content>
       {isCreating && (
         <NewProjectWindow
@@ -78,10 +111,11 @@ interface ProjectSearchProps {
   project: Project;
   onLeave: () => void;
   onCreate: () => void;
+  onShowArchived: () => void;
 }
 
 /** The focus stays in the field, and the arrow keys choose where Enter leads. */
-function ProjectSearch({ project, onLeave, onCreate }: ProjectSearchProps) {
+function ProjectSearch({ project, onLeave, onCreate, onShowArchived }: ProjectSearchProps) {
   const query = useQuery(projectsQuery(useApi()));
   const isAdmin = useAccount().role === 'admin';
   const listId = useId();
@@ -89,11 +123,16 @@ function ProjectSearch({ project, onLeave, onCreate }: ProjectSearchProps) {
   // Not chosen yet means the open project, or the first result of a search.
   const [chosen, setChosen] = useState<number>();
   const wanted = search.trim().toLowerCase();
-  const found = (query.data ?? []).filter(({ name, prefix }) =>
+  const { active, archived } = splitProjects(query.data);
+  const found = active.filter(({ name, prefix }) =>
     [name, prefix].some((text) => text.toLowerCase().includes(wanted)),
   );
+  const hasArchived = archived.length > 0;
+  // Home, the settings and, for admins, a new project.
+  const ownCount = isAdmin ? 3 : 2;
+  const archivedIndex = found.length + ownCount;
   // Only without a search, so that Enter never leads there when no project matches.
-  const optionCount = found.length + (wanted ? 0 : isAdmin ? 3 : 2);
+  const optionCount = wanted ? found.length : found.length + ownCount + (hasArchived ? 1 : 0);
   const openIndex = wanted ? 0 : found.findIndex(({ prefix }) => prefix === project.prefix);
   // The list can get shorter when it's refreshed.
   const current = Math.min(chosen ?? Math.max(openIndex, 0), optionCount - 1);
@@ -131,6 +170,8 @@ function ProjectSearch({ project, onLeave, onCreate }: ProjectSearchProps) {
       <div className="mb-1.5 flex h-11 items-center gap-2.5 rounded-[18px] border border-line bg-card px-3.75 text-muted">
         <Icon name="search" />
         <input
+          // Also after the archived projects, which take the place of all this.
+          autoFocus
           role="combobox"
           aria-label="Find a project"
           aria-expanded={optionCount > 0}
@@ -182,7 +223,7 @@ function ProjectSearch({ project, onLeave, onCreate }: ProjectSearchProps) {
                 <span className="flex-1">Project settings</span>
                 <span className="max-w-32 truncate text-[13px] text-muted">{project.name}</span>
               </Link>
-              {isAdmin && <Divider />}
+              {(isAdmin || hasArchived) && <Divider />}
               {isAdmin && (
                 <button
                   type="button"
@@ -194,6 +235,12 @@ function ProjectSearch({ project, onLeave, onCreate }: ProjectSearchProps) {
                 >
                   <Icon name="plus" />
                   New project
+                </button>
+              )}
+              {hasArchived && (
+                <button type="button" {...optionProps(archivedIndex)} onClick={onShowArchived}>
+                  <Icon name="archive" />
+                  Archived projects
                 </button>
               )}
             </>

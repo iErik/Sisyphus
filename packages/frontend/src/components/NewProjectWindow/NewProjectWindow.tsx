@@ -7,7 +7,7 @@ import type { CreateProjectMutationVariables } from '../../graphql/graphql.ts';
 import { graphql } from '../../graphql/index.ts';
 import { RequestError, useApi, type Api } from '../../utils/api.ts';
 import { findProjectErrors } from '../../utils/find-project-errors.ts';
-import { listProject, PROJECT_COLORS, projectsQuery, type Project } from '../../utils/projects.ts';
+import { listProject, PROJECT_COLORS, projectsQuery, splitProjects, type Project } from '../../utils/projects.ts';
 import { Button } from '../Button/Button.tsx';
 import { ColorChoice } from '../ColorChoice/ColorChoice.tsx';
 import { Notice } from '../Notice/Notice.tsx';
@@ -18,12 +18,7 @@ import { TextField } from '../TextField/TextField.tsx';
 const CreateProject = graphql(`
   mutation CreateProject($name: String!, $description: String, $color: ProjectColor!, $prefix: String!) {
     createProject(name: $name, description: $description, color: $color, prefix: $prefix) {
-      id
-      name
-      color
-      prefix
-      archivedAt
-      openIssueCount
+      ...ProjectFields
     }
   }
 `);
@@ -84,7 +79,7 @@ export function NewProjectWindow({ title = 'New project', onClose }: NewProjectW
 
   // Only once, so that it doesn't change while someone fills in the form.
   if (!color && projects) {
-    const used = new Set(projects.map((project) => project.color));
+    const used = new Set(splitProjects(projects).active.map((project) => project.color));
     setColor(PROJECT_COLORS.find((one) => !used.has(one)) ?? PROJECT_COLORS[0]);
   }
   const shownColor = color ?? PROJECT_COLORS[0];

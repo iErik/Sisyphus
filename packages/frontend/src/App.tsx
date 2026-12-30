@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
+import { TooltipGroup } from './components/Tooltip/Tooltip.tsx';
 import { createAppRouter } from './router.tsx';
 import { createApi, ApiContext, useApi } from './utils/api.ts';
 import { listenToOtherTabs } from './utils/other-tabs.ts';
@@ -82,7 +83,9 @@ function Pages({ lastSession, onNewVisit }: PagesProps) {
   return (
     <ApiContext value={api}>
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        <TooltipGroup>
+          <RouterProvider router={router} />
+        </TooltipGroup>
       </QueryClientProvider>
     </ApiContext>
   );

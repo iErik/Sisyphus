@@ -36,6 +36,8 @@
   --color-menu: #15151b;
   --color-menu-line: #ffffff1f;
   --color-menu-highlight: #23232b;
+  --color-tooltip: #23232b;
+  --color-tooltip-shadow: #00000066;
   --color-avatar-purple: #d9b2ff;
   --color-avatar-blue: #9db8ff;
   --color-avatar-orange: #ffb08a;
@@ -117,6 +119,7 @@
   }
 
   --shadow-menu: 0 30px 80px var(--color-shadow);
+  --shadow-tooltip: 0 3px 10px var(--color-tooltip-shadow);
   --shadow-window: 0 40px 120px var(--color-shadow);
 }
 

@@ -43,7 +43,7 @@ function ArchiveWindow({ project, onClose }: { project: Project; onClose: () => 
   return (
     <SmallWindow
       title={`Archive ${project.name}?`}
-      description="The project leaves the project menu for everyone. Nothing is deleted, and its issues are kept. An admin can restore it."
+      description="The project leaves the project menu for everyone. Nothing is deleted, and its issues are kept. An admin can restore it from “Archived projects” in the project menu."
       staysOpen={archive.isPending}
       onClose={onClose}
     >

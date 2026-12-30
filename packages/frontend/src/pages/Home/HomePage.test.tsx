@@ -1,7 +1,7 @@
 import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
-import { ADA, mockFetch, openApp, project, PROJECTS, server } from '../../testing/open-app.tsx';
+import { ADA, archivedProject, mockFetch, openApp, project, PROJECTS, server } from '../../testing/open-app.tsx';
 import { pressEscape } from '../../testing/dialogs.ts';
 import { field } from '../../testing/forms.ts';
 import { answerProjects } from '../../testing/projects.ts';
@@ -123,4 +123,36 @@ test('without projects, members learn that an admin has to create one', async ()
   expect(await screen.findByRole('heading', { name: 'No projects yet' })).toBe(document.activeElement);
   screen.getByText(/^Only admins can create projects/);
   expect(screen.queryByRole('button', { name: /project|Invite/ })).toBeNull();
+});
+
+test('leaves archived projects out if there are others', async () => {
+  answerProjects(fetchMock, [project('Boulder', 'BLDR'), archivedProject('Old website', 'OLD')]);
+  openApp();
+  await screen.findByText('Boulder');
+  expect(screen.queryByText(/Old website|Archived/)).toBeNull();
+});
+
+test.each(['admin', 'member'] as const)('if every project is archived, shows them to a %s', async (role) => {
+  server.account = { ...ADA, role };
+  answerProjects(fetchMock, [archivedProject('Kitchen', 'KIT'), archivedProject('Old website', 'OLD')]);
+  openApp();
+  await screen.findByRole('heading', { name: 'Archived projects' });
+  // The other list would be empty.
+  expect(screen.getAllByRole('list')).toHaveLength(1);
+  expect(screen.getAllByRole('link', { name: /Kitchen|Old/ }).map((link) => link.textContent)).toEqual([
+    'Kitchen',
+    'Old website',
+  ]);
+  expect(screen.queryByText(/first project|No projects yet/)).toBeNull();
+  const names = screen.queryAllByRole('button', { name: /project$|Restore/ }).map((button) => button.textContent);
+  expect(names).toEqual(role === 'admin' ? ['New project', 'Restore', 'Restore'] : []);
+  if (role === 'member') return;
+
+  const restore = screen.getByRole('button', { name: 'Restore Old website' });
+  restore.focus();
+  fireEvent.click(restore);
+  await screen.findByText('0 open');
+  expect(screen.getByRole('link', { name: /^Old website/ }).getAttribute('href')).toBe('/projects/OLD');
+  expect(screen.queryByText(/Kitchen|Archived/)).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Projects' }));
 });

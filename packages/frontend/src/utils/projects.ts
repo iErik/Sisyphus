@@ -5,15 +5,22 @@ import type { ProjectSettingsQuery, ProjectsQuery } from '../graphql/graphql.ts'
 import { graphql } from '../graphql/index.ts';
 import { RequestError, useApi, type Api } from './api.ts';
 
+// What the app shows of a project everywhere. Every query of a project uses it by its name.
+graphql(`
+  fragment ProjectFields on Project {
+    id
+    name
+    color
+    prefix
+    archivedAt
+    openIssueCount
+  }
+`);
+
 const Projects = graphql(`
   query Projects {
-    projects {
-      id
-      name
-      color
-      prefix
-      archivedAt
-      openIssueCount
+    projects(includeArchived: true) {
+      ...ProjectFields
     }
   }
 `);
@@ -21,12 +28,7 @@ const Projects = graphql(`
 const OneProject = graphql(`
   query Project($prefix: String!) {
     project(prefix: $prefix) {
-      id
-      name
-      color
-      prefix
-      archivedAt
-      openIssueCount
+      ...ProjectFields
     }
   }
 `);
@@ -42,13 +44,19 @@ export const nameColor = (color: Project['color']) => color.charAt(0) + color.sl
 /** What everything about projects in the cache starts with, followed by a prefix for a single one. */
 export const PROJECTS_KEY = ['projects'];
 
-/** The projects that aren't archived, by name. */
+/** Every project by name, also the archived ones, so that archiving and restoring show everywhere at once. */
 export function projectsQuery(api: Api) {
   return queryOptions({
     queryKey: PROJECTS_KEY,
     queryFn: async ({ signal }) => (await api.query(Projects, {}, signal)).projects,
   });
 }
+
+/** Tells the projects that people work on from the archived ones. */
+export const splitProjects = (projects: Project[] = []) => ({
+  active: projects.filter(({ archivedAt }) => !archivedAt),
+  archived: projects.filter(({ archivedAt }) => archivedAt),
+});
 
 /** The project with this prefix, also if it's archived. Fails with `NOT_FOUND` if there is none. */
 export function useProject(prefix: string) {
@@ -99,12 +107,7 @@ const sortByName = (projects: Project[]) => projects.sort((one, other) => one.na
 const ProjectSettings = graphql(`
   query ProjectSettings($prefix: String!) {
     project(prefix: $prefix) {
-      id
-      name
-      color
-      prefix
-      archivedAt
-      openIssueCount
+      ...ProjectFields
       hasIssues
     }
   }
@@ -138,12 +141,11 @@ export async function updateProject(
   project: ProjectSettings,
 ): Promise<void> {
   await queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
-  const listed = project.archivedAt ? [] : [project];
   // Together, so that no part of the page is ahead of another.
   notifyManager.batch(() => {
     queryClient.setQueryData<Project[]>(
       PROJECTS_KEY,
-      (old) => old && sortByName([...old.filter(({ id }) => id !== project.id), ...listed]),
+      (old) => old && sortByName([...old.filter(({ id }) => id !== project.id), project]),
     );
     queryClient.setQueryData<Project>([...PROJECTS_KEY, project.prefix], project);
     queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, project.prefix, 'settings'], project);

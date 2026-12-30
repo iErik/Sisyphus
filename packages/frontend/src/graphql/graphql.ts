@@ -119,7 +119,7 @@ export type ChangeProjectMutationVariables = Exact<{
 }>;
 
 
-export type ChangeProjectMutation = { changeProject: { id: string, name: string, color: ProjectColor, prefix: string, archivedAt: string | null, openIssueCount: number, hasIssues: boolean } };
+export type ChangeProjectMutation = { changeProject: { hasIssues: boolean, id: string, name: string, color: ProjectColor, prefix: string, archivedAt: string | null, openIssueCount: number } };
 
 export type ChangeMyEmailMutationVariables = Exact<{
   email: string;
@@ -149,14 +149,14 @@ export type ArchiveProjectMutationVariables = Exact<{
 }>;
 
 
-export type ArchiveProjectMutation = { project: { id: string, name: string, color: ProjectColor, prefix: string, archivedAt: string | null, openIssueCount: number, hasIssues: boolean } };
+export type ArchiveProjectMutation = { project: { hasIssues: boolean, id: string, name: string, color: ProjectColor, prefix: string, archivedAt: string | null, openIssueCount: number } };
 
 export type RestoreProjectMutationVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type RestoreProjectMutation = { project: { id: string, name: string, color: ProjectColor, prefix: string, archivedAt: string | null, openIssueCount: number, hasIssues: boolean } };
+export type RestoreProjectMutation = { project: { hasIssues: boolean, id: string, name: string, color: ProjectColor, prefix: string, archivedAt: string | null, openIssueCount: number } };
 
 export type CanEmailLinksQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -192,6 +192,8 @@ export type MoreIssuesQueryVariables = Exact<{
 
 export type MoreIssuesQuery = { status: { issueCount: number, issues: { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, assignee: { name: string, email: string } | null }> } } };
 
+export type ProjectFieldsFragment = { id: string, name: string, color: ProjectColor, prefix: string, archivedAt: string | null, openIssueCount: number };
+
 export type ProjectsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -209,7 +211,7 @@ export type ProjectSettingsQueryVariables = Exact<{
 }>;
 
 
-export type ProjectSettingsQuery = { project: { id: string, name: string, color: ProjectColor, prefix: string, archivedAt: string | null, openIssueCount: number, hasIssues: boolean } };
+export type ProjectSettingsQuery = { project: { hasIssues: boolean, id: string, name: string, color: ProjectColor, prefix: string, archivedAt: string | null, openIssueCount: number } };
 
 export type ResetLinksQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -253,6 +255,16 @@ export const IssuePartFragmentDoc = new TypedDocumentString(`
   next
 }
     `, {"fragmentName":"IssuePart"}) as unknown as TypedDocumentString<IssuePartFragment, unknown>;
+export const ProjectFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ProjectFields on Project {
+  id
+  name
+  color
+  prefix
+  archivedAt
+  openIssueCount
+}
+    `, {"fragmentName":"ProjectFields"}) as unknown as TypedDocumentString<ProjectFieldsFragment, unknown>;
 export const RevokeInviteDocument = new TypedDocumentString(`
     mutation RevokeInvite($id: ID!) {
   revokeInvite(id: $id) {
@@ -323,15 +335,17 @@ export const CreateProjectDocument = new TypedDocumentString(`
     color: $color
     prefix: $prefix
   ) {
-    id
-    name
-    color
-    prefix
-    archivedAt
-    openIssueCount
+    ...ProjectFields
   }
 }
-    `) as unknown as TypedDocumentString<CreateProjectMutation, CreateProjectMutationVariables>;
+    fragment ProjectFields on Project {
+  id
+  name
+  color
+  prefix
+  archivedAt
+  openIssueCount
+}`) as unknown as TypedDocumentString<CreateProjectMutation, CreateProjectMutationVariables>;
 export const SuggestedPrefixDocument = new TypedDocumentString(`
     query SuggestedPrefix($name: String!) {
   suggestedPrefix(name: $name)
@@ -340,16 +354,18 @@ export const SuggestedPrefixDocument = new TypedDocumentString(`
 export const ChangeProjectDocument = new TypedDocumentString(`
     mutation ChangeProject($id: ID!, $name: String, $color: ProjectColor, $prefix: String) {
   changeProject(id: $id, name: $name, color: $color, prefix: $prefix) {
-    id
-    name
-    color
-    prefix
-    archivedAt
-    openIssueCount
+    ...ProjectFields
     hasIssues
   }
 }
-    `) as unknown as TypedDocumentString<ChangeProjectMutation, ChangeProjectMutationVariables>;
+    fragment ProjectFields on Project {
+  id
+  name
+  color
+  prefix
+  archivedAt
+  openIssueCount
+}`) as unknown as TypedDocumentString<ChangeProjectMutation, ChangeProjectMutationVariables>;
 export const ChangeMyEmailDocument = new TypedDocumentString(`
     mutation ChangeMyEmail($email: String!, $currentPassword: String!) {
   changeMyEmail(email: $email, currentPassword: $currentPassword) {
@@ -376,29 +392,33 @@ export const ChangeMyNameDocument = new TypedDocumentString(`
 export const ArchiveProjectDocument = new TypedDocumentString(`
     mutation ArchiveProject($id: ID!) {
   project: archiveProject(id: $id) {
-    id
-    name
-    color
-    prefix
-    archivedAt
-    openIssueCount
+    ...ProjectFields
     hasIssues
   }
 }
-    `) as unknown as TypedDocumentString<ArchiveProjectMutation, ArchiveProjectMutationVariables>;
+    fragment ProjectFields on Project {
+  id
+  name
+  color
+  prefix
+  archivedAt
+  openIssueCount
+}`) as unknown as TypedDocumentString<ArchiveProjectMutation, ArchiveProjectMutationVariables>;
 export const RestoreProjectDocument = new TypedDocumentString(`
     mutation RestoreProject($id: ID!) {
   project: restoreProject(id: $id) {
-    id
-    name
-    color
-    prefix
-    archivedAt
-    openIssueCount
+    ...ProjectFields
     hasIssues
   }
 }
-    `) as unknown as TypedDocumentString<RestoreProjectMutation, RestoreProjectMutationVariables>;
+    fragment ProjectFields on Project {
+  id
+  name
+  color
+  prefix
+  archivedAt
+  openIssueCount
+}`) as unknown as TypedDocumentString<RestoreProjectMutation, RestoreProjectMutationVariables>;
 export const CanEmailLinksDocument = new TypedDocumentString(`
     query CanEmailLinks {
   canEmailLinks
@@ -483,41 +503,47 @@ export const MoreIssuesDocument = new TypedDocumentString(`
 }`) as unknown as TypedDocumentString<MoreIssuesQuery, MoreIssuesQueryVariables>;
 export const ProjectsDocument = new TypedDocumentString(`
     query Projects {
-  projects {
-    id
-    name
-    color
-    prefix
-    archivedAt
-    openIssueCount
+  projects(includeArchived: true) {
+    ...ProjectFields
   }
 }
-    `) as unknown as TypedDocumentString<ProjectsQuery, ProjectsQueryVariables>;
+    fragment ProjectFields on Project {
+  id
+  name
+  color
+  prefix
+  archivedAt
+  openIssueCount
+}`) as unknown as TypedDocumentString<ProjectsQuery, ProjectsQueryVariables>;
 export const ProjectDocument = new TypedDocumentString(`
     query Project($prefix: String!) {
   project(prefix: $prefix) {
-    id
-    name
-    color
-    prefix
-    archivedAt
-    openIssueCount
+    ...ProjectFields
   }
 }
-    `) as unknown as TypedDocumentString<ProjectQuery, ProjectQueryVariables>;
+    fragment ProjectFields on Project {
+  id
+  name
+  color
+  prefix
+  archivedAt
+  openIssueCount
+}`) as unknown as TypedDocumentString<ProjectQuery, ProjectQueryVariables>;
 export const ProjectSettingsDocument = new TypedDocumentString(`
     query ProjectSettings($prefix: String!) {
   project(prefix: $prefix) {
-    id
-    name
-    color
-    prefix
-    archivedAt
-    openIssueCount
+    ...ProjectFields
     hasIssues
   }
 }
-    `) as unknown as TypedDocumentString<ProjectSettingsQuery, ProjectSettingsQueryVariables>;
+    fragment ProjectFields on Project {
+  id
+  name
+  color
+  prefix
+  archivedAt
+  openIssueCount
+}`) as unknown as TypedDocumentString<ProjectSettingsQuery, ProjectSettingsQueryVariables>;
 export const ResetLinksDocument = new TypedDocumentString(`
     query ResetLinks {
   resetLinks {

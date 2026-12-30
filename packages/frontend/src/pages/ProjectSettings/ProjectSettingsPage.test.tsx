@@ -29,9 +29,7 @@ async function openSettings({
     const { name, variables } = readQuery(init);
     if (name === failing) throw new TypeError('Failed to fetch');
     const projects = [stored, project('Homelab', 'LAB')];
-    if (name === 'Projects') {
-      return Response.json({ data: { projects: projects.filter((one) => !one.archivedAt) } });
-    }
+    if (name === 'Projects') return Response.json({ data: { projects } });
     if (name === 'ArchiveProject' || name === 'RestoreProject') {
       sent.push({ name, ...variables });
       const refused = refusals.shift();

@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
 import { createAccount } from './accounts.ts';
 import { test } from './installation.ts';
@@ -65,4 +65,45 @@ test('switches between the board and the list with the keyboard, and remembers i
   await page.reload();
   await expect(page.getByRole('list', { name: 'Statuses' })).toBeVisible();
   await expect(page).toHaveURL('/projects/BLDR');
+});
+
+test('shows long names and high counts in full when someone points at them', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createIssue(page, 'BLDR', 'Push', 'To do');
+  // Nobody can rename a status yet, and a thousand issues would take a while.
+  const long = 'Waiting until somebody has reviewed it';
+  await page.route('**/graphql', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace('"In progress"', `"${long}"`).replace('"issueCount":1', '"issueCount":1234');
+    await route.fulfill({ response, body });
+  });
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/projects/BLDR');
+  const tooltip = page.getByRole('tooltip');
+  // In many small movements, as a hand does. After a single one, Radix still waits to see where it goes.
+  const pointAt = async (element: Locator) => {
+    const box = await element.boundingBox();
+    await page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) / 2, (box?.y ?? 0) + (box?.height ?? 0) / 2, { steps: 20 });
+  };
+
+  const todo = page.getByRole('heading', { name: 'To do 1,234' });
+  await expect(todo).toContainText('999+');
+  await pointAt(todo);
+  await expect(tooltip).toHaveText('To do: 1,234 issues');
+  await pointAt(page.getByRole('heading', { name: `${long} 0` }));
+  await expect(tooltip).toHaveText(`${long}: 0 issues`);
+  await expectAccessible(page);
+  await page.keyboard.press('Escape');
+  await expect(tooltip).toHaveCount(0);
+  await pointAt(page.getByRole('heading', { name: 'Backlog 0' }));
+  // Longer than a tooltip takes to open.
+  await page.waitForTimeout(700);
+  await expect(tooltip).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await pointAt(page.getByRole('list', { name: 'Statuses' }).getByText(long));
+  await expect(tooltip).toHaveText(`${long}: 0 issues`);
+  await expectAccessible(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(960);
 });
