@@ -38,6 +38,14 @@ test('opens issues next to the list with the keyboard alone', async ({ page }) =
   await expect(panel).toBeHidden();
   await expect(focused).toHaveAccessibleName(/BLDR-11 Push 11/);
 
+  // The strip never covers the panel, also far down the page. It ends at 58.
+  await page.route('**/graphql', (route) => route.abort());
+  await keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  expect((await panel.boundingBox())?.y).toBeGreaterThan(58);
+  await keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await page.unroute('**/graphql');
   // An address opens the same, and also next to the board.
   await page.goto('/projects/bldr/issue/bldr-41');
   await expect(panel.getByRole('heading', { name: /^Up the hill/ })).toBeVisible();

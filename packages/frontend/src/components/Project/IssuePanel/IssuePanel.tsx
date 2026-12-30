@@ -41,7 +41,7 @@ export function IssuePanel({ id, prefix, issue, query, isLost, view, onClose }: 
   return (
     <section
       aria-label={`Issue ${id}`}
-      className={`sticky top-3.5 flex h-full max-h-[calc(100dvh-8.5rem)] min-h-80 flex-col overflow-hidden rounded-[28px] border border-line bg-card ${shown ? `bg-panel-glow bg-origin-border bg-no-repeat ${GLOWS[shown.status.color]}` : ''}`}
+      className={`sticky ${isLost ? 'top-18' : 'top-3.5'} flex h-full max-h-[calc(100dvh-8.5rem)] min-h-80 flex-col overflow-hidden rounded-[28px] border border-line bg-card ${shown ? `bg-panel-glow bg-origin-border bg-no-repeat ${GLOWS[shown.status.color]}` : ''}`}
     >
       <div className="flex items-center justify-between gap-3 pt-4.5 pr-4.5 pl-6">
         <span className="truncate text-xs">{id}</span>
