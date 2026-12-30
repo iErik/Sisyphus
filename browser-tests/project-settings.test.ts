@@ -1,8 +1,15 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
 import { createAccount, GRACE, inviteGrace, signIn } from './accounts.ts';
 import { test } from './installation.ts';
 import { createIssue, createProject } from './projects.ts';
+
+async function archiveProject(page: Page, prefix: string) {
+  await page.goto(`/projects/${prefix}/settings`);
+  await page.getByRole('button', { name: 'Archive project' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive project' }).click();
+  await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible();
+}
 
 test('changes a project with the keyboard alone, until its first issue locks the prefix', async ({ page }) => {
   await createAccount(page);
@@ -74,8 +81,6 @@ test('archives and restores a project with the keyboard alone', async ({ page })
   await expect(page.getByLabel('Name')).not.toBeEditable();
   await expectAccessible(page);
 
-  await page.goto('/');
-  await expect(page.getByRole('link', { name: /^Boulder/ })).toBeHidden();
   await page.goto('/projects/BLDR');
   await expect(page.getByText('Push')).toBeVisible();
   await expect(strip).toBeVisible();
@@ -91,14 +96,43 @@ test('archives and restores a project with the keyboard alone', async ({ page })
 test('shows members an archived project without a way to restore it', async ({ page }) => {
   await createAccount(page);
   await createProject(page, 'Boulder', 'BLDR');
-  await page.goto('/projects/BLDR/settings');
-  await page.getByRole('button', { name: 'Archive project' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Archive project' }).click();
-  await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible();
+  await archiveProject(page, 'BLDR');
   await inviteGrace(page);
   await page.goto('/projects/BLDR');
   await signIn(page, GRACE);
   await expect(page.getByText('This project is archived.')).toBeVisible();
   await expectAccessible(page);
   await expect(page.getByRole('button', { name: 'Restore' })).toBeHidden();
+});
+
+test('finds archived projects again with the keyboard alone', async ({ page }) => {
+  await createAccount(page);
+  for (const [name, prefix] of [['Boulder', 'BLDR'], ['Kitchen', 'KIT']] as const) {
+    await createProject(page, name, prefix);
+    await archiveProject(page, prefix);
+  }
+  const { keyboard } = page;
+  const focused = page.locator(':focus');
+
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Archived projects' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Restore Boulder' }).focus();
+  await keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeFocused();
+
+  await page.goto('/projects/BLDR');
+  await page.getByRole('button', { name: 'Boulder, project menu' }).focus();
+  // The menu starts at the open project, and the archived ones are the last option.
+  for (const key of ['Enter', 'ArrowUp', 'Enter']) await keyboard.press(key);
+  await expect(focused).toHaveAccessibleName(/^Archived projects, back/);
+  await expectAccessible(page);
+  await keyboard.press('Escape');
+  await expect(focused).toHaveAccessibleName('Find a project');
+  for (const key of ['ArrowUp', 'Enter', 'Tab', 'Tab']) await keyboard.press(key);
+  await expect(focused).toHaveAccessibleName('Restore Kitchen');
+  await keyboard.press('Enter');
+  await expect(focused).toHaveAccessibleName('Find a project');
+  await expect(page.getByRole('option', { name: /^Kitchen/ })).toBeVisible();
+  await expect(page).toHaveURL('/projects/BLDR');
 });

@@ -1,6 +1,6 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { ADA, mockFetch, openApp, project, server } from '../../testing/open-app.tsx';
+import { ADA, archivedProject, mockFetch, openApp, project, server } from '../../testing/open-app.tsx';
 import { answerProjects } from '../../testing/projects.ts';
 
 const fetchMock = mockFetch();
@@ -123,4 +123,143 @@ test('offers members no new project', async () => {
   server.account = { ...ADA, role: 'member' };
   await open();
   expect(listOptions()).toEqual(['Boulder', 'Field notes', 'Homelab', 'Home', 'Project settings']);
+});
+
+const ARCHIVED = 'Archived projects';
+const backButton = () => screen.queryByRole('button', { name: /^Archived projects, back/ });
+/** Opens the menu with two archived projects, and goes to them with the keyboard. */
+async function openArchived() {
+  const archived = [archivedProject('Kitchen', 'KIT'), archivedProject('Old website', 'OLD')];
+  const field = await open([...PROJECTS, ...archived]);
+  while (findCurrent(field) !== ARCHIVED) press(field, 'ArrowDown');
+  press(field, 'Enter');
+  return within(screen.getByRole('list', { name: ARCHIVED }));
+}
+
+test('leaves archived projects out, and shows them after another click', async () => {
+  const list = await openArchived();
+  expect(document.activeElement).toBe(backButton());
+  expect(list.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+    ['Kitchen', '/projects/KIT'],
+    ['Old website', '/projects/OLD'],
+  ]);
+  expect(screen.queryByRole('combobox')).toBeNull();
+  fireEvent.click(list.getByRole('link', { name: 'Kitchen' }));
+  await screen.findByText('This project is archived.');
+  expect(window.location.pathname).toBe('/projects/KIT');
+  expect(backButton()).toBeNull();
+});
+
+test('never finds archived projects in a search', async () => {
+  const field = await open([...PROJECTS, archivedProject('Old homelab', 'OLD')]);
+  expect(listOptions()).toEqual([
+    ...['Boulder', 'Field notes', 'Homelab', 'Home', 'Project settings', 'New project'],
+    ARCHIVED,
+  ]);
+  fireEvent.change(field, { target: { value: 'homelab' } });
+  expect(listOptions()).toEqual(['Homelab']);
+});
+
+test('goes back from the archived projects with Escape, which then closes the menu', async () => {
+  await openArchived();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  const field = screen.getByRole('combobox');
+  expect(document.activeElement).toBe(field);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(backButton()).toBeNull();
+});
+
+test('starts with the other projects each time it opens', async () => {
+  await openArchived();
+  const trigger = screen.getByRole('button', { name: 'Field notes, project menu' });
+  fireEvent.click(trigger);
+  expect(backButton()).toBeNull();
+  fireEvent.click(trigger);
+  screen.getByRole('combobox');
+});
+
+test('restores projects one after the other, and goes back after the last', async () => {
+  const list = await openArchived();
+  const kitchen = list.getByRole('button', { name: 'Restore Kitchen' });
+  const waiting = Promise.withResolvers<undefined>();
+  const answer = fetchMock.getMockImplementation();
+  fetchMock.mockImplementationOnce(async (url, init) => {
+    await waiting.promise;
+    return answer?.(url, init) ?? Response.error();
+  });
+  kitchen.focus();
+  fireEvent.click(kitchen);
+  await list.findByRole('button', { name: 'Restoring… Kitchen' });
+  waiting.resolve(undefined);
+  await waitFor(() => {
+    expect(list.getAllByRole('link').map((link) => link.textContent)).toEqual(['Old website']);
+  });
+  await waitFor(() => {
+    expect(document.activeElement).toBe(backButton());
+  });
+  fireEvent.click(list.getByRole('button', { name: 'Restore Old website' }));
+  const field = await screen.findByRole('combobox');
+  expect(document.activeElement).toBe(field);
+  expect(listOptions()).toEqual([
+    ...['Boulder', 'Field notes', 'Homelab', 'Kitchen', 'Old website'],
+    ...['Home', 'Project settings', 'New project'],
+  ]);
+  // Restoring never leads anywhere.
+  expect(window.location.pathname).toBe('/projects/FN');
+});
+
+test('keeps the focus, and the search, when others archive and restore projects meanwhile', async () => {
+  const old = archivedProject('Old website', 'OLD');
+  const kitchen = archivedProject('Kitchen', 'KIT');
+  const field = await open([...PROJECTS, old, kitchen]);
+  const refresh = (change: () => void) => {
+    change();
+    window.dispatchEvent(new Event('visibilitychange'));
+  };
+  press(field, 'ArrowUp');
+  while (findCurrent(field) !== ARCHIVED) press(field, 'ArrowDown');
+  press(field, 'Enter');
+  refresh(() => {
+    kitchen.archivedAt = null;
+  });
+  await waitFor(() => {
+    expect(screen.queryByText('Kitchen')).toBeNull();
+  });
+  screen.getByRole('button', { name: 'Restore Old website' }).focus();
+  refresh(() => {
+    [old.archivedAt, kitchen.archivedAt] = [null, '2026-12-01T00:00:00.000Z'];
+  });
+  await screen.findByText('Kitchen');
+  expect(document.activeElement).toBe(backButton());
+
+  refresh(() => {
+    kitchen.archivedAt = null;
+  });
+  const search = await screen.findByRole('combobox');
+  refresh(() => {
+    old.archivedAt = '2026-12-01T00:00:00.000Z';
+  });
+  await waitFor(() => {
+    expect(listOptions()).toContain(ARCHIVED);
+  });
+  expect(document.activeElement).toBe(search);
+});
+
+test('says why restoring failed, next to the project', async () => {
+  const list = await openArchived();
+  fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  fireEvent.click(list.getByRole('button', { name: 'Restore Old website' }));
+  const row = within(list.getAllByRole('listitem').at(-1) ?? document.body);
+  await waitFor(() => {
+    expect(row.getByRole('alert').textContent).toContain('Can’t reach the server');
+  });
+  row.getByRole('button', { name: 'Restore Old website' });
+});
+
+test('shows members the archived projects, without a way to restore them', async () => {
+  server.account = { ...ADA, role: 'member' };
+  const list = await openArchived();
+  expect(list.getAllByRole('link')).toHaveLength(2);
+  expect(list.queryByRole('button')).toBeNull();
 });
