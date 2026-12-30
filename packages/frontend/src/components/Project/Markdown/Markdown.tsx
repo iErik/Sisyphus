@@ -1,10 +1,10 @@
 import { Component, lazy, Suspense, type ReactNode } from 'react';
 
+/** Tests call this first, because loading it for the first time can take longer than they wait. */
+export const loadFormattedMarkdown = () => import('./FormattedMarkdown/FormattedMarkdown.tsx');
+
 // Only downloaded once there's a text to show, because it's large.
-const FormattedMarkdown = lazy(async () => {
-  const { FormattedMarkdown } = await import('./FormattedMarkdown/FormattedMarkdown.tsx');
-  return { default: FormattedMarkdown };
-});
+const FormattedMarkdown = lazy(async () => ({ default: (await loadFormattedMarkdown()).FormattedMarkdown }));
 
 interface MarkdownProps {
   text: string;

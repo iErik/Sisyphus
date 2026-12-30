@@ -3,6 +3,7 @@ import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { issues, status } from '../../../testing/issues.ts';
 import { ADA, mockFetch, openApp, project, readQuery } from '../../../testing/open-app.tsx';
 import { answerProjects } from '../../../testing/projects.ts';
+import { loadFormattedMarkdown } from '../Markdown/Markdown.tsx';
 
 const fetchMock = mockFetch();
 const TODO = status('To do', 'NOT_STARTED', issues(1, 2, 3));
@@ -10,8 +11,7 @@ const first = Object.assign({}, TODO.issues[0], { priority: 'HIGH' as const, ass
 TODO.issues[0] = first;
 const DONE = status('Done', 'DONE', issues(9));
 
-// Loading it for the first time can take longer than a test waits.
-beforeAll(() => import('../Markdown/FormattedMarkdown/FormattedMarkdown.tsx'));
+beforeAll(loadFormattedMarkdown);
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem('sisyphus.project-view.BLDR', 'list');

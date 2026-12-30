@@ -64,15 +64,17 @@ test('opens issues next to the list with the keyboard alone', async ({ page }) =
 
 test('shows a description from its Markdown, and never asks another website', async ({ page, baseURL }) => {
   const elsewhere: string[] = [];
+  let hasReader = false;
   page.on('request', (request) => {
+    hasReader ||= request.url().includes('FormattedMarkdown');
     if (!request.url().startsWith(`${String(baseURL)}/`)) elsewhere.push(request.url());
   });
   page.on('dialog', () => elsewhere.push('a script'));
   const description = [
-    '# Up the hill', 'Text can be **bold**, *italic*, ~~crossed out~~ or `code`, with [a link](https://example.com/).',
-    '## Lists', '- One\n- Two\n  - Inside two', '1. First\n2. Second', '### Steps', '- [x] Finished\n- [ ] Still open',
+    '## Up the hill', 'Text can be **bold**, *italic*, ~~crossed out~~ or `code`, with [a link](https://example.com/).',
+    '### Lists', '- One\n- Two\n  - Inside two', '1. First\n2. Second', '#### Steps', '- [x] Finished\n- [ ] Still open',
     '> Nobody has documented it.', `\`\`\`js\nconst labels = ${'createLoader('.repeat(20)}\n\`\`\``,
-    `| ${'Column | '.repeat(8)}\n|${' - |'.repeat(8)}\n| ${'queries | '.repeat(8)}`,
+    `| ${'Column | '.repeat(8)}\n|${' -: |'.repeat(8)}\n| ${'queries | '.repeat(8)}`,
     '![A picture](https://example.com/a.png)', '<img src="https://example.com/b.png" onerror="alert(1)">',
     '<script>alert(1)</script>', '[Run](javascript:alert(1))', 'boulder'.repeat(200), `[${'x'.repeat(500)}](https://example.com/)`,
   ].join('\n\n');
@@ -80,12 +82,18 @@ test('shows a description from its Markdown, and never asks another website', as
   await createProject(page, 'Boulder', 'BLDR');
   await createIssue(page, 'BLDR', 'Push', 'In progress', description);
   await page.setViewportSize({ width: 960, height: 640 });
+  // The code that reads Markdown is large, so it waits until someone opens an issue.
+  await page.goto('/projects/BLDR');
+  await expect(page.getByText('BLDR-1')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(hasReader).toBe(false);
   await page.goto('/projects/BLDR/issue/BLDR-1');
   const details = page.getByRole('group', { name: 'Details' });
   await expect(details.getByRole('heading', { name: 'Steps 1 of 2' })).toBeVisible();
   await expect(details.getByRole('link', { name: 'A picture' })).toHaveAttribute('href', 'https://example.com/a.png');
   await expect(details.getByText('Run')).not.toHaveRole('link');
   await expect(details.getByText('<script>alert(1)</script>')).toBeVisible();
+  expect(hasReader).toBe(true);
   await expectAccessible(page);
 
   // Only code and tables scroll sideways, never the panel or the page.

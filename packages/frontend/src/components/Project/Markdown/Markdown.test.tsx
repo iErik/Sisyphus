@@ -1,9 +1,8 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
-import { Markdown } from './Markdown.tsx';
+import { loadFormattedMarkdown, Markdown } from './Markdown.tsx';
 
-// Loading it for the first time can take longer than a test waits.
-beforeAll(() => import('./FormattedMarkdown/FormattedMarkdown.tsx'));
+beforeAll(loadFormattedMarkdown);
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -20,13 +19,13 @@ async function show(text: string) {
 
 test('shows every format', async () => {
   const text = [
-    '# One', '## Two', '### Three', '#### Four',
+    '# One', '## Two', '### Three', '#### Four', '##### Five',
     '**bold** *italic* ~~crossed out~~ `code`',
     '- a\n  - b', '3. c', '> quote', '```js\nconst a = 1;\n```',
-    '| a | b |\n| - | -: |\n| c | d |',
+    '| a | b | e |\n| - | -: | :-: |\n| c | d | f |',
   ].join('\n\n');
   const container = await show(text);
-  expect(screen.getAllByRole('heading').map(({ tagName }) => tagName)).toEqual(['H3', 'H4', 'H5', 'H6']);
+  expect(screen.getAllByRole('heading').map(({ tagName }) => tagName)).toEqual(['H3', 'H4', 'H5', 'H6', 'H6']);
   for (const [selector, content] of [
     ['strong', 'bold'],
     ['em', 'italic'],
@@ -40,10 +39,16 @@ test('shows every format', async () => {
   ] as const) {
     expect(container.querySelector(selector)?.textContent.trim()).toBe(content);
   }
-  expect(screen.getByRole('cell', { name: 'd' }).style.textAlign).toBe('right');
+  const cells = screen.getAllByRole('cell').map(({ className }) => /text-(left|right|center)/.exec(className)?.[1]);
+  expect(cells).toEqual(['left', 'right', 'center']);
   // They scroll sideways, also with the keyboard.
   expect(screen.getByRole('group', { name: 'Code' }).tabIndex).toBe(0);
   expect(screen.getByRole('group', { name: 'Table' }).tabIndex).toBe(0);
+});
+
+test('starts its headings right below the title, whatever level they have', async () => {
+  await show('## One\n\n### Two\n\n> #### Three\n\n## Four');
+  expect(screen.getAllByRole('heading').map(({ tagName }) => tagName)).toEqual(['H3', 'H4', 'H5', 'H3']);
 });
 
 test('shows what is done in a checklist, and counts it next to a heading directly above', async () => {
@@ -107,6 +112,9 @@ test('links to images instead of loading them, and never puts a link in another'
 test('shows footnotes without links to nowhere', async () => {
   await show('Up[^1]\n\n[^1]: Slowly');
   within(screen.getByRole('list')).getByText('Slowly');
+  // Only for screen readers.
+  const heading = screen.getByRole('heading', { level: 3, name: 'Footnotes' });
+  expect([heading.id, heading.className]).toEqual(['footnote-label', 'sr-only']);
   expect(screen.queryByRole('link')).toBeNull();
 });
 
