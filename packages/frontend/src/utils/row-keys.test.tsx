@@ -54,11 +54,17 @@ test.each([['ArrowDown', 'ArrowUp'], ['j', 'k'], ['J', 'K']])('moves the focus w
 });
 
 test('starts from whatever has the focus', () => {
-  render(<List />);
+  render(
+    <List>
+      <button type="button">Below</button>
+    </List>,
+  );
   for (const [from, key, to] of [
     ['Heading', 'j', 'Three'],
     ['Heading', 'k', TWO],
     ['Above', 'j', 'One'],
+    ['Below', 'j', 'One'],
+    ['Below', 'k', 'Below'],
     ['Inside two', 'j', 'Three'],
     ['Inside two', 'k', 'One'],
   ] as const) {

@@ -103,11 +103,7 @@ const projectRoute = createRoute({
 });
 
 // Stays as it is while someone opens and closes issues.
-const projectPageRoute = createRoute({
-  getParentRoute: () => projectRoute,
-  id: 'issues',
-  component: ProjectPage,
-});
+const projectPageRoute = createRoute({ getParentRoute: () => projectRoute, id: 'issues', component: ProjectPage });
 
 const noIssueRoute = createRoute({ getParentRoute: () => projectPageRoute, path: '/' });
 
@@ -210,10 +206,7 @@ async function findAccount(context: RouterContext): Promise<Account | null> {
 const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
     homeRoute,
-    projectRoute.addChildren([
-      projectPageRoute.addChildren([noIssueRoute, issueRoute]),
-      projectSettingsRoute,
-    ]),
+    projectRoute.addChildren([projectPageRoute.addChildren([noIssueRoute, issueRoute]), projectSettingsRoute]),
     membersRoute,
     settingsRoute,
     unknownRoute,

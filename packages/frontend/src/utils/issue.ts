@@ -52,9 +52,6 @@ export function useIssue(prefix: string, id = '') {
 
 /** What the list or the board knows already about an issue. */
 export function findListed(statuses: StatusWithIssues[], id?: string): KnownIssue | undefined {
-  for (const status of statuses) {
-    const issue = status.issues.issues.find((one) => one.id === id);
-    if (issue) return { ...issue, status };
-  }
-  return undefined;
+  const known = statuses.flatMap((status) => status.issues.issues.map((issue) => ({ ...issue, status })));
+  return known.find((issue) => issue.id === id);
 }

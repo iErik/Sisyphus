@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef } from 'react';
 import { LoadStatus } from '../../components/LoadStatus/LoadStatus.tsx';
 import { Board } from '../../components/Project/Board/Board.tsx';
 import { BoardPlaceholder } from '../../components/Project/BoardPlaceholder/BoardPlaceholder.tsx';
@@ -28,15 +28,14 @@ export function ProjectPage() {
   const issue = useIssue(prefix, id);
   const { view, choose } = useProjectView(prefix);
   const { isLost, isTrying, tryAgain } = useConnection([project, issues, ...(id === undefined ? [] : [issue])]);
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  useFocusAfterClosing(prefix, id, headingRef);
+  useFocusAfterClosing(prefix, id);
   // Only the project's own answer says that it doesn't exist.
   if (project.error instanceof RequestError && project.error.code === 'NOT_FOUND') return <NotFoundPage />;
   // The page needs both. Either one can fail alone, and trying again asks for whatever is missing.
   const page = {
     data: project.data && issues.data,
     error: project.error ?? issues.error,
-    isFetching: isTrying,
+    isFetching: project.isFetching || issues.isFetching,
     refetch: () => Promise.all([project, issues].filter(({ data }) => !data).map((query) => query.refetch())),
   };
   const isLoading = !page.data && !isLost && page.isFetching;
@@ -44,7 +43,7 @@ export function ProjectPage() {
   const NotLoadedHeading = project.data ? 'h2' : 'h1';
   return (
     <div className="flex flex-1 flex-col gap-3">
-      {project.data && <h1 ref={headingRef} tabIndex={-1} className="sr-only">{project.data.name}</h1>}
+      {project.data && <h1 tabIndex={-1} className="sr-only">{project.data.name}</h1>}
       {isLost ? (
         <ConnectionStrip isTrying={isTrying} onTry={tryAgain} />
       ) : (
@@ -71,11 +70,10 @@ export function ProjectPage() {
             <IssuePanel
               key={id}
               id={id}
-              prefix={prefix}
               issue={issue.data ?? findListed(issues.data?.statuses ?? [], id)}
               query={issue}
               isLost={isLost}
-              view={view}
+              viewName={view}
               onClose={() => void navigate({ to: '/projects/$prefix', params: { prefix }, resetScroll: false })}
             />
           </div>
@@ -86,14 +84,15 @@ export function ProjectPage() {
 }
 
 /** Gives the focus back to the row of an issue once it's closed, however someone did that. */
-function useFocusAfterClosing(prefix: string, id: string | undefined, headingRef: RefObject<HTMLElement | null>) {
+function useFocusAfterClosing(prefix: string, id: string | undefined) {
   const lastRef = useRef({ prefix, id });
   useEffect(() => {
     const last = lastRef.current;
     lastRef.current = { prefix, id };
     if (id !== undefined || last.id === undefined || last.prefix !== prefix) return;
     const row = document.getElementById(last.id);
-    if (row) focusRow(row);
-    else if (document.activeElement === document.body) headingRef.current?.focus();
-  }, [prefix, id, headingRef]);
+    // An address can also have the ID of something else on the page, such as `root`.
+    if (row?.matches('[data-row]')) focusRow(row);
+    else if (document.activeElement === document.body) document.querySelector('h1')?.focus();
+  }, [prefix, id]);
 }

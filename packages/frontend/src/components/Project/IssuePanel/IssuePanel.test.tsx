@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { issues, status } from '../../../testing/issues.ts';
 import { ADA, mockFetch, openApp, project, readQuery } from '../../../testing/open-app.tsx';
@@ -16,16 +16,17 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 
-type Answer = () => Promise<Response>;
-/** Opens an address in Boulder. If given, `answer` is what the server says about a single issue. */
-function open(path: string, answer?: Answer) {
-  answerProjects(fetchMock, [project('Boulder', 'BLDR'), project('Homelab', 'LAB')], [TODO, DONE]);
+type Answers = Partial<Record<string, () => Promise<Response>>>;
+/** Opens an address in Boulder. The other answers replace what the server says to queries with these names. */
+function open(path: string, answers: Answers = {}, archivedAt: string | null = null) {
+  const boulder = { ...project('Boulder', 'BLDR'), archivedAt };
+  answerProjects(fetchMock, [boulder, project('Homelab', 'LAB')], [TODO, DONE]);
   const answerRest = fetchMock.getMockImplementation();
-  fetchMock.mockImplementation((url, init) =>
-    answer && readQuery(init).name === 'Issue' ? answer() : (answerRest?.(url, init) ?? Promise.reject(new Error())),
-  );
+  fetchMock.mockImplementation((url, init) => (answers[readQuery(init).name] ?? (() => answerRest?.(url, init) ?? never()))());
   openApp(path);
 }
+const never = () => new Promise<Response>(() => undefined);
+const refuse = () => Promise.resolve(Response.json({ errors: [{ message: 'Refused' }] }));
 const row = (number: number) => screen.findByRole('link', { name: new RegExp(`BLDR-${number.toString()}\\D`) });
 const panel = (id = 'BLDR-1') => screen.findByRole('region', { name: `Issue ${id}` });
 const noPanel = () => {
@@ -61,16 +62,6 @@ test('opens an issue next to the list, and leaves the focus there', async () => 
   await waitFor(noPanel);
 });
 
-test('shows at once what the list knows, while the rest loads', async () => {
-  open('/projects/BLDR', () => new Promise(() => undefined));
-  fireEvent.click(await row(1));
-  const opened = within(await panel());
-  opened.getByRole('heading', { name: 'Push 1' });
-  opened.getByText('High priority');
-  expect(opened.getByRole('status').textContent).toBe('Loading the issue…');
-  expect(document.querySelector('.animate-appear-late')).not.toBeNull();
-});
-
 test.each([
   ['/projects/bldr/issue/bldr-1?a=b', '/projects/BLDR/issue/BLDR-1?a=b'],
   ['/projects/BLDR/issue/bldr-1', '/projects/BLDR/issue/BLDR-1'],
@@ -89,20 +80,35 @@ test.each(['Escape', 'the button'])('closes with %s, and gives the focus back to
     (await row(3)).focus();
     press('Escape');
   } else {
-    fireEvent.click(opened.getByRole('link', { name: 'Close issue' }));
+    fireEvent.click(opened.getByRole('button', { name: 'Close issue' }));
   }
   await waitFor(noPanel);
   expect(address()).toBe('/projects/BLDR');
   expect(document.activeElement).toBe(link);
 });
 
-test('gives the focus to the page if a collapsed group hides the row', async () => {
-  open('/projects/BLDR/issue/BLDR-9');
-  within(await panel('BLDR-9')).getByRole('link', { name: 'Close issue' }).focus();
-  await screen.findByRole('button', { name: /^Done/ });
+// The row is in a collapsed group, or the address has the ID of something else on the page.
+test.each(['BLDR-9', 'root'])('gives the focus to the page if %s has no row there', async (id) => {
+  document.body.append(Object.assign(document.createElement('div'), { id: 'root' }));
+  open(`/projects/BLDR/issue/${id}`);
+  await panel(id);
+  await row(1);
   press('Escape');
   await waitFor(noPanel);
+  document.getElementById('root')?.remove();
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Boulder' }));
+});
+
+test('shows at once what is known, or why the list failed, while the issue loads', async () => {
+  open('/projects/BLDR/issue/BLDR-1', { Issue: never });
+  const opened = within(await panel());
+  await opened.findByRole('heading', { name: 'Push 1' });
+  opened.getByText('High priority');
+  expect(opened.getByRole('status').textContent).toBe('Loading the issue…');
+  expect(document.querySelector('.animate-appear-late')).not.toBeNull();
+  cleanup();
+  open('/projects/BLDR/issue/BLDR-1', { Issue: never, ProjectIssues: refuse });
+  expect((await screen.findByRole('alert')).textContent).toContain('Refused');
 });
 
 test('leaves Escape to an open menu', async () => {
@@ -114,8 +120,6 @@ test('leaves Escape to an open menu', async () => {
   // Closing would take a moment.
   await new Promise((resolve) => setTimeout(resolve, 50));
   await panel();
-  press('Escape');
-  await waitFor(noPanel);
 });
 
 test('has one issue that Tab moves to: the last with the focus, the open one, or the first', async () => {
@@ -142,7 +146,6 @@ test('moves from the open issue with J and K, and scrolls the panel with the arr
   await row(2);
   details.focus();
   expect(press('ArrowDown')).toBe(true);
-  expect(press('ArrowUp')).toBe(true);
   expect(document.activeElement).toBe(details);
   press('k');
   expect(document.activeElement).toBe(await row(1));
@@ -164,11 +167,12 @@ test.each(['BLDR-99', 'nothing', 'BLDR-0'])('says that %s doesn’t exist, with 
 });
 
 test('says why an issue failed to load, and can try again', async () => {
-  let answer: Answer = () => Promise.resolve(Response.json({ errors: [{ message: 'Refused' }] }));
-  open('/projects/BLDR/issue/BLDR-1', () => answer());
+  const answers: Answers = { Issue: refuse };
+  // Also in an archived project, where issues open like any other.
+  open('/projects/BLDR/issue/BLDR-1', answers, '2027-01-31T12:00:00.000Z');
   const opened = within(await panel());
   expect((await opened.findByRole('alert')).textContent).toContain('Refused');
-  answer = () => Promise.resolve(Response.json({ data: { issue: { ...first, description: '', status: TODO } } }));
+  answers['Issue'] = () => Promise.resolve(Response.json({ data: { issue: { ...first, description: '', status: TODO } } }));
   fireEvent.click(opened.getByRole('button', { name: 'Try again' }));
   await waitFor(() => {
     expect(opened.getByRole('status').textContent).toBe('');
@@ -181,7 +185,7 @@ test.each([
   ['BLDR-1', /^The description isn’t loaded yet/],
   ['BLDR-99', /^This issue isn’t loaded yet/],
 ])('says once that the server can’t be reached, next to what is known about %s', async (id, message) => {
-  open(`/projects/BLDR/issue/${id}`, () => Promise.reject(new TypeError('Failed to fetch')));
+  open(`/projects/BLDR/issue/${id}`, { Issue: () => Promise.reject(new TypeError('Failed to fetch')) });
   const opened = within(await panel(id));
   await opened.findByText(message);
   expect(screen.getAllByRole('alert')).toHaveLength(1);

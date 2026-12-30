@@ -1,9 +1,7 @@
 import type { UseQueryResult } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import { useEffect, useEffectEvent } from 'react';
 import { RequestError } from '../../../utils/api.ts';
 import type { KnownIssue } from '../../../utils/issue.ts';
-import type { ProjectView } from '../../../utils/project-view.ts';
 import { isFree, SCROLL_PROPS } from '../../../utils/row-keys.ts';
 import { GLOWS } from '../../../utils/status-glows.ts';
 import { Avatar } from '../../Avatar/Avatar.tsx';
@@ -15,18 +13,18 @@ import { StatusDot } from '../StatusDot/StatusDot.tsx';
 
 interface IssuePanelProps {
   id: string;
-  prefix: string;
   /** What is known already, which can be more than `query` has. */
   issue: KnownIssue | undefined;
   query: UseQueryResult;
   /** Whether the server can't be reached, which the page says. */
   isLost: boolean;
-  view: ProjectView;
+  /** What it's next to, such as “list”. */
+  viewName: string;
   onClose: () => void;
 }
 
-/** One issue, next to the list or the board. Escape closes it, wherever the focus is. */
-export function IssuePanel({ id, prefix, issue, query, isLost, view, onClose }: IssuePanelProps) {
+/** One issue, next to any view. Escape closes it, wherever the focus is. */
+export function IssuePanel({ id, issue, query, isLost, viewName, onClose }: IssuePanelProps) {
   const isMissing = query.error instanceof RequestError && query.error.code === 'NOT_FOUND';
   const shown = isMissing ? undefined : issue;
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
@@ -45,30 +43,25 @@ export function IssuePanel({ id, prefix, issue, query, isLost, view, onClose }: 
     >
       <div className="flex items-center justify-between gap-3 pt-4.5 pr-4.5 pl-6">
         <span className="truncate text-xs">{id}</span>
-        <Link
-          to="/projects/$prefix"
-          params={{ prefix }}
-          resetScroll={false}
+        <button
+          type="button"
           aria-label="Close issue"
+          onClick={onClose}
           className="grid size-8.5 shrink-0 place-content-center rounded-full border border-line bg-page/55 outline-primary focus-visible:outline-2"
         >
           <Icon name="close" />
-        </Link>
+        </button>
       </div>
       {isMissing ? (
         <div className="grid flex-1 place-content-center justify-items-center p-6 text-center">
           <h2 className="text-[27px]/[31px] font-medium tracking-[-0.02em]">This issue doesn’t exist</h2>
           <p className="mt-2.5 mb-5 text-muted">It may have been deleted, or the link may be wrong.</p>
-          <Button look="main" onClick={onClose}>
-            Back to the {view}
-          </Button>
+          <Button look="main" onClick={onClose}>Back to the {viewName}</Button>
         </div>
       ) : (
         <>
           {shown && (
-            <h2 className="px-6 pt-5 pb-5.5 text-[27px]/[31px] font-medium tracking-[-0.02em] wrap-anywhere">
-              {shown.title}
-            </h2>
+            <h2 className="px-6 pt-5 pb-5.5 text-[27px]/[31px] font-medium tracking-[-0.02em] wrap-anywhere">{shown.title}</h2>
           )}
           <div
             {...SCROLL_PROPS}
@@ -78,14 +71,11 @@ export function IssuePanel({ id, prefix, issue, query, isLost, view, onClose }: 
           >
             {shown && <Properties issue={shown} />}
             {shown?.description && (
-              <p className="text-[14.5px]/[1.55] font-medium wrap-anywhere whitespace-pre-wrap text-description">
-                {shown.description}
-              </p>
+              <p className="text-[14.5px]/[1.55] font-medium wrap-anywhere whitespace-pre-wrap text-description">{shown.description}</p>
             )}
             {isLost && query.data === undefined && (
               <p className="text-muted">
-                {shown ? 'The description' : 'This issue'} isn’t loaded yet. It appears here as soon as the server can be
-                reached.
+                {shown ? 'The description' : 'This issue'} isn’t loaded yet. It appears here as soon as the server can be reached.
               </p>
             )}
             {!isLost && <LoadStatus query={query} loading="Loading the issue…" isLoadingHidden />}

@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
-import { createAccount } from './accounts.ts';
+import { createAccount, signIn } from './accounts.ts';
 import { test } from './installation.ts';
 import { createIssue, createProject } from './projects.ts';
 
@@ -37,17 +37,23 @@ test('opens issues next to the list with the keyboard alone', async ({ page }) =
   await keyboard.press('Escape');
   await expect(panel).toBeHidden();
   await expect(focused).toHaveAccessibleName(/BLDR-11 Push 11/);
+  await page.goBack();
+  await expect(panel).toBeVisible();
 
   // The strip never covers the panel, also far down the page. It ends at 58.
   await page.route('**/graphql', (route) => route.abort());
-  await keyboard.press('Enter');
+  for (const key of ['j', 'Enter']) await keyboard.press(key);
   await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
   expect((await panel.boundingBox())?.y).toBeGreaterThan(58);
   await keyboard.press('Escape');
   await expect(panel).toBeHidden();
   await page.unroute('**/graphql');
-  // An address opens the same, and also next to the board.
+  // An address opens the same, also through sign-in, after a reload and next to the board.
+  await page.context().clearCookies();
   await page.goto('/projects/bldr/issue/bldr-41');
+  await signIn(page);
+  await expect(page).toHaveURL('/projects/BLDR/issue/BLDR-41');
+  await page.reload();
   await expect(panel.getByRole('heading', { name: /^Up the hill/ })).toBeVisible();
   await expect(panel.getByRole('group', { name: 'Details' })).toBeInViewport();
   await expectAccessible(page);

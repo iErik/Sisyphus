@@ -19,8 +19,8 @@ export function focusRow(row: HTMLElement): void {
 
 /**
  * Moves the focus between the rows inside an element with the arrow keys, J and K, wherever the focus is
- * on the page. From outside of them, it starts at the open row. The first or last row leaves the arrow
- * keys to the browser, which scrolls the page.
+ * on the page. From outside of them, it starts at the open row, or at the first. The first or last row
+ * leaves the arrow keys to the browser, which scrolls the page.
  */
 export function useRowKeys(listRef: RefObject<HTMLElement | null>): void {
   useEffect(() => {
@@ -30,8 +30,8 @@ export function useRowKeys(listRef: RefObject<HTMLElement | null>): void {
       const focused = document.activeElement ?? document.body;
       if (event.key.startsWith('Arrow') && focused.closest('[data-scrolls]')) return;
       const rows = [...(listRef.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])];
-      const open = listRef.current?.contains(focused) ? undefined : rows.find((row) => row.ariaCurrent);
-      const start = focused.closest('[data-row]') ?? open ?? focused;
+      const outside = rows.find((row) => row.ariaCurrent) ?? document.body;
+      const start = focused.closest('[data-row]') ?? (listRef.current?.contains(focused) ? focused : outside);
       const side = step === 'down' ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING;
       const row = rows.filter((one) => start.compareDocumentPosition(one) & side).at(step === 'down' ? 0 : -1);
       if (!row) return;
