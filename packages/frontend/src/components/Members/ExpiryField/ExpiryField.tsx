@@ -25,7 +25,7 @@ export function ExpiryField({ days, onChange }: ExpiryFieldProps) {
         <DropdownMenu.Trigger
           id={`${id}-value`}
           aria-labelledby={`${id}-label ${id}-value`}
-          className="mt-2 flex h-11 w-full items-center justify-between rounded-2xl border border-line bg-field px-3.75 outline-primary focus-visible:outline-2"
+          className="mt-2 flex h-11 w-full items-center justify-between rounded-2xl field-box px-3.75 outline-primary focus-visible:outline-2"
         >
           {describe(days)}
           <Icon name="chevron" />

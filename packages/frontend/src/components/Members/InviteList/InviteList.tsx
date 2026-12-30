@@ -110,7 +110,7 @@ function InviteRow({ invite, onRevoke }: { invite: Invite; onRevoke: () => void 
         id={`${id}-revoke`}
         // Says which invite, for people who can't see the row.
         aria-labelledby={`${id}-revoke ${id}-invite`}
-        className="-my-0.5 -mr-1.5 h-8 rounded-full px-2.5 text-primary outline-primary focus-visible:outline-2"
+        className="-my-0.5 -mr-1.5 h-8 rounded-full px-2.5 text-primary outline-primary hover:bg-plain-button-hovered focus-visible:outline-2"
         onClick={onRevoke}
       >
         Revoke

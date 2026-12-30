@@ -82,7 +82,7 @@ export function EmailLink({ address, help, send, onFailed, link, onChange }: Ema
           <button
             type="submit"
             aria-disabled={!canSend}
-            className={`flex h-8 shrink-0 items-center gap-1.5 rounded-xl bg-menu-highlight px-3.5 font-semibold outline-offset-2 outline-primary focus-visible:outline-2 ${canSend || isSuccess ? 'text-primary' : 'text-disabled'}`}
+            className={`flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3.5 field-button outline-offset-2 outline-primary focus-visible:outline-2 ${canSend || isSuccess ? 'text-primary' : 'text-disabled'}`}
           >
             {isSuccess && <Icon name="check" />}
             {isPending && 'Sending…'}

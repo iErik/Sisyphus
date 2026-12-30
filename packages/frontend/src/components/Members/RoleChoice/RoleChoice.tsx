@@ -19,11 +19,11 @@ export function RoleChoice({ role, onChange }: RoleChoiceProps) {
   return (
     <fieldset aria-describedby={`${id}-help`}>
       <legend className="text-xs font-semibold">Role</legend>
-      <div className="mt-2 flex h-11 rounded-full border border-line bg-field p-1">
+      <div className="mt-2 flex h-11 rounded-full field-box p-1">
         {ROLES.map((option) => (
           <label
             key={option}
-            className="relative grid flex-1 place-items-center rounded-full text-muted outline-offset-2 outline-primary has-checked:bg-action has-checked:font-semibold has-checked:text-on-action has-focus-visible:outline-2"
+            className="relative grid flex-1 place-items-center rounded-full text-muted outline-offset-2 outline-primary has-checked:glass-bright has-checked:font-semibold has-checked:text-primary has-focus-visible:outline-2"
           >
             <input
               type="radio"

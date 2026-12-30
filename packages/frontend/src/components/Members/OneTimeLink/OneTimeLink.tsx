@@ -31,7 +31,7 @@ export function OneTimeLink({ title, description, label, link, email, onClose }:
   };
   return (
     <SmallWindow title={title} description={description} staysOpen={isBusy || !isShared} onClose={onClose}>
-      <div className="mt-5 flex h-11 items-center gap-2 rounded-2xl border border-line bg-field pr-1.5 pl-3.75 has-[input:focus]:border-primary">
+      <div className="mt-5 flex h-11 items-center gap-2 rounded-2xl field-box pr-1.5 pl-3.75">
         <input
           ref={fieldRef}
           readOnly
@@ -49,7 +49,7 @@ export function OneTimeLink({ title, description, label, link, email, onClose }:
         />
         <button
           type="button"
-          className={`flex h-8 items-center gap-1.5 rounded-xl px-3.5 font-semibold outline-offset-2 outline-primary focus-visible:outline-2 ${isCopied ? 'bg-menu-highlight' : 'bg-action text-on-action'}`}
+          className={`flex h-8 items-center gap-1.5 rounded-xl px-3.5 outline-offset-2 outline-primary focus-visible:outline-2 ${isCopied ? 'field-button' : 'main-button'}`}
           onClick={() => void copy()}
         >
           {isCopied && <Icon name="check" />}

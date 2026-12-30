@@ -102,7 +102,7 @@ export function PersonMenu({ person: { name, email }, isYou, resetLink }: Person
           ref={buttonRef}
           // With the email, because two people can have the same name.
           aria-label={`Actions for ${name}, ${email}`}
-          className="grid size-8 place-items-center rounded-full text-muted outline-primary focus-visible:outline-2 data-[state=open]:bg-menu-highlight"
+          className="grid size-8 place-items-center rounded-full text-muted outline-primary hover:bg-plain-button-hovered focus-visible:outline-2 data-[state=open]:bg-plain-button-hovered"
         >
           <Icon name="more" />
         </DropdownMenu.Trigger>

@@ -25,7 +25,7 @@ export function LoadStatus({ query, loading, loaded, isLoadingHidden = false }: 
         <div role="alert">
           <p className="text-danger">{failure.message}</p>
           <div className="mt-3">
-            <Button look="main" onClick={() => void query.refetch()}>
+            <Button look="secondary" onClick={() => void query.refetch()}>
               Try again
             </Button>
           </div>

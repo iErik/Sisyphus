@@ -19,10 +19,7 @@ export function TextField({ label, type = 'text', help, error, button, ...input 
   const noteId = `${id}-note`;
   const [isShown, setIsShown] = useState(false);
   const isPassword = type === 'password';
-  const line = error
-    ? 'border-danger-line inset-ring-danger-line has-[input:focus]:inset-ring-1'
-    : 'border-line inset-ring-primary has-[input:focus]:border-primary has-[input:focus]:inset-ring-[0.5px]';
-  const fill = input.readOnly ? 'bg-card text-muted' : 'bg-field';
+  const box = error ? 'field-box-error' : input.readOnly ? 'field-box-locked' : 'field-box';
   const end = button ? 'pr-1.5' : isPassword ? 'pr-2' : 'pr-3.75';
   return (
     <div>
@@ -30,7 +27,7 @@ export function TextField({ label, type = 'text', help, error, button, ...input 
         {label}
       </label>
       <div
-        className={`mt-2 flex h-11 items-center gap-2 rounded-2xl border pl-3.75 ${end} ${line} ${fill}`}
+        className={`mt-2 flex h-11 items-center gap-2 rounded-2xl pl-3.75 ${end} ${box}`}
       >
         <input
           {...input}
@@ -46,7 +43,7 @@ export function TextField({ label, type = 'text', help, error, button, ...input 
           <button
             type="button"
             aria-label={isShown ? 'Hide password' : 'Show password'}
-            className="h-7 rounded-full px-2.5 text-xs font-semibold outline-primary focus-visible:outline-2"
+            className="h-7 rounded-full px-2.5 text-xs font-semibold outline-primary hover:bg-plain-button-hovered focus-visible:outline-2"
             onClick={() => {
               setIsShown(!isShown);
             }}
