@@ -1,9 +1,9 @@
 import type { ComponentProps } from 'react';
 
 const LOOKS = {
-  main: 'border-line bg-action font-semibold text-on-action',
-  secondary: 'border-line bg-field',
-  danger: 'border-danger-button-line bg-danger-button font-semibold text-danger',
+  main: 'white-button',
+  secondary: 'glass hover:bg-glass-hovered',
+  danger: 'border border-danger-button-line bg-danger-button font-semibold text-danger hover:bg-danger-hovered',
 };
 
 interface ButtonProps extends Omit<ComponentProps<'button'>, 'className' | 'aria-disabled'> {
@@ -22,7 +22,7 @@ export function Button({ look, type = 'button', isBusy = false, isLarge = false,
       {...button}
       type={type}
       aria-disabled={isBusy}
-      className={`${size} rounded-full border px-4 outline-offset-2 outline-primary focus-visible:outline-2 ${isBusy ? 'border-line bg-field text-disabled' : LOOKS[look]}`}
+      className={`${size} rounded-full px-4 outline-offset-2 outline-primary focus-visible:outline-2 ${isBusy ? 'glass text-disabled' : LOOKS[look]}`}
     />
   );
 }

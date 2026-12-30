@@ -33,10 +33,23 @@
   --color-primary: #f4f3f1;
   --color-notice: #e2e0e7;
   --color-description: #d9d7de;
-  --color-muted: #a09ea9;
+  --color-muted: #aeacb7;
   --color-disabled: #6f6d78;
   --color-danger: #ff9c9c;
   --color-danger-line: #ff8f8fcc;
+  /* The faint light at the top of every page. */
+  --color-page-light: #3a48be33;
+  /* The card of pages without the top bar. */
+  --color-solid-card: #0b0b10;
+  /* What people type in. */
+  --color-input: #05050780;
+  --color-input-focused: #0e0e13;
+  --color-input-error: #1a0d11;
+  --color-input-locked: #ffffff05;
+  --color-input-line: #ffffff2b;
+  --color-input-line-hovered: #ffffff57;
+  --color-input-line-locked: #ffffff1a;
+  --color-white-button-line: #ffffff;
   --color-action: #f4f3f1;
   --color-on-action: #08080b;
   --color-strip: #121217;
@@ -54,6 +67,22 @@
   --color-danger-button: #ff5a5a24;
   --color-danger-button-line: #ff8f8f4d;
   --color-shadow: #000000b3;
+
+  /* Glass: a see-through fill, and an edge that's brighter at the top. */
+  --background-image-glass: linear-gradient(#ffffff1f, #ffffff0d);
+  --background-image-glass-hovered: linear-gradient(#ffffff2c, #ffffff1b);
+  --background-image-glass-edge: linear-gradient(#ffffff47, #ffffff1f 40%);
+  --background-image-glass-faint: linear-gradient(#ffffff0e, #ffffff06);
+  --background-image-glass-faint-edge: linear-gradient(#ffffff33, #ffffff16 10%);
+  --background-image-glass-bright: linear-gradient(#ffffff40, #ffffff1a);
+  --background-image-glass-bright-edge: linear-gradient(#ffffff6b, #ffffff33 40%);
+  --background-image-solid-card-light: linear-gradient(#ffffff0f, #ffffff03 50%);
+  --background-image-solid-card-edge: linear-gradient(#ffffff4d, #ffffff21 25%);
+  /* A button inside a field, unless it's white. */
+  --background-image-field-button: linear-gradient(#ffffff24, #ffffff12);
+  --background-image-white-button: linear-gradient(#ffffff, #dedae6);
+  --background-image-white-button-hovered: linear-gradient(#ffffff, #f7f6f9);
+  --background-image-danger-hovered: linear-gradient(#ffffff0f, #ffffff0f);
 
   /* The icons of projects: a dark center in a gradient. */
   --color-project-line: #ffffff4d;
@@ -126,6 +155,9 @@
     }
   }
 
+  --shadow-white-button: inset 0 0 8px #786ca04d, 0 0 18px #ffffff4d;
+  --shadow-white-button-hovered: inset 0 0 8px #786ca04d, 0 0 24px #ffffff80;
+  --shadow-solid-card: 0 20px 60px #00000099;
   --shadow-menu: 0 30px 80px var(--color-shadow);
   --shadow-tooltip: 0 3px 10px var(--color-tooltip-shadow);
   --shadow-window: 0 40px 120px var(--color-shadow);
@@ -155,6 +187,62 @@
   );
 }
 
+/*
+ * An edge that's brighter at the top. A border can't do that around see-through glass with round corners,
+ * so a layer of its own draws it. The real border only keeps its place.
+ */
+@utility lit-edge {
+  @apply relative border border-transparent bg-origin-border;
+  &::before {
+    @apply pointer-events-none absolute -inset-px rounded-[inherit] p-px;
+    content: '';
+    background: var(--lit-edge);
+    mask:
+      linear-gradient(black 0 0) content-box exclude,
+      linear-gradient(black 0 0);
+  }
+}
+
+/* For buttons and notices. */
+@utility glass {
+  --lit-edge: var(--background-image-glass-edge);
+  @apply lit-edge bg-glass;
+}
+
+/* For the cards of a page, which hold other glass. */
+@utility glass-faint {
+  --lit-edge: var(--background-image-glass-faint-edge);
+  @apply lit-edge bg-glass-faint;
+}
+
+/* For what's chosen. */
+@utility glass-bright {
+  --lit-edge: var(--background-image-glass-bright-edge);
+  @apply lit-edge bg-glass-bright;
+}
+
+/* For the only card of a page. */
+@utility solid-card {
+  --lit-edge: var(--background-image-solid-card-edge);
+  @apply lit-edge bg-solid-card bg-solid-card-light shadow-solid-card;
+}
+
+/* The button that finishes something, or a page's main one. */
+@utility white-button {
+  @apply border border-white-button-line bg-white-button bg-origin-border font-semibold text-on-action shadow-white-button;
+  &:hover {
+    @apply bg-white-button-hovered shadow-white-button-hovered;
+  }
+}
+
+/* What people type or choose something in. */
+@utility field-box {
+  @apply border border-input-line bg-input;
+  &:hover {
+    @apply border-input-line-hovered;
+  }
+}
+
 /* A narrow scrollbar, for parts of a page that scroll on their own. */
 @utility scrollbar-quiet {
   scrollbar-width: thin;
@@ -174,6 +262,13 @@
 
   body {
     @apply bg-page font-sans text-sm text-primary;
+  }
+
+  /* The light stays at the top of the window while the page scrolls. */
+  body::before {
+    @apply pointer-events-none fixed inset-x-0 top-0 -z-1 h-82.5;
+    content: '';
+    background: radial-gradient(ellipse 70% 420px at 34% -90px, var(--color-page-light), transparent);
   }
 
   /* Shows that something can be used, fields too. Links do this on their own. */

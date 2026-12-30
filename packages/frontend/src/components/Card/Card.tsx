@@ -11,7 +11,7 @@ export interface CardProps {
 /** What a page says when that is all there is on it. */
 export function Card({ title, description, isTitleFocused = false, children }: CardProps) {
   return (
-    <div className="w-full max-w-114 rounded-[28px] border border-line bg-card px-7 pt-8 pb-7">
+    <div className="w-full max-w-114 rounded-[28px] solid-card px-7 pt-8 pb-7">
       <h1
         ref={isTitleFocused ? focus : undefined}
         tabIndex={isTitleFocused ? -1 : undefined}

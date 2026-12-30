@@ -9,7 +9,7 @@ import { SmallWindow } from '../../SmallWindow/SmallWindow.tsx';
 export function ArchiveSection({ project }: { project: Project }) {
   const [isAsking, setIsAsking] = useState(false);
   return (
-    <section className="mt-8 flex items-center justify-between gap-6 rounded-[28px] border border-line bg-card px-7 py-6 max-sm:px-5">
+    <section className="mt-8 flex items-center justify-between gap-6 rounded-[28px] glass-faint px-7 py-6 max-sm:px-5">
       <div>
         <h2 className="font-semibold">Archive project</h2>
         <p className="mt-1 text-xs/[18px] text-muted">

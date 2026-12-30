@@ -26,7 +26,7 @@ export function PageSection({
         {title}
       </h2>
       {description && <p className="mt-1 px-1 text-xs text-muted">{description}</p>}
-      <div className={`mt-3 rounded-[28px] border border-line bg-card ${PADDING[contents]}`}>{children}</div>
+      <div className={`mt-3 rounded-[28px] glass-faint ${PADDING[contents]}`}>{children}</div>
     </section>
   );
 }
