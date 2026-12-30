@@ -137,8 +137,8 @@ test('has one issue that Tab moves to: the last with the focus, the open one, or
   await waitFor(() => {
     expect(stops()).toEqual(['BLDR-3']);
   });
-  fireEvent.click(screen.getByRole('button', { name: /^To do/ }));
-  fireEvent.click(screen.getByRole('button', { name: /^Done/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'To do' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Done Show 1 issue' }));
   expect(stops()).toEqual(['BLDR-9']);
 });
 

@@ -124,6 +124,8 @@
   --color-status-red: #f2586b;
   --color-status-line: #ffffff33;
   --color-status-glow: #ffffff1f;
+  --color-tile-hovered: #ffffff24;
+  --color-tile-empty: #0505079e;
   --background-image-tile-status-gray:
     radial-gradient(ellipse 70% 60% at 50% 50%, #0b0b10, #0b0b1000),
     linear-gradient(176deg, #5a5866 8%, #2c2b35 58%, #6b6977 92%);

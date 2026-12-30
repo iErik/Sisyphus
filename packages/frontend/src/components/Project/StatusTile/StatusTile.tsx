@@ -18,10 +18,14 @@ const COLORS: Record<StatusColor, string> = {
 
 interface StatusTileProps {
   status: { name: string; color: StatusColor; issueCount: number };
+  /** Makes it a button. */
+  onOpen?: () => void;
+  /** Shows that there's nothing to open, next to tiles that are buttons. */
+  isDimmed?: boolean;
 }
 
 /** The name of a status and how many issues have it, in its glowing color. A tooltip shows what doesn't fit. */
-export function StatusTile({ status: { name, color, issueCount } }: StatusTileProps) {
+export function StatusTile({ status: { name, color, issueCount }, onOpen, isDimmed = false }: StatusTileProps) {
   const nameRef = useRef<HTMLSpanElement>(null);
   const exact = exactNumber.format(issueCount);
   const isCutOff = () => {
@@ -31,26 +35,40 @@ export function StatusTile({ status: { name, color, issueCount } }: StatusTilePr
     text.selectNodeContents(nameRef.current);
     return text.getBoundingClientRect().width > nameRef.current.getBoundingClientRect().width;
   };
+  const look = `relative flex h-14 w-full items-center gap-2.5 rounded-[20px] border border-status-line pr-4 pl-4.25 inset-shadow-[0_0_16px_var(--color-status-glow)] ${COLORS[color]}`;
+  // Over its color, but under its text.
+  const layer = 'before:absolute before:-inset-px before:rounded-[20px] *:relative';
+  const content = (
+    <>
+      <span ref={nameRef} className="min-w-0 flex-1 truncate text-left font-semibold">{name}</span>{' '}
+      <span className="font-count text-[32px]/8 font-black">
+        {issueCount > HIGHEST_SHOWN ? (
+          <>
+            <span aria-hidden="true">{HIGHEST_SHOWN}+</span>
+            <span className="sr-only">{exact}</span>
+          </>
+        ) : (
+          issueCount
+        )}
+      </span>
+    </>
+  );
   return (
     <Tooltip
       text={`${name}: ${exact} ${issueCount === 1 ? 'issue' : 'issues'}`}
       isNeeded={() => issueCount > HIGHEST_SHOWN || isCutOff()}
     >
-      <div
-        className={`relative flex h-14 items-center gap-2.5 rounded-[20px] border border-status-line pr-4 pl-4.25 inset-shadow-[0_0_16px_var(--color-status-glow)] ${COLORS[color]}`}
-      >
-        <span ref={nameRef} className="min-w-0 flex-1 truncate font-semibold">{name}</span>{' '}
-        <span className="font-count text-[32px]/8 font-black">
-          {issueCount > HIGHEST_SHOWN ? (
-            <>
-              <span aria-hidden="true">{HIGHEST_SHOWN}+</span>
-              <span className="sr-only">{exact}</span>
-            </>
-          ) : (
-            issueCount
-          )}
-        </span>
-      </div>
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          className={`outline-offset-2 outline-primary hover:before:bg-tile-hovered focus-visible:outline-2 ${layer} ${look}`}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className={isDimmed ? `before:bg-tile-empty ${layer} ${look}` : look}>{content}</div>
+      )}
     </Tooltip>
   );
 }

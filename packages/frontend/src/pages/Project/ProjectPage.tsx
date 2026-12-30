@@ -68,16 +68,19 @@ export function ProjectPage() {
           {page.data && view === 'list' && <IssueList key={page.data.id} project={page.data} prefix={prefix} openId={id} />}
         </div>
         {id !== undefined && (
-          <div className="w-[min(30rem,10rem+25vw)] shrink-0">
-            <IssuePanel
-              key={id}
-              id={id}
-              issue={issue.data ?? findListed(issues.data?.statuses ?? [], id)}
-              query={issue}
-              isLost={isLost}
-              viewName={view}
-              onClose={() => void navigate({ to: '/projects/$prefix', params: { prefix }, resetScroll: false })}
-            />
+          <div className="relative min-h-80 w-[min(30rem,10rem+25vw)] shrink-0">
+            {/* As high as the view, so that a long description never makes the page longer. */}
+            <div className="absolute inset-0">
+              <IssuePanel
+                key={id}
+                id={id}
+                issue={issue.data ?? findListed(issues.data?.statuses ?? [], id)}
+                query={issue}
+                isLost={isLost}
+                viewName={view}
+                onClose={() => void navigate({ to: '/projects/$prefix', params: { prefix }, resetScroll: false })}
+              />
+            </div>
           </div>
         )}
       </div>
