@@ -16,12 +16,7 @@ import { TextField } from '../../TextField/TextField.tsx';
 const ChangeProject = graphql(`
   mutation ChangeProject($id: ID!, $name: String, $color: ProjectColor, $prefix: String) {
     changeProject(id: $id, name: $name, color: $color, prefix: $prefix) {
-      id
-      name
-      color
-      prefix
-      archivedAt
-      openIssueCount
+      ...ProjectFields
       hasIssues
     }
   }
