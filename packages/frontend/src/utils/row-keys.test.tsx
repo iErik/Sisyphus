@@ -183,4 +183,8 @@ test.each(['j', 'k'])('goes to the open row with %s if it’s alone in its colum
   expect(focused()).toBe('D1');
   press('ArrowLeft');
   expect(focused()).toBe('C1');
+  // From inside the columns, the open one no longer matters.
+  focus('C2');
+  expect(press('j')).toBe(true);
+  expect(focused()).toBe('C2');
 });
