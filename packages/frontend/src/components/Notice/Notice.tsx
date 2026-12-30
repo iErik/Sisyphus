@@ -1,7 +1,7 @@
 import { Icon } from '../Icon/Icon.tsx';
 
 const LOOKS = {
-  error: { icon: 'warning', box: 'border border-danger-line bg-input-error text-danger', text: '' },
+  error: { icon: 'warning', box: 'border border-danger-line bg-error-box text-danger', text: '' },
   info: { icon: 'info', box: 'glass text-muted', text: 'text-notice' },
   locked: { icon: 'lock', box: 'glass text-muted', text: 'text-notice' },
 } as const;

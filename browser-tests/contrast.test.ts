@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { ADA, createAccount, createInvite, createResetLink, fillInSetup } from './accounts.ts';
+import { ADA, createAccount, createInvite, createResetLink, fillInSetup, GRACE, inviteGrace, signIn } from './accounts.ts';
 import { expectReadable } from './contrast.ts';
 import { test } from './installation.ts';
 import { createIssue, createProject } from './projects.ts';
@@ -49,5 +49,15 @@ test('keeps text readable in the settings, on the members page and in its window
   await expectReadable(page);
   await page.getByRole('button', { name: 'Create link' }).click();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
+  await expectReadable(page);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: /^Revoke Contractor/ }).click();
+  await expect(page.getByRole('button', { name: 'Revoke invite' })).toBeVisible();
+  await expectReadable(page);
+
+  await inviteGrace(page);
+  await page.goto('/sign-in?return=/projects/BLDR/settings');
+  await signIn(page, GRACE);
+  await expect(page.getByText('Only admins can change project settings.')).toBeVisible();
   await expectReadable(page);
 });

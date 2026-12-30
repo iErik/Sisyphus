@@ -37,19 +37,24 @@
   --color-disabled: #6f6d78;
   --color-danger: #ff9c9c;
   --color-danger-line: #ff8f8fcc;
+  /* Behind a field or a notice with an error. */
+  --color-error-box: #1a0d11;
   /* The faint light at the top of every page. */
   --color-page-light: #3a48be33;
   /* The card of pages without the top bar. */
   --color-solid-card: #0b0b10;
+  --color-solid-card-shadow: #00000099;
   /* What people type in. */
   --color-input: #05050780;
   --color-input-focused: #0e0e13;
-  --color-input-error: #1a0d11;
   --color-input-locked: #ffffff05;
   --color-input-line: #ffffff2b;
   --color-input-line-hovered: #ffffff57;
   --color-input-line-locked: #ffffff1a;
-  --color-white-button-line: #ffffff;
+  --color-main-button-line: #ffffff;
+  --color-main-button-shade: #786ca04d;
+  --color-main-button-glow: #ffffff4d;
+  --color-main-button-glow-hovered: #ffffff80;
   --color-action: #f4f3f1;
   --color-on-action: #08080b;
   --color-strip: #121217;
@@ -78,11 +83,11 @@
   --background-image-glass-bright-edge: linear-gradient(#ffffff6b, #ffffff33 40%);
   --background-image-solid-card-light: linear-gradient(#ffffff0f, #ffffff03 50%);
   --background-image-solid-card-edge: linear-gradient(#ffffff4d, #ffffff21 25%);
-  /* A button inside a field, unless it's white. */
+  /* A button inside a field, unless it's the main one. */
   --background-image-field-button: linear-gradient(#ffffff24, #ffffff12);
-  --background-image-white-button: linear-gradient(#ffffff, #dedae6);
-  --background-image-white-button-hovered: linear-gradient(#ffffff, #f7f6f9);
-  --background-image-danger-hovered: linear-gradient(#ffffff0f, #ffffff0f);
+  --background-image-main-button: linear-gradient(#ffffff, #dedae6);
+  --background-image-main-button-hovered: linear-gradient(#ffffff, #f7f6f9);
+  --background-image-danger-button-hovered: linear-gradient(#ffffff0f, #ffffff0f);
 
   /* The icons of projects: a dark center in a gradient. */
   --color-project-line: #ffffff4d;
@@ -155,9 +160,9 @@
     }
   }
 
-  --shadow-white-button: inset 0 0 8px #786ca04d, 0 0 18px #ffffff4d;
-  --shadow-white-button-hovered: inset 0 0 8px #786ca04d, 0 0 24px #ffffff80;
-  --shadow-solid-card: 0 20px 60px #00000099;
+  --shadow-main-button: inset 0 0 8px var(--color-main-button-shade), 0 0 18px var(--color-main-button-glow);
+  --shadow-main-button-hovered: inset 0 0 8px var(--color-main-button-shade), 0 0 24px var(--color-main-button-glow-hovered);
+  --shadow-solid-card: 0 20px 60px var(--color-solid-card-shadow);
   --shadow-menu: 0 30px 80px var(--color-shadow);
   --shadow-tooltip: 0 3px 10px var(--color-tooltip-shadow);
   --shadow-window: 0 40px 120px var(--color-shadow);
@@ -228,18 +233,35 @@
 }
 
 /* The button that finishes something, or a page's main one. */
-@utility white-button {
-  @apply border border-white-button-line bg-white-button bg-origin-border font-semibold text-on-action shadow-white-button;
+@utility main-button {
+  @apply border border-main-button-line bg-main-button bg-origin-border font-semibold text-on-action shadow-main-button;
   &:hover {
-    @apply bg-white-button-hovered shadow-white-button-hovered;
+    @apply bg-main-button-hovered shadow-main-button-hovered;
   }
 }
 
-/* What people type or choose something in. */
+/* What people type or choose something in. The focus of a text shows on its whole box. */
 @utility field-box {
   @apply border border-input-line bg-input;
   &:hover {
     @apply border-input-line-hovered;
+  }
+  &:is(textarea:focus, :has(> input:focus)) {
+    @apply border-primary bg-input-focused inset-ring-[0.5px] inset-ring-primary;
+  }
+}
+
+@utility field-box-locked {
+  @apply border border-input-line-locked bg-input-locked text-muted;
+  &:is(textarea:focus, :has(> input:focus)) {
+    @apply border-primary inset-ring-[0.5px] inset-ring-primary;
+  }
+}
+
+@utility field-box-error {
+  @apply border border-danger-line bg-error-box;
+  &:is(textarea:focus, :has(> input:focus)) {
+    @apply inset-ring-1 inset-ring-danger-line;
   }
 }
 

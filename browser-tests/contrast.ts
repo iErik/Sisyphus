@@ -12,13 +12,16 @@ export async function expectReadable(page: Page): Promise<void> {
   // A stylesheet from a script is the only kind that the server's security policy doesn't block.
   const hideText = await page.evaluateHandle(() => {
     const style = new CSSStyleSheet();
-    style.replaceSync('*, ::placeholder { color: transparent !important; }');
+    // Some systems give selected text a color of its own.
+    style.replaceSync('*, ::placeholder, ::selection { color: transparent !important; }');
     return style;
   });
   const texts = await page.evaluateHandle(findTexts);
   expect(await texts.evaluate((found) => found.length)).toBeGreaterThan(0);
   await hideText.evaluate((style) => (document.adoptedStyleSheets = [...document.adoptedStyleSheets, style]));
-  const picture = (await page.screenshot({ fullPage: true, scale: 'css' })).toString('base64');
+  // A window stays in place while the page behind it scrolls, so its texts are where the screen shows them.
+  const hasWindow = (await page.locator('dialog:modal').count()) > 0;
+  const picture = (await page.screenshot({ fullPage: !hasWindow, scale: 'css' })).toString('base64');
   await hideText.evaluate((style) => {
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((other) => other !== style);
   });
@@ -34,16 +37,18 @@ interface FoundText {
 
 /** Runs in the page, as the next one does. */
 function findTexts(): FoundText[] {
-  const root = document.querySelector('dialog:modal') ?? document.body;
+  const dialog = document.querySelector('dialog:modal');
+  const root = dialog ?? document.body;
+  const [scrolledX, scrolledY] = dialog ? [0, 0] : [scrollX, scrollY];
   const found: FoundText[] = [];
   const add = (text: string, element: Element, { left, top, right, bottom }: DOMRect, pseudo?: string) => {
     // What a cut-off name hides isn't there to read.
     const around = element.getBoundingClientRect();
     const box = {
-      left: Math.max(left, around.left) + scrollX,
-      top: Math.max(top, around.top) + scrollY,
-      right: Math.min(right, around.right) + scrollX,
-      bottom: Math.min(bottom, around.bottom) + scrollY,
+      left: Math.max(left, around.left) + scrolledX,
+      top: Math.max(top, around.top) + scrolledY,
+      right: Math.min(right, around.right) + scrolledX,
+      bottom: Math.min(bottom, around.bottom) + scrolledY,
     };
     // Text for screen readers alone is in a box of one pixel.
     if (box.right - box.left < 2 || box.bottom - box.top < 2) return;
@@ -89,9 +94,13 @@ async function measure(texts: FoundText[], picture: string): Promise<{ text: str
     swatch.fillStyle = color;
     swatch.fillRect(0, 0, 1, 1);
     const [red = 0, green = 0, blue = 0, alpha = 0] = swatch.getImageData(0, 0, 1, 1).data;
-    const x = Math.floor(box.left);
-    const y = Math.floor(box.top);
-    const { data } = canvas.getImageData(x, y, Math.ceil(box.right) - x, Math.ceil(box.bottom) - y);
+    const x = Math.max(Math.floor(box.left), 0);
+    const y = Math.max(Math.floor(box.top), 0);
+    const width = Math.min(Math.ceil(box.right), image.width) - x;
+    const height = Math.min(Math.ceil(box.bottom), image.height) - y;
+    // Pixels outside the picture would count as black.
+    if (width <= 0 || height <= 0) throw new Error(`The picture doesn’t show “${text}”.`);
+    const { data } = canvas.getImageData(x, y, width, height);
     let contrast = Infinity;
     for (let at = 0; at < data.length; at += 4) {
       const behind = [...data.slice(at, at + 3)];

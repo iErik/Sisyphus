@@ -19,9 +19,7 @@ export function TextField({ label, type = 'text', help, error, button, ...input 
   const noteId = `${id}-note`;
   const [isShown, setIsShown] = useState(false);
   const isPassword = type === 'password';
-  const box = error
-    ? 'border border-danger-line bg-input-error inset-ring-danger-line has-[input:focus]:inset-ring-1'
-    : `inset-ring-primary has-[input:focus]:border-primary has-[input:focus]:inset-ring-[0.5px] ${input.readOnly ? 'border border-input-line-locked bg-input-locked' : 'field-box has-[input:focus]:bg-input-focused'}`;
+  const box = error ? 'field-box-error' : input.readOnly ? 'field-box-locked' : 'field-box';
   const end = button ? 'pr-1.5' : isPassword ? 'pr-2' : 'pr-3.75';
   return (
     <div>
@@ -29,7 +27,7 @@ export function TextField({ label, type = 'text', help, error, button, ...input 
         {label}
       </label>
       <div
-        className={`mt-2 flex h-11 items-center gap-2 rounded-2xl pl-3.75 ${end} ${box} ${input.readOnly ? 'text-muted' : ''}`}
+        className={`mt-2 flex h-11 items-center gap-2 rounded-2xl pl-3.75 ${end} ${box}`}
       >
         <input
           {...input}

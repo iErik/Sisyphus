@@ -1,9 +1,9 @@
 import type { ComponentProps } from 'react';
 
 const LOOKS = {
-  main: 'white-button',
+  main: 'main-button',
   secondary: 'glass hover:bg-glass-hovered',
-  danger: 'border border-danger-button-line bg-danger-button font-semibold text-danger hover:bg-danger-hovered',
+  danger: 'border border-danger-button-line bg-danger-button font-semibold text-danger hover:bg-danger-button-hovered',
 };
 
 interface ButtonProps extends Omit<ComponentProps<'button'>, 'className' | 'aria-disabled'> {

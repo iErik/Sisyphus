@@ -11,7 +11,7 @@ interface PrimaryButtonProps extends Omit<ComponentProps<'button'>, 'className' 
  * disabled button would lose the focus. So whatever it does has to ignore a second press.
  */
 export function PrimaryButton({ isBusy = false, busyLabel, children, ...button }: PrimaryButtonProps) {
-  const look = isBusy ? 'glass text-disabled' : 'white-button';
+  const look = isBusy ? 'glass text-disabled' : 'main-button';
   return (
     <button
       {...button}

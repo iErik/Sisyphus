@@ -16,9 +16,7 @@ interface TextAreaProps extends Omit<ComponentProps<'textarea'>, 'id' | 'classNa
 export function TextArea({ label, error, isLocked = false, ...textarea }: TextAreaProps) {
   const id = useId();
   const noteId = `${id}-note`;
-  const box = error
-    ? 'border border-danger-line bg-input-error inset-ring-danger-line focus:inset-ring-1'
-    : `inset-ring-primary focus:border-primary focus:inset-ring-[0.5px] ${isLocked ? 'border border-input-line-locked bg-input-locked' : 'field-box focus:bg-input-focused'}`;
+  const box = error ? 'field-box-error' : isLocked ? 'field-box-locked' : 'field-box';
   return (
     <div>
       <label htmlFor={id} className="text-xs font-semibold">
@@ -31,7 +29,7 @@ export function TextArea({ label, error, isLocked = false, ...textarea }: TextAr
           id={id}
           aria-invalid={error !== undefined}
           aria-describedby={error && noteId}
-          className={`block field-sizing-content max-h-55 min-h-21 w-full resize-none rounded-2xl py-2.75 pl-3.75 wrap-anywhere outline-none scrollbar-quiet ${box} ${isLocked ? 'pr-10 text-muted' : 'pr-3.75'}`}
+          className={`block field-sizing-content max-h-55 min-h-21 w-full resize-none rounded-2xl py-2.75 pl-3.75 wrap-anywhere outline-none scrollbar-quiet ${box} ${isLocked ? 'pr-10' : 'pr-3.75'}`}
         />
         {isLocked && (
           <span className="absolute top-3 right-3.75 text-muted">
