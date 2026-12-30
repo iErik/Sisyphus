@@ -104,5 +104,8 @@ test('has one card that Tab moves to, and gives it the focus once its issue is c
   expect(card('Doing')?.ariaCurrent).toBeNull();
   fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
   expect(document.activeElement).toBe(card('To do'));
-  expect([...stops()]).toEqual([card('To do')]);
+  // Not the first one, which would be the Tab stop anyway.
+  fireEvent.keyDown(document.body, { key: 'j' });
+  expect(document.activeElement).toBe(card('To do', 1));
+  expect([...stops()]).toEqual([card('To do', 1)]);
 });
