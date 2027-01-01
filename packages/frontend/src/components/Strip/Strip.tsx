@@ -16,9 +16,7 @@ interface StripProps {
 export function Strip({ kind, children }: StripProps) {
   const { icon, tone, place } = LOOKS[kind];
   return (
-    <div
-      className={`${place} flex min-h-11 shrink-0 items-center gap-2.5 rounded-3xl border border-strip-line bg-strip pr-1 pl-4`}
-    >
+    <div className={`${place} flex min-h-11 shrink-0 items-center gap-2.5 rounded-3xl glass pr-1 pl-4`}>
       <span className={tone}>
         <Icon name={icon} />
       </span>

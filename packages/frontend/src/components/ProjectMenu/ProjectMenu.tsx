@@ -51,14 +51,14 @@ export function ProjectMenu({ project }: ProjectMenuProps) {
       <Popover.Trigger
         ref={triggerRef}
         aria-label={`${project.name}, project menu`}
-        className="peer/project flex h-9 min-w-0 items-center gap-2 rounded-full border border-line bg-menu pr-3 pl-3.25 font-semibold outline-primary focus-visible:outline-2 data-[state=open]:outline-2"
+        className="peer/project flex h-9 min-w-0 items-center gap-2 rounded-full glass pr-3 pl-3.25 font-semibold outline-primary hover:bg-glass-hovered focus-visible:outline-2 data-[state=open]:outline-2"
       >
         <ProjectIcon color={project.color} size={18} />
         <span className="max-w-60 truncate">{project.name}</span>
         <Icon name="chevron" />
       </Popover.Trigger>
       {/* Dims everything below the top bar. The name keeps other menus from opening it. */}
-      <div className="fixed inset-x-0 top-15 bottom-0 z-10 hidden bg-page/55 peer-data-[state=open]/project:block" />
+      <div className="hidden dimmed-below-bar peer-data-[state=open]/project:block" />
       <Popover.Content
         align="start"
         sideOffset={10}
@@ -69,28 +69,30 @@ export function ProjectMenu({ project }: ProjectMenuProps) {
           event.preventDefault();
           setWantsArchived(false);
         }}
-        className="z-10 max-h-(--radix-popover-content-available-height) w-87 max-w-(--radix-popover-content-available-width) overflow-y-auto rounded-[28px] border border-menu-line bg-menu p-2.5 shadow-menu outline-none"
+        className="z-10 flex max-h-(--radix-popover-content-available-height) w-87 max-w-(--radix-popover-content-available-width) flex-col rounded-[28px] glass-menu outline-none"
       >
-        {showsArchived ? (
-          <ArchivedView
-            projects={archived}
-            onBack={() => {
-              setWantsArchived(false);
-            }}
-            onLeave={leave}
-          />
-        ) : (
-          <ProjectSearch
-            project={project}
-            onLeave={leave}
-            onCreate={() => {
-              setIsCreating(true);
-            }}
-            onShowArchived={() => {
-              setWantsArchived(true);
-            }}
-          />
-        )}
+        <div className="overflow-y-auto p-2.5 scrollbar-quiet">
+          {showsArchived ? (
+            <ArchivedView
+              projects={archived}
+              onBack={() => {
+                setWantsArchived(false);
+              }}
+              onLeave={leave}
+            />
+          ) : (
+            <ProjectSearch
+              project={project}
+              onLeave={leave}
+              onCreate={() => {
+                setIsCreating(true);
+              }}
+              onShowArchived={() => {
+                setWantsArchived(true);
+              }}
+            />
+          )}
+        </div>
       </Popover.Content>
       {isCreating && (
         <NewProjectWindow
@@ -167,7 +169,7 @@ function ProjectSearch({ project, onLeave, onCreate, onShowArchived }: ProjectSe
 
   return (
     <>
-      <div className="mb-1.5 flex h-11 items-center gap-2.5 rounded-[18px] border border-line bg-card px-3.75 text-muted">
+      <div className="mb-1.5 flex h-11 items-center gap-2.5 rounded-[18px] border border-input-line-locked bg-input px-3.75 text-muted">
         <Icon name="search" />
         <input
           // Also after the archived projects, which take the place of all this.

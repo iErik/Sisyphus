@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { ADA, createAccount, createInvite, createResetLink, fillInSetup, GRACE, inviteGrace, signIn } from './accounts.ts';
 import { expectReadable } from './contrast.ts';
 import { test } from './installation.ts';
-import { createIssue, createProject } from './projects.ts';
+import { createIssue, createProject, createStatus } from './projects.ts';
 
 test('keeps text readable before someone is in the app', async ({ page }) => {
   await fillInSetup(page);
@@ -65,4 +65,97 @@ test('keeps text readable in the settings, on the members page and in its window
   await signIn(page, GRACE);
   await expect(page.getByText('Only admins can change project settings.')).toBeVisible();
   await expectReadable(page);
+});
+
+test('keeps menus and small windows readable, with no hard edge below the top bar', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createProject(page, 'Homelab', 'LAB');
+
+  // Project menu, its highlighted item, and the dimmed page below the top bar.
+  await page.goto('/projects/BLDR/settings');
+  await page.getByRole('button', { name: 'Boulder, project menu' }).click();
+  const projectMenu = page.getByRole('dialog', { name: 'Project menu' });
+  await expect(projectMenu).toBeVisible();
+  await expectReadable(page, projectMenu);
+  await page.keyboard.press('ArrowDown');
+  await expectReadable(page, projectMenu);
+
+  // Right across the top-15 (60px) boundary of the dimmed overlay, over the page's blue light.
+  const shot = (await page.screenshot({ scale: 'css' })).toString('base64');
+  const maxStep = await page.evaluate(async (picture) => {
+    const bytes = Uint8Array.from(atob(picture), (character) => character.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    if (!canvas) throw new Error('This browser can’t read pixels.');
+    canvas.drawImage(image, 0, 0);
+    const { data } = canvas.getImageData(490, 56, 1, 9);
+    let biggest = 0;
+    for (let y = 1; y < 9; y++) {
+      for (let channel = 0; channel < 3; channel++) {
+        biggest = Math.max(biggest, Math.abs((data[y * 4 + channel] ?? 0) - (data[(y - 1) * 4 + channel] ?? 0)));
+      }
+    }
+    return biggest;
+  }, shot);
+  // 8-bit blending can round by 1-2; a flat dark overlay would jump by ~20 across the blue light.
+  expect(maxStep).toBeLessThanOrEqual(2);
+
+  // New project small window.
+  await projectMenu.getByRole('option', { name: 'New project' }).click();
+  await expect(page.getByRole('dialog', { name: 'New project' })).toBeVisible();
+  await expectReadable(page);
+  await page.keyboard.press('Escape');
+
+  // Avatar menu with keyboard-highlighted item.
+  await page.getByRole('button', { name: /account menu/ }).click();
+  const avatarMenu = page.getByRole('menu');
+  await expect(avatarMenu).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expectReadable(page, avatarMenu);
+  await page.keyboard.press('Escape');
+
+  // Person menu and expiry dropdown menu inside InviteWindow.
+  await page.goto('/members');
+  await page.getByRole('button', { name: /^Actions for Ada/ }).click();
+  const personMenu = page.getByRole('menu');
+  await expect(personMenu).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expectReadable(page, personMenu);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Invite people' }).click();
+  await page.getByRole('button', { name: /^Expires/ }).click();
+  const expiryMenu = page.getByRole('menu');
+  await expect(expiryMenu).toBeVisible();
+  await expectReadable(page, expiryMenu);
+});
+
+test('keeps tooltips and strips readable', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  const longStatus = 'Waiting for someone to review changes';
+  await createStatus(page, 'BLDR', longStatus);
+
+  // Tooltip and ConnectionStrip on the board.
+  await page.goto('/projects/BLDR');
+  await page.getByText(longStatus).hover();
+  const tooltip = page.getByRole('tooltip');
+  await expect(tooltip).toBeVisible();
+  await expectReadable(page, tooltip);
+
+  await page.route('**/graphql', (route) => route.abort());
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  const connectionAlert = page.getByRole('alert').filter({ hasText: 'Can’t reach the server' });
+  await expect(connectionAlert).toBeVisible();
+  await expectReadable(page, connectionAlert.locator('..'));
+  await page.unroute('**/graphql');
+
+  // ArchivedStrip on an archived project.
+  await page.goto('/projects/BLDR/settings');
+  await page.getByRole('button', { name: 'Archive project' }).click();
+  await page.getByRole('dialog', { name: 'Archive Boulder?' }).getByRole('button', { name: 'Archive project' }).click();
+  const archivedText = page.getByText('This project is archived.');
+  await expect(archivedText).toBeVisible();
+  await expectReadable(page, archivedText.locator('../..'));
 });
