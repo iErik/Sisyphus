@@ -34,6 +34,10 @@ test.each([
   'www.example.com/SIS-12',
   'wWw.example.com/?id=SIS-12',
   'example.com/SIS-12',
+  'example.com/?id=SIS-12',
+  'example.com?id=SIS-12',
+  'docs.example.com#SIS-12',
+  'docs.example.com:8080/#SIS-12',
 ])('leaves %s as plain text', (text) => {
   expect(splitIssueIds(text, PREFIXES)).toEqual([{ kind: 'text', text }]);
 });

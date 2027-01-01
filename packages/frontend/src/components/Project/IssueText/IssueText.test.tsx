@@ -29,7 +29,7 @@ function show(text: string) {
 }
 
 test('links IDs of active and archived projects in plain text, and leaves everything else alone', async () => {
-  show('Duplicate of SIS-12 and LAB-4. Not UTF-8, sis-12, XSIS-12, SIS-012 or https://example.com/SIS-9.');
+  show('Duplicate of SIS-12. See example.com/?id=SIS-9 and LAB-4. Not UTF-8, sis-12, XSIS-12, SIS-012 or https://example.com/SIS-9.');
   const links = await screen.findAllByRole<HTMLAnchorElement>('link');
   expect(links.map(({ textContent, pathname }) => [textContent, pathname])).toEqual([
     ['SIS-12', '/projects/SIS/issue/SIS-12'],
