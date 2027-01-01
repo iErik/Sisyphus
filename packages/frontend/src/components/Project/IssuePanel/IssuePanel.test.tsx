@@ -251,6 +251,9 @@ test('steps through the view in the large window without adding history steps', 
   });
   const first = within(await windowFor('BLDR-1'));
   await first.findByRole('heading', { name: 'Push 1' });
+  const announcement = first.getByText('Issue BLDR-1: Push 1');
+  expect(announcement.getAttribute('role')).toBe('status');
+  expect(announcement.getAttribute('aria-live')).toBe('polite');
   expect(first.getByRole('button', { name: 'Previous issue' }).hasAttribute('disabled')).toBe(true);
   for (const id of ['BLDR-2', 'BLDR-3']) {
     const current = within(await windowFor(id === 'BLDR-2' ? 'BLDR-1' : 'BLDR-2'));
@@ -258,7 +261,9 @@ test('steps through the view in the large window without adding history steps', 
     await waitFor(() => {
       expect(address()).toBe(`/projects/BLDR/issue/${id}?expanded=true`);
     });
-    await within(await windowFor(id)).findByRole('heading', { name: `Push ${id.slice(-1)}` });
+    const next = within(await windowFor(id));
+    await next.findByRole('heading', { name: `Push ${id.slice(-1)}` });
+    next.getByText(`Issue ${id}: Push ${id.slice(-1)}`);
   }
   // Done is collapsed, so its issue is skipped and there is nowhere further to go.
   expect(within(await windowFor('BLDR-3')).getByRole('button', { name: 'Next issue' }).hasAttribute('disabled')).toBe(true);
@@ -278,7 +283,8 @@ test('shows the loading and missing states in the large window', async () => {
   const opened = within(await windowFor('BLDR-1'));
   await opened.findByRole('heading', { name: 'Push 1' });
   opened.getByText('High priority');
-  expect(opened.getByRole('status').textContent).toBe('Loading the issue…');
+  expect(opened.getByText('Loading the issue…').getAttribute('role')).toBe('status');
+  opened.getByText('Issue BLDR-1: Push 1');
   expect(document.querySelector('.animate-appear-late')).not.toBeNull();
   cleanup();
   open('/projects/BLDR/issue/BLDR-99?expanded=true');

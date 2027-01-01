@@ -26,11 +26,23 @@ export function Board({ statuses, prefix, openId }: BoardProps) {
   useLayoutEffect(() => {
     if (openId === undefined) return;
     const board = boardRef.current;
+    if (!board) return;
+    const keepInView = () => {
+      const card = document.getElementById(openId);
+      if (!card || !board.contains(card)) return;
+      const shift = slideForCard(card.getBoundingClientRect(), board.getBoundingClientRect());
+      if (shift !== 0) board.scrollLeft += shift;
+    };
+    keepInView();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(keepInView);
+    observer.observe(board);
     const card = document.getElementById(openId);
-    if (!board || !card || !board.contains(card)) return;
-    const shift = slideForCard(card.getBoundingClientRect(), board.getBoundingClientRect());
-    if (shift !== 0) board.scrollLeft += shift;
-  }, [openId]);
+    if (card && board.contains(card)) observer.observe(card);
+    return () => {
+      observer.disconnect();
+    };
+  }, [openId, statuses]);
   return (
     <div className="relative -mx-6 min-h-80 flex-1">
       {/* Apart from the space that it fills, so that long columns never make the page longer. */}

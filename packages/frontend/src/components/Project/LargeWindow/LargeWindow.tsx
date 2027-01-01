@@ -52,6 +52,11 @@ export function LargeWindow({
   }, []);
   const isMissing = query.error instanceof RequestError && query.error.code === 'NOT_FOUND';
   const shown = isMissing ? undefined : issue;
+  const announcement = isMissing
+    ? `Issue ${id} doesn’t exist`
+    : shown
+      ? `Issue ${id}: ${shown.title}`
+      : `Issue ${id}`;
   return (
     <dialog
       ref={dialogRef}
@@ -65,6 +70,9 @@ export function LargeWindow({
       className={`large-window m-auto h-[min(51.75rem,calc(100dvh-2rem))] w-[min(72.5rem,calc(100vw-2rem))] max-w-none overflow-hidden rounded-[32px] p-0 text-primary backdrop:bg-page/72 ${shown ? GLOWS[shown.status.color] : ''}`}
     >
       <div className="flex h-full min-h-0 flex-col">
+        <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {announcement}
+        </p>
         <header className="shrink-0 px-12 pt-6 pb-4">
           <div className="flex items-center justify-between gap-3">
             <span className="truncate font-count text-[28px]/9">{id}</span>

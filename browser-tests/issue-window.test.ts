@@ -39,6 +39,7 @@ test('opens the large window with the keyboard, steps through issues, and keeps 
   const opened = dialog(page, 'BLDR-3');
   await expect(opened.getByRole('heading', { name: 'Third issue' })).toBeVisible();
   await expect(opened.getByRole('heading', { name: 'Steps 1 of 2' })).toBeVisible();
+  await expect(opened.locator('[role="status"][aria-live="polite"]')).toHaveText('Issue BLDR-3: Third issue');
   await expect(opened.getByRole('term')).toHaveText(['Status', 'Priority', 'Assignee']);
   await expect(opened.getByText('No assignee')).toBeVisible();
   await expectAccessible(page);
@@ -54,17 +55,21 @@ test('opens the large window with the keyboard, steps through issues, and keeps 
   await expect(page).toHaveURL('/projects/BLDR/issue/BLDR-2?expanded=true');
   const second = dialog(page, 'BLDR-2');
   await expect(second.getByRole('heading', { name: 'Second issue' })).toBeVisible();
+  await expect(second.locator('[role="status"][aria-live="polite"]')).toHaveText('Issue BLDR-2: Second issue');
   await expect(second.getByRole('button', { name: 'Previous issue' })).toBeDisabled();
   const next = second.getByRole('button', { name: 'Next issue' });
   await next.focus();
   await keyboard.press('Enter');
   await expect(page).toHaveURL('/projects/BLDR/issue/BLDR-3?expanded=true');
   await expect(dialog(page, 'BLDR-3').getByRole('heading', { name: 'Third issue' })).toBeVisible();
+  await expect(dialog(page, 'BLDR-3').locator('[role="status"][aria-live="polite"]')).toHaveText('Issue BLDR-3: Third issue');
   // The focus stays on Next, so pressing Enter again reaches the last issue.
+  await expect(page.getByRole('button', { name: 'Next issue' })).toBeFocused();
   await keyboard.press('Enter');
   await expect(page).toHaveURL('/projects/BLDR/issue/BLDR-1?expanded=true');
   const last = dialog(page, 'BLDR-1');
   await expect(last.getByRole('heading', { name: 'First issue' })).toBeVisible();
+  await expect(last.locator('[role="status"][aria-live="polite"]')).toHaveText('Issue BLDR-1: First issue');
   await expect(last.getByRole('button', { name: 'Next issue' })).toBeDisabled();
 
   // Escape goes back to the panel first, and gives the focus to its expand button.
@@ -152,4 +157,37 @@ test('opens the panel from the board and slides the columns only when it would c
   await expect(page).toHaveURL('/projects/BLDR');
   await expect(panel(page)).toHaveCount(0);
   await expect(last).toBeFocused();
+});
+
+test('keeps an open card in view when it loads later and when the window narrows', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  for (let number = 1; number <= 51; number += 1) await createIssue(page, 'BLDR', `Done ${String(number)}`, 'Done');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // The oldest issue is below the first 50 of Done, so its card is not on the board at first.
+  await page.goto('/projects/BLDR/issue/BLDR-1');
+  const board = page.getByRole('region', { name: 'Board' });
+  const openedPanel = panel(page);
+  await expect(openedPanel.getByRole('heading', { name: 'Done 1' })).toBeVisible();
+  const card = page.locator('#BLDR-1');
+  await expect(card).toHaveCount(0);
+  // Loading the rest of the column adds the open card without changing openId.
+  await page.getByRole('button', { name: 'Show more issues in Done' }).evaluate((button) => {
+    (button as HTMLButtonElement).click();
+  });
+  await expect(card).toHaveCount(1);
+  const expectInView = async () => {
+    await expect
+      .poll(async () => {
+        const [box, around, side] = await Promise.all([boxOf(card), boxOf(board), boxOf(openedPanel)]);
+        return box.x >= around.x && box.right <= around.right && box.right <= side.x;
+      })
+      .toBe(true);
+  };
+  await expectInView();
+  // Narrowing the window changes the board's width while the panel stays open.
+  const before = await board.evaluate((element) => element.scrollLeft);
+  await page.setViewportSize({ width: 960, height: 640 });
+  await expectInView();
+  expect(await board.evaluate((element) => element.scrollLeft)).toBeGreaterThan(before);
 });

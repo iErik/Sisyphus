@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { issues, partOf, status, type FakeStatus } from '../../../testing/issues.ts';
-import { ADA, mockFetch, openApp, project } from '../../../testing/open-app.tsx';
+import { ADA, mockFetch, openApp, project, readQuery } from '../../../testing/open-app.tsx';
 import { answerProjects } from '../../../testing/projects.ts';
 
 const fetchMock = mockFetch();
@@ -11,6 +11,9 @@ beforeEach(() => {
   // jsdom can't scroll.
   Element.prototype.scrollIntoView = () => undefined;
   localStorage.clear();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 const openBoard = async (statuses: FakeStatus[], path = '/projects/BLDR') => {
@@ -104,6 +107,26 @@ test('moves the focus to the column when all its issues are gone', async () => {
   await waitFor(() => {
     expect(document.activeElement).toBe(column('To do').getByRole('group'));
   });
+});
+
+test('keeps an open card in view when Show more brings it in after the panel opened', async () => {
+  const done = status('Done', 'DONE', issues(1, 2, 3, 4));
+  await openBoard([done], '/projects/BLDR/issue/BLDR-4');
+  const board = screen.getByRole('region', { name: 'Board' });
+  expect(screen.queryByRole('link', { name: /BLDR-4/ })).toBeNull();
+  const answer = fetchMock.getMockImplementation();
+  fetchMock.mockImplementation((url, init) => {
+    if (readQuery(init).name === 'MoreIssues') return Promise.resolve(Response.json({ data: { status: partOf(done, '3') } }));
+    return answer?.(url, init) ?? Promise.reject(new Error('Unexpected request'));
+  });
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (this === board) return new DOMRect(0, 0, 400, 400);
+    if (this.id === 'BLDR-4') return new DOMRect(350, 0, 100, 100);
+    return new DOMRect();
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Show more issues in Done' }));
+  await screen.findByRole('link', { name: /BLDR-4/ });
+  expect(board.scrollLeft).toBe(54);
 });
 
 test('has one card that Tab moves to, and gives it the focus once its issue is closed', async () => {
