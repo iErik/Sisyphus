@@ -4,29 +4,36 @@ import { accounts } from '../accounts/accounts-tables.ts';
 import type { Transaction } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
 import { statuses } from '../projects/projects-tables.ts';
+import type { Status } from '../projects/projects.ts';
 import { issues } from './issues-tables.ts';
 
 export const ISSUE_RULES = {
   title: `The title must have 1 to ${ISSUE_LIMITS.title.max.toString()} characters, on one line.`,
   description: `The description must have at most ${ISSUE_LIMITS.description.max.toString()} characters.`,
+  cancellationReason: `The reason must have at most ${ISSUE_LIMITS.cancellationReason.max.toString()} characters.`,
 };
 
 /** How far apart two neighbors start. Leaves room to move about 20 issues to the same place. */
 export const POSITION_GAP = 2 ** 20;
+
+const OPEN_CATEGORIES = new Set<Status['category']>(['not_started', 'active']);
+
+/** Whether a status is open, meaning an issue can be reopened into it. */
+export const isOpenStatus = (category: Status['category']): boolean => OPEN_CATEGORIES.has(category);
 
 /** Makes sure that the project has this status, or gives its Backlog. */
 export async function findStatus(
   transaction: Transaction,
   projectId: string,
   id: string | null | undefined,
-): Promise<string> {
+): Promise<Pick<Status, 'id' | 'category'>> {
   // Compares here, because PostgreSQL can't look for some texts, such as one with a null character.
   const all = await transaction
-    .select({ id: statuses.id, isBacklog: statuses.isBacklog })
+    .select({ id: statuses.id, category: statuses.category, isBacklog: statuses.isBacklog })
     .from(statuses)
     .where(eq(statuses.projectId, projectId));
   const status = all.find((one) => (id == null ? one.isBacklog : one.id === id));
-  if (status) return status.id;
+  if (status) return { id: status.id, category: status.category };
   throw new ExpectedError('STATUS_UNKNOWN', 'This project has no such status.');
 }
 

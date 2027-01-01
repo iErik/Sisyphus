@@ -5,12 +5,15 @@ import { requireAccount } from '../accounts/permissions.ts';
 import type { Database } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
 import { readInput } from '../read-input.ts';
-import { findAssignee, findStatus, findTop, ISSUE_RULES, noteNewOrder } from './issue-properties.ts';
+import { findAssignee, findStatus, findTop, isOpenStatus, ISSUE_RULES, noteNewOrder } from './issue-properties.ts';
 import { issues } from './issues-tables.ts';
 import type { Issue } from './issues.ts';
 import { lockIssue } from './lock-project.ts';
 
-/** What to change. Whatever is undefined stays as it is, and only the assignee can be null. */
+/**
+ * What to change. Whatever is undefined stays as it is, and only the assignee and cancellation
+ * reason can be null.
+ */
 export interface NewProperties {
   title?: string | null | undefined;
   description?: string | null | undefined;
@@ -18,6 +21,8 @@ export interface NewProperties {
   descriptionVersion?: number | null | undefined;
   /** The ID of one of the project's statuses. */
   status?: string | null | undefined;
+  /** Plain text, up to 500 characters. Empty or null removes it. Only for canceled issues. */
+  cancellationReason?: string | null | undefined;
   priority?: Issue['priority'] | null | undefined;
   /** The email of an account, or null for nobody. */
   assignee?: string | null | undefined;
@@ -28,11 +33,11 @@ export async function changeIssue(
   database: Database,
   asker: Account | undefined,
   id: string,
-  { assignee, ...others }: NewProperties,
+  { assignee, cancellationReason, ...others }: NewProperties,
 ): Promise<Issue> {
   const { id: changedBy } = requireAccount(asker);
   const { title, description, descriptionVersion, status, priority } = withoutNull(others);
-  const texts = readInput(issueChanges, ISSUE_RULES, { title, description });
+  const texts = readInput(issueChanges, ISSUE_RULES, { title, description, cancellationReason });
   if (description !== undefined) requireVersion(descriptionVersion);
   return database.transaction(async (transaction) => {
     const issue = await lockIssue(transaction, asker, id);
@@ -49,9 +54,20 @@ export async function changeIssue(
       changes.descriptionChangedAt = now;
       changes.descriptionChangedBy = changedBy;
     }
+    let nextStatus: Awaited<ReturnType<typeof findStatus>> | undefined;
     if (status !== undefined && status !== issue.statusId) {
-      changes.statusId = await findStatus(transaction, issue.projectId, status);
-      changes.position = await findTop(transaction, issue.projectId, status);
+      nextStatus = await findStatus(transaction, issue.projectId, status);
+      changes.statusId = nextStatus.id;
+      changes.position = await findTop(transaction, issue.projectId, nextStatus.id);
+      if (isOpenStatus(nextStatus.category)) changes.lastOpenStatusId = nextStatus.id;
+    }
+    if (cancellationReason !== undefined) {
+      const current = nextStatus ?? (await findStatus(transaction, issue.projectId, issue.statusId));
+      if (current.category !== 'canceled') {
+        throw new ExpectedError('ISSUE_NOT_CANCELED', 'Only a canceled issue can have its reason changed.');
+      }
+      const reason = texts.cancellationReason || null;
+      if (reason !== issue.cancellationReason) changes.cancellationReason = reason;
     }
     if (priority !== undefined && priority !== issue.priority) changes.priority = priority;
     if (assignee !== undefined) {
@@ -69,7 +85,10 @@ export async function changeIssue(
 /** Refuses null, which would otherwise look like a way to empty a property. */
 function withoutNull<T extends object>(changes: T): { [Key in keyof T]: Exclude<T[Key], null> } {
   if (!Object.values(changes).includes(null)) return changes as { [Key in keyof T]: Exclude<T[Key], null> };
-  throw new ExpectedError('INVALID_INPUT', 'Only the assignee can be null. Leave out what stays the same.');
+  throw new ExpectedError(
+    'INVALID_INPUT',
+    'Only the assignee and cancellation reason can be null. Leave out what stays the same.',
+  );
 }
 
 /** Makes sure that nobody can overwrite a newer description without knowing. */

@@ -21,6 +21,10 @@ export const issues = pgTable(
     /** Markdown, exactly as it was written. Empty if there is none. */
     description: text().notNull(),
     statusId: text('status_id').notNull(),
+    /** The last not-started or active status it had, so reopening can put it back there. */
+    lastOpenStatusId: text('last_open_status_id').references(() => statuses.id, { onDelete: 'set null' }),
+    /** Plain text. Kept when reopened, so it shows again if the issue is canceled again. */
+    cancellationReason: text('cancellation_reason'),
     priority: priorities().notNull(),
     assigneeId: accountId('assignee_id'),
     createdBy: accountId('created_by'),
