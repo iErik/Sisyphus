@@ -9,6 +9,7 @@ import { deleteIssue } from './delete-issue.ts';
 import { formatIssueId } from './issue-id.ts';
 import { countIssues, listIssues, PART_SIZE, type IssuePart as StoredPart } from './list-issues.ts';
 import { moveIssue } from './move-issue.ts';
+import { reopenIssue } from './reopen-issue.ts';
 import { canDeleteIssue, countOpenIssues, findIssue, type Issue as StoredIssue } from './issues.ts';
 
 export const Priority = builder.enumType('Priority', {
@@ -31,6 +32,10 @@ export const Issue = builder.objectRef<StoredIssue>('Issue').implement({
     }),
     title: t.exposeString('title'),
     description: t.exposeString('description', { description: 'Markdown. Empty if there is none.' }),
+    cancellationReason: t.exposeString('cancellationReason', {
+      nullable: true,
+      description: 'Plain text. Kept when reopened, so it shows again if the issue is canceled again.',
+    }),
     priority: t.expose('priority', { type: Priority }),
     createdAt: t.expose('createdAt', { type: 'DateTime' }),
     updatedAt: t.expose('updatedAt', {
@@ -145,7 +150,7 @@ builder.mutationField('changeIssue', (t) =>
   t.field({
     extensions: FOR_ACCOUNTS,
     description:
-      'Changes an issue, and saves either everything or nothing. Whatever is left out stays as it is. A new status puts the issue at the top of that status. Fails with `DESCRIPTION_CHANGED` if there is a newer description than the one this is based on, and with `PROJECT_ARCHIVED` in an archived project.',
+      'Changes an issue, and saves either everything or nothing. Whatever is left out stays as it is. A new status puts the issue at the top of that status. Fails with `DESCRIPTION_CHANGED` if there is a newer description than the one this is based on, with `ISSUE_NOT_CANCELED` when changing the reason of an issue that is not canceled, and with `PROJECT_ARCHIVED` in an archived project.',
     type: Issue,
     args: {
       id: t.arg.id({ required: true, description: 'Such as SIS-12, in capitals or not.' }),
@@ -155,10 +160,25 @@ builder.mutationField('changeIssue', (t) =>
         description: "The issue's `descriptionVersion` when someone started to write.",
       }),
       status: t.arg.id({ description: "One of the project's own." }),
+      cancellationReason: t.arg.string({
+        description:
+          'Plain text, up to 500 characters. Empty or null removes it. Only for canceled issues.',
+      }),
       priority: t.arg({ type: Priority }),
       assignee: t.arg.string({ description: 'The email of an account, or null for nobody.' }),
     },
     resolve: (_, { id, ...changes }, { database, account }) => changeIssue(database, account, id, changes),
+  }),
+);
+
+builder.mutationField('reopenIssue', (t) =>
+  t.field({
+    extensions: FOR_ACCOUNTS,
+    description:
+      'Moves a canceled issue to the top of its last open status, or to Backlog if there is none. Fails with `ISSUE_NOT_CANCELED` if it is not canceled, and with `PROJECT_ARCHIVED` in an archived project.',
+    type: Issue,
+    args: { id: t.arg.id({ required: true, description: 'Such as SIS-12, in capitals or not.' }) },
+    resolve: (_, { id }, { database, account }) => reopenIssue(database, account, id),
   }),
 );
 

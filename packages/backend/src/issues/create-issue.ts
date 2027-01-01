@@ -6,7 +6,7 @@ import { requireAccount } from '../accounts/permissions.ts';
 import type { Database } from '../database/database.ts';
 import { projects } from '../projects/projects-tables.ts';
 import { readInput } from '../read-input.ts';
-import { findAssignee, findStatus, findTop, ISSUE_RULES, noteNewOrder } from './issue-properties.ts';
+import { findAssignee, findStatus, findTop, isOpenStatus, ISSUE_RULES, noteNewOrder } from './issue-properties.ts';
 import { issues } from './issues-tables.ts';
 import type { Issue } from './issues.ts';
 import { lockProject } from './lock-project.ts';
@@ -33,18 +33,20 @@ export async function createIssue(
   return database.transaction(async (transaction) => {
     const project = await lockProject(transaction, asker, prefix);
     const number = project.lastIssueNumber + 1;
-    const statusId = await findStatus(transaction, project.id, status);
+    const target = await findStatus(transaction, project.id, status);
     const now = new Date();
     const issue = {
       ...details,
       id: randomUUID(),
       projectId: project.id,
       number,
-      statusId,
+      statusId: target.id,
+      lastOpenStatusId: isOpenStatus(target.category) ? target.id : null,
+      cancellationReason: null,
       priority: priority ?? 'none',
       assigneeId: assignee == null ? null : await findAssignee(transaction, assignee),
       createdBy,
-      position: await findTop(transaction, project.id, statusId),
+      position: await findTop(transaction, project.id, target.id),
       createdAt: now,
       updatedAt: now,
       descriptionVersion: 1,
@@ -52,7 +54,7 @@ export async function createIssue(
       descriptionChangedBy: createdBy,
     };
     await transaction.insert(issues).values(issue);
-    await noteNewOrder(transaction, statusId);
+    await noteNewOrder(transaction, target.id);
     await transaction
       .update(projects)
       .set({ lastIssueNumber: number })

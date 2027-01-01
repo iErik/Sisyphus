@@ -4,7 +4,7 @@ import { requireAccount } from '../accounts/permissions.ts';
 import type { Database, Transaction } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
 import { parseIssueId } from './issue-id.ts';
-import { findStatus, findTop, noteNewOrder, POSITION_GAP } from './issue-properties.ts';
+import { findStatus, findTop, isOpenStatus, noteNewOrder, POSITION_GAP } from './issue-properties.ts';
 import { issues } from './issues-tables.ts';
 import type { Issue } from './issues.ts';
 import { lockIssue } from './lock-project.ts';
@@ -28,7 +28,8 @@ export async function moveIssue(
   requireAccount(asker);
   return database.transaction(async (transaction) => {
     const issue = await lockIssue(transaction, asker, id);
-    const statusId = await findStatus(transaction, issue.projectId, status);
+    const target = await findStatus(transaction, issue.projectId, status);
+    const statusId = target.id;
     const above = below == null ? undefined : await findNeighbor(transaction, issue, statusId, below);
     if (above?.id === issue.id) {
       throw new ExpectedError('INVALID_INPUT', "An issue can't be moved below itself.");
@@ -39,7 +40,14 @@ export async function moveIssue(
       ? await findPlaceBelow(transaction, issue.projectId, statusId, above)
       : await findTop(transaction, issue.projectId, statusId);
     // Moving it within its status doesn't count as a change.
-    const changes = { position, ...(!isSameStatus && { statusId, updatedAt: new Date() }) };
+    const changes = {
+      position,
+      ...(!isSameStatus && {
+        statusId,
+        ...(isOpenStatus(target.category) && { lastOpenStatusId: statusId }),
+        updatedAt: new Date(),
+      }),
+    };
     await transaction.update(issues).set(changes).where(eq(issues.id, issue.id));
     await noteNewOrder(transaction, issue.statusId, statusId);
     return { ...issue, ...changes };

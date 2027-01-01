@@ -1,6 +1,12 @@
 export { ACCOUNT_LIMITS, accountDetails, countCharacters, type AccountDetails } from './account-details.ts';
 export { INVITE_LIMITS, inviteNote } from './invite-limits.ts';
-export { ISSUE_LIMITS, issueChanges, issueDetails, type IssueDetails } from './issue-details.ts';
+export {
+  cancellationReason,
+  ISSUE_LIMITS,
+  issueChanges,
+  issueDetails,
+  type IssueDetails,
+} from './issue-details.ts';
 export { isIssuePrefix, ISSUE_PREFIX_LIMITS } from './issue-prefix.ts';
 export { ONE_LINE } from './one-line.ts';
 export { PROJECT_LIMITS, projectChanges, projectDetails, type ProjectDetails } from './project-details.ts';

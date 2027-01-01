@@ -43,6 +43,11 @@ type Issue {
   Whether you can delete it: as an admin or its creator, unless the project is archived.
   """
   canDelete: Boolean!
+
+  """
+  Plain text. Kept when reopened, so it shows again if the issue is canceled again.
+  """
+  cancellationReason: String
   createdAt: DateTime!
 
   """Missing if the account no longer exists."""
@@ -124,11 +129,16 @@ type Mutation {
   ): Project!
 
   """
-  Changes an issue, and saves either everything or nothing. Whatever is left out stays as it is. A new status puts the issue at the top of that status. Fails with `DESCRIPTION_CHANGED` if there is a newer description than the one this is based on, and with `PROJECT_ARCHIVED` in an archived project.
+  Changes an issue, and saves either everything or nothing. Whatever is left out stays as it is. A new status puts the issue at the top of that status. Fails with `DESCRIPTION_CHANGED` if there is a newer description than the one this is based on, with `ISSUE_NOT_CANCELED` when changing the reason of an issue that is not canceled, and with `PROJECT_ARCHIVED` in an archived project.
   """
   changeIssue(
     """The email of an account, or null for nobody."""
     assignee: String
+
+    """
+    Plain text, up to 500 characters. Empty or null removes it. Only for canceled issues.
+    """
+    cancellationReason: String
 
     """Markdown. Needs `descriptionVersion`."""
     description: String
@@ -299,6 +309,14 @@ type Mutation {
   Removes a link from its project. Only for admins. Fails with `NOT_FOUND` or `PROJECT_ARCHIVED`.
   """
   removeProjectLink(id: ID!): ProjectLink!
+
+  """
+  Moves a canceled issue to the top of its last open status, or to Backlog if there is none. Fails with `ISSUE_NOT_CANCELED` if it is not canceled, and with `PROJECT_ARCHIVED` in an archived project.
+  """
+  reopenIssue(
+    """Such as SIS-12, in capitals or not."""
+    id: ID!
+  ): Issue!
 
   """
   Makes an archived project a normal one again. Does nothing if it is one already. Only for admins.
