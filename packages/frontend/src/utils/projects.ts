@@ -179,7 +179,7 @@ export async function updateProject(
 }
 
 /** Shows a project's new links everywhere at once, in settings and in the project menu. */
-export function updateProjectLinks(queryClient: QueryClient, project: Pick<Project, 'id' | 'prefix'>, change: (links: ProjectLink[]) => ProjectLink[]): void {
+export function updateProjectLinks(queryClient: QueryClient, project: Pick<Project, 'id' | 'prefix'>, change: (links: ProjectLink[]) => ProjectLink[], invalidate = true): void {
   void queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
   const apply = <T extends Pick<Project, 'links'>>(old: T | undefined) => old && { ...old, links: change(old.links) };
   notifyManager.batch(() => {
@@ -187,5 +187,5 @@ export function updateProjectLinks(queryClient: QueryClient, project: Pick<Proje
     queryClient.setQueryData<Project>([...PROJECTS_KEY, project.prefix], apply);
     queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, project.prefix, 'settings'], apply);
   });
-  void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
+  if (invalidate) void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
 }

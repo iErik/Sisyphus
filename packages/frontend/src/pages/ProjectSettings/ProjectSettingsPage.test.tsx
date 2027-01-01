@@ -69,11 +69,25 @@ async function openSettings({
     if (name === failing) throw new TypeError('Failed to fetch');
     const projects = [stored, project('Homelab', 'LAB')];
     if (name === 'Projects') return Response.json({ data: { projects } });
-    if (name === 'AddProjectLink' || name === 'ChangeProjectLink' || name === 'RemoveProjectLink') {
+    if (name === 'AddProjectLink' || name === 'ChangeProjectLink' || name === 'RemoveProjectLink' || name === 'MoveProjectLink') {
       sent.push({ mutation: name, ...variables });
       const refused = refusals.shift();
       if (refused === 'lost') throw new TypeError('Failed to fetch');
       if (refused) return Response.json(await refused);
+      if (name === 'MoveProjectLink') {
+        const { id, below } = variables as { id: string; below?: string | null };
+        const moved = stored.links.find((one) => one.id === id);
+        if (!moved) return Response.json(refusal('NOT_FOUND', 'This link is no longer there.'));
+        const rest = stored.links.filter((one) => one.id !== id);
+        if (below == null) rest.unshift(moved);
+        else {
+          const at = rest.findIndex((one) => one.id === below);
+          if (at < 0) return Response.json(refusal('PLACE_GONE', 'The link to land under is no longer there.'));
+          rest.splice(at + 1, 0, moved);
+        }
+        stored.links = rest;
+        return Response.json({ data: { moveProjectLink: { id } } });
+      }
       const { id, url, name: linkName } = variables as { id?: string; url?: string; name?: string | null };
       const normalize = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://${u}`);
       if (name === 'AddProjectLink') {
@@ -654,7 +668,17 @@ test('shows links read-only to members', async () => {
   await openSettings({ links: [{ id: '1', name: 'Design file', url: 'https://figma.com/file/1' }] });
   const link = screen.getByRole<HTMLAnchorElement>('link', { name: /Design file/ });
   expect([link.target, link.rel]).toEqual(['_blank', 'noopener noreferrer']);
-  expect([screen.queryByRole('button', { name: 'Add link' }), screen.queryByRole('button', { name: /^Actions for/ })]).toEqual([null, null]);
+  expect([screen.queryByRole('button', { name: 'Add link' }), screen.queryByRole('button', { name: /^Actions for/ }), screen.queryByRole('button', { name: /^Reorder/ })]).toEqual([null, null, null]);
+});
+
+test('shows reorder handles to admins, disabled while a link form is open', async () => {
+  await openSettings({ links: [{ id: '1', name: 'Docs', url: 'https://example.com' }, { id: '2', name: 'Wiki', url: 'https://example.org' }] });
+  const handle = screen.getByRole('button', { name: 'Reorder Docs' });
+  expect(handle.getAttribute('aria-disabled')).toBe('false');
+  press('Add link');
+  expect(screen.getByRole('button', { name: 'Reorder Docs' }).getAttribute('aria-disabled')).toBe('true');
+  fireEvent.keyDown(field('Address'), { key: 'Escape' });
+  expect(screen.getByRole('button', { name: 'Reorder Docs' }).getAttribute('aria-disabled')).toBe('false');
 });
 
 const statusName = () => screen.getByLabelText<HTMLInputElement>('Status name');

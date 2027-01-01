@@ -11,6 +11,19 @@ async function archiveProject(page: Page, prefix: string) {
   await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible();
 }
 
+const linkHrefs = (page: Page) =>
+  page.locator('ul > li a[target="_blank"]').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+const menuLinkHrefs = (page: Page) =>
+  page.locator('[role="option"][target="_blank"]').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+
+async function addLink(page: Page, name: string, address: string) {
+  await page.getByRole('button', { name: 'Add link' }).click();
+  await page.getByLabel('Address').fill(address);
+  await page.getByLabel('Name (optional)').fill(name);
+  await page.getByRole('button', { name: 'Add link' }).last().click();
+  await expect(page.getByRole('link', { name: new RegExp(`^${name}`) })).toBeVisible();
+}
+
 test('changes a project with the keyboard alone, until its first issue locks the prefix', async ({ page }) => {
   await createAccount(page);
   await createProject(page, 'Boulder', 'BLDR');
@@ -199,6 +212,119 @@ test('adds, changes and removes project links and shows them in the project menu
   await page.getByRole('menuitem', { name: 'Remove' }).click();
   await expect(page.getByRole('link', { name: /Doc 6/ })).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Links' })).toBeFocused();
+});
+
+test('reorders links with the keyboard and mouse, and announces each move', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await page.goto('/projects/BLDR/settings');
+  const links = [['One', 'https://one.example.com'], ['Two', 'https://two.example.com'], ['Three', 'https://three.example.com']] as const;
+  for (const [name, address] of links) await addLink(page, name, address);
+  const moves: string[] = [];
+  page.on('request', (request) => {
+    if (request.postData()?.includes('moveProjectLink')) moves.push(request.postData() ?? '');
+  });
+  const live = page.locator('[role="status"][aria-live="assertive"]');
+  const one = page.getByRole('button', { name: 'Reorder One' });
+  const three = page.getByRole('button', { name: 'Reorder Three' });
+  await one.focus();
+  await page.keyboard.press('Enter');
+  await expect(live).toHaveText('');
+  await page.keyboard.press('Space');
+  await expect(live).toHaveText('Lifted One, position 1 of 3.');
+  await page.waitForTimeout(50);
+  await page.keyboard.press('Tab');
+  await expect(live).toHaveText('Lifted One, position 1 of 3.');
+  await page.keyboard.press('ArrowDown');
+  await expect(live).toHaveText('One, position 2 of 3.');
+  await page.keyboard.press('Escape');
+  await expect(live).toHaveText('Move canceled. One is back at position 1 of 3.');
+  await expect(one).toBeFocused();
+  expect(await linkHrefs(page)).toEqual([links[0][1], links[1][1], links[2][1]]);
+  expect(moves).toEqual([]);
+  await page.keyboard.press('Space');
+  await expect(live).toHaveText('Lifted One, position 1 of 3.');
+  await page.waitForTimeout(50);
+  await page.keyboard.press('Enter');
+  await expect(live).toHaveText('No move. One stayed at position 1 of 3.');
+  expect(moves).toEqual([]);
+
+  await three.focus();
+  await page.keyboard.press('Space');
+  await expect(live).toHaveText('Lifted Three, position 3 of 3.');
+  await page.waitForTimeout(50);
+  await page.keyboard.press('ArrowUp');
+  await expect(live).toHaveText('Three, position 2 of 3.');
+  await page.keyboard.press('ArrowUp');
+  await expect(live).toHaveText('Three, position 1 of 3.');
+  expect(moves).toEqual([]);
+  await page.keyboard.press('Enter');
+  await expect(live).toHaveText('Moved Three to position 1 of 3.');
+  await expect(three).toBeFocused();
+  await expect.poll(() => linkHrefs(page)).toEqual([links[2][1], links[0][1], links[1][1]]);
+  await expect.poll(() => moves.length).toBe(1);
+  await expectAccessible(page);
+
+  await page.getByRole('button', { name: 'Boulder, project menu' }).click();
+  await expect(page.locator('[role="option"][target="_blank"]')).toHaveCount(3);
+  expect(await menuLinkHrefs(page)).toEqual([links[2][1], links[0][1], links[1][1]]);
+  await expectAccessible(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('combobox')).toBeHidden();
+
+  const two = page.getByRole('button', { name: 'Reorder Two' });
+  await two.scrollIntoViewIfNeeded();
+  const from = await two.boundingBox();
+  const to = await three.boundingBox();
+  if (!from || !to) throw new Error('Expected link handles');
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => linkHrefs(page)).toEqual([links[1][1], links[2][1], links[0][1]]);
+  await expect.poll(() => moves.length).toBe(2);
+  await expectAccessible(page);
+});
+
+test('shows a move at once, and undoes it with a reason if the server refuses', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await page.goto('/projects/BLDR/settings');
+  await addLink(page, 'One', 'https://one.example.com');
+  await addLink(page, 'Two', 'https://two.example.com');
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  let refused = false;
+  await page.route('**/graphql', async (route) => {
+    if (route.request().postData()?.includes('moveProjectLink')) {
+      refused = true;
+      await waiting;
+      await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ errors: [{ message: 'This link is no longer there.', extensions: { code: 'NOT_FOUND' } }] }) });
+    } else await route.continue();
+  });
+  await page.getByRole('button', { name: 'Reorder Two' }).focus();
+  const live = page.locator('[role="status"][aria-live="assertive"]');
+  await page.keyboard.press('Space');
+  await expect(live).toHaveText('Lifted Two, position 2 of 2.');
+  await page.waitForTimeout(50);
+  await page.keyboard.press('ArrowUp');
+  await expect(live).toHaveText('Two, position 1 of 2.');
+  await page.keyboard.press('Enter');
+  await expect(live).toHaveText('Moved Two to position 1 of 2.');
+  expect(await linkHrefs(page)).toEqual(['https://two.example.com', 'https://one.example.com']);
+  await expect.poll(() => refused).toBe(true);
+  const add = page.getByRole('button', { name: 'Add link' });
+  await expect(add).toHaveAttribute('aria-disabled', 'true');
+  await add.click({ force: true });
+  await expect(page.getByLabel('Address')).toBeHidden();
+  await page.getByRole('button', { name: 'Actions for One' }).click();
+  for (const name of ['Change', 'Remove']) await expect(page.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  release();
+  await expect(page.getByRole('alert')).toContainText('This link is no longer there.');
+  await expect.poll(() => linkHrefs(page)).toEqual(['https://one.example.com', 'https://two.example.com']);
+  await expect(page.getByRole('button', { name: 'Reorder Two' })).toBeEnabled();
+  await expect(add).toHaveAttribute('aria-disabled', 'false');
 });
 
 test('adds, renames and recolors statuses with the keyboard alone, and shows them on the board', async ({ page }) => {

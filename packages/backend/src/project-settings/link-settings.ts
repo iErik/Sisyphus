@@ -52,3 +52,31 @@ export async function removeProjectLink(database: Database, asker: Account | und
     return link;
   });
 }
+
+export interface LinkPlace {
+  /** The ID of the link to land directly under. Without one, it goes to the top. */
+  below?: string | null | undefined;
+}
+
+export async function moveProjectLink(database: Database, asker: Account | undefined, id: string, { below }: LinkPlace): Promise<ProjectLink> {
+  requireAdmin(asker);
+  return database.transaction(async (transaction) => {
+    await lockSettings(transaction, asker, (await findProjectLink(transaction, asker, id)).projectId);
+    const link = await findProjectLink(transaction, asker, id);
+    if (below === id) throw new ExpectedError('INVALID_INPUT', "A link can't be moved below itself.");
+    const links = await listProjectLinks(transaction, asker, [link.projectId]);
+    const remaining = links.filter((one) => one.id !== link.id);
+    let insertAt = 0;
+    if (below != null) {
+      const at = remaining.findIndex((one) => one.id === below);
+      if (at < 0) throw new ExpectedError('PLACE_GONE', 'The link to land under is no longer there.');
+      insertAt = at + 1;
+    }
+    const next = [...remaining.slice(0, insertAt), link, ...remaining.slice(insertAt)];
+    if (next.every((one, position) => one.id === links[position]?.id)) return link;
+    for (const [position, one] of next.entries()) {
+      if (one.position !== position) await transaction.update(projectLinks).set({ position }).where(eq(projectLinks.id, one.id));
+    }
+    return { ...link, position: next.findIndex((one) => one.id === link.id) };
+  });
+}
