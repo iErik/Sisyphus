@@ -6,6 +6,7 @@ import { isFree, SCROLL_PROPS } from '../../../utils/row-keys.ts';
 import { GLOWS } from '../../../utils/status-glows.ts';
 import { Icon } from '../../Icon/Icon.tsx';
 import { IssueDescription, IssueProperties, MissingIssue } from '../IssueDetails/IssueDetails.tsx';
+import { IssueMoreButton } from '../IssueMenu/IssueMenu.tsx';
 
 interface IssuePanelProps {
   id: string;
@@ -51,6 +52,7 @@ export function IssuePanel({ id, issue, query, isLost, viewName, onExpand, onClo
           >
             <Icon name="expand" />
           </button>
+          {shown && <IssueMoreButton issue={shown} />}
           <button
             type="button"
             aria-label="Close issue"

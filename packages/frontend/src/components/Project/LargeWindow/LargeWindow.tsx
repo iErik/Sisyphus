@@ -6,6 +6,7 @@ import { SCROLL_PROPS } from '../../../utils/row-keys.ts';
 import { GLOWS } from '../../../utils/status-glows.ts';
 import { Icon } from '../../Icon/Icon.tsx';
 import { IssueDescription, IssueProperties, MissingIssue } from '../IssueDetails/IssueDetails.tsx';
+import { IssueMoreButton } from '../IssueMenu/IssueMenu.tsx';
 
 interface LargeWindowProps {
   id: string;
@@ -61,6 +62,7 @@ export function LargeWindow({
     <dialog
       ref={dialogRef}
       aria-label={`Issue ${id}`}
+      data-issue-window
       data-status={shown ? 'true' : undefined}
       onCancel={(event) => {
         // Escape goes back to the panel, rather than closing the browser's dialog by itself.
@@ -79,6 +81,7 @@ export function LargeWindow({
             <div className="flex items-center gap-1.5">
               <WindowButton label="Previous issue" icon="back" onClick={onPrevious} disabled={!previousId} />
               <WindowButton label="Next issue" icon="next" onClick={onNext} disabled={!nextId} />
+              {shown && <IssueMoreButton issue={shown} />}
               <WindowButton label="Back to panel" icon="collapse" onClick={onCollapse} />
               <WindowButton label="Close issue" icon="close" onClick={onClose} />
             </div>

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { COLUMN_PROPS, ROW_PROPS, useRowKeys } from './row-keys.ts';
+import { COLUMN_PROPS, isFree, ROW_PROPS, useRowKeys } from './row-keys.ts';
 
 const scrollIntoView = vi.fn();
 
@@ -187,4 +187,18 @@ test.each(['j', 'k'])('goes to the open row with %s if it’s alone in its colum
   focus('C2');
   expect(press('j')).toBe(true);
   expect(focused()).toBe('C2');
+});
+
+test('lets issue keys through inside the large issue window, but not other windows', () => {
+  const key = new KeyboardEvent('keydown', { key: '.' });
+  const issueWindow = document.createElement('dialog');
+  issueWindow.open = true;
+  issueWindow.setAttribute('data-issue-window', '');
+  document.body.append(issueWindow);
+  expect([isFree(key), isFree(key, { allowIssueWindow: true })]).toEqual([false, true]);
+  const smallWindow = Object.assign(document.createElement('dialog'), { open: true });
+  document.body.append(smallWindow);
+  expect(isFree(key, { allowIssueWindow: true })).toBe(false);
+  issueWindow.remove();
+  smallWindow.remove();
 });

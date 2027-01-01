@@ -106,10 +106,16 @@ export function useTabStop(shown: string[], openId: string | undefined) {
   };
 }
 
-/** Whether a key isn't meant for something else, such as a field, a menu or a shortcut of the browser. */
-export function isFree(event: KeyboardEvent): boolean {
+/**
+ * Whether a key isn't meant for something else, such as a field, a menu or a shortcut of the browser.
+ * With `allowIssueWindow`, the large window of an issue doesn't count as a window that blocks keys.
+ */
+export function isFree(event: KeyboardEvent, { allowIssueWindow = false } = {}): boolean {
   if (event.defaultPrevented || event.isComposing) return false;
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
   if (event.target instanceof Element && event.target.closest(FIELDS)) return false;
-  return document.querySelector(MENUS_AND_WINDOWS) === null;
+  const blocked = allowIssueWindow
+    ? 'dialog[open]:not([data-issue-window]), [role="dialog"], [role="menu"]'
+    : MENUS_AND_WINDOWS;
+  return document.querySelector(blocked) === null;
 }

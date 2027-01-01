@@ -3,6 +3,7 @@ import type { ListedIssue, StatusWithIssues } from '../../../../utils/issues.ts'
 import { ROW_PROPS } from '../../../../utils/row-keys.ts';
 import { GLOWS } from '../../../../utils/status-glows.ts';
 import { Assignee } from '../../Assignee/Assignee.tsx';
+import { useIssueMenu } from '../../IssueMenu/IssueMenu.tsx';
 import { IssueTitle } from '../../IssueTitle/IssueTitle.tsx';
 import { PriorityIcon } from '../../PriorityIcon/PriorityIcon.tsx';
 
@@ -17,6 +18,7 @@ interface IssueCardProps {
 /** One issue on the board, which opens it in the panel. Active cards and the open one glow in the color of their status. */
 export function IssueCard({ issue, status: { category, color }, prefix, isTabStop }: IssueCardProps) {
   const { id, title, priority, assignee } = issue;
+  const { openAtPointer } = useIssueMenu();
   return (
     <li>
       <Link
@@ -28,6 +30,9 @@ export function IssueCard({ issue, status: { category, color }, prefix, isTabSto
         resetScroll={false}
         tabIndex={isTabStop ? 0 : -1}
         data-active={category === 'ACTIVE' || undefined}
+        onContextMenu={(event) => {
+          openAtPointer(issue, event);
+        }}
         className={`glass-issue-card block rounded-[20px] px-3.75 pt-3.5 pb-3.25 outline-offset-2 outline-primary focus-visible:outline-2 ${GLOWS[color]}`}
       >
         <div className="flex items-center justify-between text-xs text-muted">

@@ -29,6 +29,8 @@ export class RequestError extends Error {
 }
 
 export interface Api {
+  /** Where the app talks to the server, such as https://sisyphus.example.com. */
+  readonly address: string;
   /** Runs a query and returns its data. Fails with a `RequestError`, unless it was canceled. */
   query: <Data, Variables>(
     document: TypedDocumentString<Data, Variables>,
@@ -63,6 +65,7 @@ export function createApi(address: string): Api {
   };
 
   return {
+    address,
     query: async <Data, Variables>(
       document: TypedDocumentString<Data, Variables>,
       variables: Variables,
