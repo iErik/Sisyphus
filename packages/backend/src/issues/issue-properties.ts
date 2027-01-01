@@ -10,7 +10,7 @@ import { issues } from './issues-tables.ts';
 export const ISSUE_RULES = {
   title: `The title must have 1 to ${ISSUE_LIMITS.title.max.toString()} characters, on one line.`,
   description: `The description must have at most ${ISSUE_LIMITS.description.max.toString()} characters.`,
-  cancellationReason: `The reason must have at most ${ISSUE_LIMITS.cancellationReason.max.toString()} characters.`,
+  cancellationReason: `The reason must have at most ${ISSUE_LIMITS.cancellationReason.max.toString()} characters. Control characters are not allowed, except for tabs and line breaks.`,
 };
 
 /** How far apart two neighbors start. Leaves room to move about 20 issues to the same place. */

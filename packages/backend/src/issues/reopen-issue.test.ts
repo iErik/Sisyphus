@@ -43,7 +43,7 @@ interface Answer {
     issue?: { id: string; status: { id: string }; cancellationReason: string | null };
     status?: { issues: { next: string | null } };
   } | null;
-  errors?: { extensions: { code: string } }[];
+  errors?: { message: string; extensions: { code: string } }[];
 }
 const FIELDS = 'id status { id } cancellationReason';
 const send = async (query: string, variables = {}, as = headers) =>
@@ -131,11 +131,15 @@ describe('cancellation reason', () => {
     },
   );
 
-  test('is refused when moving out of canceled in the same call, or when too long', async () => {
+  test('is refused when moving out of canceled in the same call, or when invalid', async () => {
     await create('canceled');
     expect(codeOf(await sendChange({ status: 'todo', cancellationReason: 'Nope' }))).toBe('ISSUE_NOT_CANCELED');
     expect(codeOf(await sendChange({ cancellationReason: 'a'.repeat(501) }))).toBe('INVALID_INPUT');
-    expect(codeOf(await sendChange({ cancellationReason: 'bad\0' }))).toBe('INVALID_INPUT');
+    const invalid = await sendChange({ cancellationReason: 'bad\0' });
+    expect(codeOf(invalid)).toBe('INVALID_INPUT');
+    expect(invalid.errors?.[0]?.message).toContain(
+      'Control characters are not allowed, except for tabs and line breaks.',
+    );
   });
 
   test('is refused in an archived project, while still readable', async () => {
@@ -174,6 +178,13 @@ describe('reopening an issue', () => {
     await moveIssue(database, ada, 'SIS-1', { status: 'todo' });
     await moveIssue(database, ada, 'SIS-1', { status: 'canceled' });
     expect((await sendReopen()).data?.reopenIssue?.status.id).toBe('todo');
+  });
+
+  test('reopens into the open status set by changeIssue', async () => {
+    await create('backlog');
+    expect((await sendChange({ status: 'doing' })).data?.changeIssue?.status.id).toBe('doing');
+    expect((await sendChange({ status: 'canceled' })).data?.changeIssue?.status.id).toBe('canceled');
+    expect((await sendReopen()).data?.reopenIssue?.status.id).toBe('doing');
   });
 
   test('goes to Backlog when the last open status was deleted, and deleting that status succeeds', async () => {
@@ -224,31 +235,43 @@ describe('reopening an issue', () => {
 
   test('bumps the order version of both statuses', async () => {
     const now = new Date();
+    const pageAndOne = PART_SIZE + 1;
     await database.insert(issues).values(
-      Array.from({ length: PART_SIZE + 1 }, (_, index) => ({
-        id: `b-${index.toString()}`,
-        projectId: 'SIS',
-        statusId: 'backlog',
-        lastOpenStatusId: 'backlog',
-        number: index + 1,
-        title: 'Push',
-        description: '',
-        priority: 'none' as const,
-        createdBy: ada.id,
-        position: index * 2 ** 20,
-        createdAt: now,
-        updatedAt: now,
-        descriptionChangedAt: now,
-      })),
+      ['backlog', 'canceled'].flatMap((statusId, statusIndex) =>
+        Array.from({ length: pageAndOne }, (_, index) => {
+          const number = statusIndex * pageAndOne + index + 1;
+          return {
+            id: `issue-${number.toString()}`,
+            projectId: 'SIS',
+            statusId,
+            lastOpenStatusId: statusId === 'backlog' ? 'backlog' : null,
+            number,
+            title: 'Push',
+            description: '',
+            priority: 'none' as const,
+            createdBy: ada.id,
+            position: index * 2 ** 20,
+            createdAt: now,
+            updatedAt: now,
+            descriptionChangedAt: now,
+          };
+        }),
+      ),
     );
-    await database.update(projects).set({ lastIssueNumber: PART_SIZE + 1 }).where(eq(projects.id, 'SIS'));
-    await create('canceled');
-    const load = (after?: string | null) =>
-      send('query ($after: String) { status(id: "backlog") { issues(after: $after) { next } } }', { after });
-    const next = (await load()).data?.status?.issues.next;
-    expect(next).toBeTruthy();
-    await sendReopen(`SIS-${(PART_SIZE + 2).toString()}`);
-    expect(codeOf(await load(next))).toBe('ORDER_CHANGED');
+    const load = (id: string, after?: string | null) =>
+      send('query ($id: ID!, $after: String) { status(id: $id) { issues(after: $after) { next } } }', {
+        id,
+        after,
+      });
+    const backlogNext = (await load('backlog')).data?.status?.issues.next;
+    const canceledNext = (await load('canceled')).data?.status?.issues.next;
+    expect(backlogNext).toBeTruthy();
+    expect(canceledNext).toBeTruthy();
+    expect((await sendReopen(`SIS-${(pageAndOne + 1).toString()}`)).data?.reopenIssue?.status.id).toBe(
+      'backlog',
+    );
+    expect(codeOf(await load('backlog', backlogNext))).toBe('ORDER_CHANGED');
+    expect(codeOf(await load('canceled', canceledNext))).toBe('ORDER_CHANGED');
   });
 
   test('is for every member, and refused when not canceled, archived, signed out, or unknown', async () => {
