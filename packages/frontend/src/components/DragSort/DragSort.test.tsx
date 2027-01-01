@@ -16,9 +16,11 @@ test('announces lifts, moves, drops and cancellations with labels and positions,
   expect(announcements.onDragOver({ active: { id: 'id-a' }, over: { id: 'id-a' } } as never)).toBeUndefined();
   const end = announcements.onDragEnd({ active: { id: 'id-a' }, over: { id: 'id-c' } } as never);
   expect(end).toBe('Moved Docs to position 3 of 3.');
+  const stay = announcements.onDragEnd({ active: { id: 'id-a' }, over: { id: 'id-a' } } as never);
+  expect(stay).toBe('No move. Docs stayed at position 1 of 3.');
   const cancel = announcements.onDragCancel({ active: { id: 'id-b' }, over: null } as never);
   expect(cancel).toBe('Move canceled. Example is back at position 2 of 3.');
-  for (const text of [start, over, end, cancel]) expect(text).not.toContain('id-');
+  for (const text of [start, over, end, stay, cancel]) expect(text).not.toContain('id-');
 });
 
 const event = (code: string) => {

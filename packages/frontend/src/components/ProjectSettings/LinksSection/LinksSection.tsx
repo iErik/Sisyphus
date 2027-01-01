@@ -105,12 +105,12 @@ export function LinksSection({ project, canChange }: { project: ProjectSettings;
   }, [project.links]);
 
   const openEditor = (link?: ProjectLink) => {
-    if (save.isPending) return;
+    if (save.isPending || move.isPending) return;
     if (!remove.isPending) remove.reset();
     save.reset();
     setEditing(link ? { link } : {});
   };
-  const cannotAdd = isFull || save.isPending;
+  const cannotAdd = isFull || save.isPending || move.isPending;
   const cannotMove = editing !== undefined || save.isPending || remove.isPending || move.isPending;
   const moveLink = (next: ProjectLink[], moved: ProjectLink, below: string | null) => {
     if (cannotMove) return;
@@ -168,8 +168,8 @@ export function LinksSection({ project, canChange }: { project: ProjectSettings;
                       <DropdownMenu.Root modal={false}>
                         <DropdownMenu.Trigger ref={(button) => { if (button) actions.current.set(link.id, button); else actions.current.delete(link.id); }} aria-label={`Actions for ${labelOfLink(link)}`} className="grid size-8 shrink-0 place-items-center rounded-full text-muted outline-primary hover:bg-plain-button-hovered focus-visible:outline-2 data-[state=open]:bg-plain-button-hovered"><Icon name="more" /></DropdownMenu.Trigger>
                         <DropdownMenu.Content align="end" alignOffset={4} className="z-10 grid w-44 gap-0.5 rounded-3xl border border-menu-line bg-menu p-2 shadow-menu outline-none">
-                          <DropdownMenu.Item disabled={save.isPending} className={ITEM_LOOK} onSelect={() => { openEditor(link); }}>Change</DropdownMenu.Item>
-                          <DropdownMenu.Item disabled={remove.isPending} className={ITEM_LOOK} onSelect={() => { if (!remove.isPending) remove.mutate(link.id); }}>{remove.isPending && remove.variables === link.id ? 'Removing…' : 'Remove'}</DropdownMenu.Item>
+                          <DropdownMenu.Item disabled={save.isPending || move.isPending} className={ITEM_LOOK} onSelect={() => { openEditor(link); }}>Change</DropdownMenu.Item>
+                          <DropdownMenu.Item disabled={remove.isPending || move.isPending} className={ITEM_LOOK} onSelect={() => { if (!remove.isPending && !move.isPending) remove.mutate(link.id); }}>{remove.isPending && remove.variables === link.id ? 'Removing…' : 'Remove'}</DropdownMenu.Item>
                         </DropdownMenu.Content>
                       </DropdownMenu.Root>
                     )}

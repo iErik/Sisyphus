@@ -97,6 +97,7 @@ export function createDragSortAnnouncements(entries: readonly DragSortEntry[]): 
     onDragEnd: ({ active, over }) => {
       const item = find(active.id);
       if (!item) return undefined;
+      if (over?.id === active.id) return `No move. ${item.label} stayed at position ${item.position.toString()} ${of(entries.length)}.`;
       const place = find(over?.id);
       return place
         ? `Moved ${item.label} to position ${place.position.toString()} ${of(entries.length)}.`

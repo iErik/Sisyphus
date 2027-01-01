@@ -237,6 +237,11 @@ test('reorders links with the keyboard and mouse, and announces each move', asyn
   await expect(one).toBeFocused();
   expect(await linkHrefs(page)).toEqual([links[0][1], links[1][1], links[2][1]]);
   expect(moves).toEqual([]);
+  await page.keyboard.press('Space');
+  await expect(live).toHaveText('Lifted One, position 1 of 3.');
+  await page.keyboard.press('Enter');
+  await expect(live).toHaveText('No move. One stayed at position 1 of 3.');
+  expect(moves).toEqual([]);
 
   await three.focus();
   await page.keyboard.press('Space');
@@ -300,8 +305,16 @@ test('shows a move at once, and undoes it with a reason if the server refuses', 
   await expect(live).toHaveText('Moved Two to position 1 of 2.');
   expect(await linkHrefs(page)).toEqual(['https://two.example.com', 'https://one.example.com']);
   await expect.poll(() => refused).toBe(true);
+  const add = page.getByRole('button', { name: 'Add link' });
+  await expect(add).toHaveAttribute('aria-disabled', 'true');
+  await add.click({ force: true });
+  await expect(page.getByLabel('Address')).toBeHidden();
+  await page.getByRole('button', { name: 'Actions for One' }).click();
+  for (const name of ['Change', 'Remove']) await expect(page.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
   release();
   await expect(page.getByRole('alert')).toContainText('This link is no longer there.');
   await expect.poll(() => linkHrefs(page)).toEqual(['https://one.example.com', 'https://two.example.com']);
   await expect(page.getByRole('button', { name: 'Reorder Two' })).toBeEnabled();
+  await expect(add).toHaveAttribute('aria-disabled', 'false');
 });
