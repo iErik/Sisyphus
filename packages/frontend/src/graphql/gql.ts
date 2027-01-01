@@ -25,6 +25,9 @@ type Documents = {
     "\n  mutation CreateProject($name: String!, $description: String, $color: ProjectColor!, $prefix: String!) {\n    createProject(name: $name, description: $description, color: $color, prefix: $prefix) {\n      ...ProjectFields\n    }\n  }\n": typeof types.CreateProjectDocument,
     "\n  query SuggestedPrefix($name: String!) {\n    suggestedPrefix(name: $name)\n  }\n": typeof types.SuggestedPrefixDocument,
     "\n  mutation ChangeProject($id: ID!, $name: String, $description: String, $color: ProjectColor, $prefix: String) {\n    changeProject(id: $id, name: $name, description: $description, color: $color, prefix: $prefix) {\n      ...ProjectSettingsFields\n    }\n  }\n": typeof types.ChangeProjectDocument,
+    "mutation AddProjectLink($projectId: ID!, $url: String!, $name: String) { addProjectLink(projectId: $projectId, url: $url, name: $name) { id name url } }": typeof types.AddProjectLinkDocument,
+    "mutation ChangeProjectLink($id: ID!, $url: String, $name: String) { changeProjectLink(id: $id, url: $url, name: $name) { id name url } }": typeof types.ChangeProjectLinkDocument,
+    "mutation RemoveProjectLink($id: ID!) { removeProjectLink(id: $id) { id } }": typeof types.RemoveProjectLinkDocument,
     "\n  mutation ChangeMyEmail($email: String!, $currentPassword: String!) {\n    changeMyEmail(email: $email, currentPassword: $currentPassword) {\n      name\n      email\n    }\n  }\n": typeof types.ChangeMyEmailDocument,
     "\n  mutation ChangeMyPassword($newPassword: String!, $currentPassword: String!) {\n    changeMyPassword(newPassword: $newPassword, currentPassword: $currentPassword) {\n      email\n    }\n  }\n": typeof types.ChangeMyPasswordDocument,
     "\n  mutation ChangeMyName($name: String!) {\n    changeMyName(name: $name) {\n      name\n      email\n    }\n  }\n": typeof types.ChangeMyNameDocument,
@@ -36,7 +39,7 @@ type Documents = {
     "\n  fragment IssuePart on IssuePart {\n    issues {\n      id\n      title\n      priority\n      assignee {\n        name\n        email\n      }\n    }\n    next\n  }\n": typeof types.IssuePartFragmentDoc,
     "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          ...IssuePart\n        }\n      }\n    }\n  }\n": typeof types.ProjectIssuesDocument,
     "\n  query MoreIssues($status: ID!, $after: String) {\n    status(id: $status) {\n      issueCount\n      issues(after: $after) {\n        ...IssuePart\n      }\n    }\n  }\n": typeof types.MoreIssuesDocument,
-    "\n  fragment ProjectFields on Project {\n    id\n    name\n    color\n    prefix\n    archivedAt\n    openIssueCount\n  }\n": typeof types.ProjectFieldsFragmentDoc,
+    "\n  fragment ProjectFields on Project {\n    id\n    name\n    color\n    prefix\n    archivedAt\n    openIssueCount\n    links {\n      id\n      name\n      url\n    }\n  }\n": typeof types.ProjectFieldsFragmentDoc,
     "\n  query Projects {\n    projects(includeArchived: true) {\n      ...ProjectFields\n    }\n  }\n": typeof types.ProjectsDocument,
     "\n  query Project($prefix: String!) {\n    project(prefix: $prefix) {\n      ...ProjectFields\n    }\n  }\n": typeof types.ProjectDocument,
     "\n  fragment ProjectSettingsFields on Project {\n    ...ProjectFields\n    description\n    hasIssues\n  }\n": typeof types.ProjectSettingsFieldsFragmentDoc,
@@ -55,6 +58,9 @@ const documents: Documents = {
     "\n  mutation CreateProject($name: String!, $description: String, $color: ProjectColor!, $prefix: String!) {\n    createProject(name: $name, description: $description, color: $color, prefix: $prefix) {\n      ...ProjectFields\n    }\n  }\n": types.CreateProjectDocument,
     "\n  query SuggestedPrefix($name: String!) {\n    suggestedPrefix(name: $name)\n  }\n": types.SuggestedPrefixDocument,
     "\n  mutation ChangeProject($id: ID!, $name: String, $description: String, $color: ProjectColor, $prefix: String) {\n    changeProject(id: $id, name: $name, description: $description, color: $color, prefix: $prefix) {\n      ...ProjectSettingsFields\n    }\n  }\n": types.ChangeProjectDocument,
+    "mutation AddProjectLink($projectId: ID!, $url: String!, $name: String) { addProjectLink(projectId: $projectId, url: $url, name: $name) { id name url } }": types.AddProjectLinkDocument,
+    "mutation ChangeProjectLink($id: ID!, $url: String, $name: String) { changeProjectLink(id: $id, url: $url, name: $name) { id name url } }": types.ChangeProjectLinkDocument,
+    "mutation RemoveProjectLink($id: ID!) { removeProjectLink(id: $id) { id } }": types.RemoveProjectLinkDocument,
     "\n  mutation ChangeMyEmail($email: String!, $currentPassword: String!) {\n    changeMyEmail(email: $email, currentPassword: $currentPassword) {\n      name\n      email\n    }\n  }\n": types.ChangeMyEmailDocument,
     "\n  mutation ChangeMyPassword($newPassword: String!, $currentPassword: String!) {\n    changeMyPassword(newPassword: $newPassword, currentPassword: $currentPassword) {\n      email\n    }\n  }\n": types.ChangeMyPasswordDocument,
     "\n  mutation ChangeMyName($name: String!) {\n    changeMyName(name: $name) {\n      name\n      email\n    }\n  }\n": types.ChangeMyNameDocument,
@@ -66,7 +72,7 @@ const documents: Documents = {
     "\n  fragment IssuePart on IssuePart {\n    issues {\n      id\n      title\n      priority\n      assignee {\n        name\n        email\n      }\n    }\n    next\n  }\n": types.IssuePartFragmentDoc,
     "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          ...IssuePart\n        }\n      }\n    }\n  }\n": types.ProjectIssuesDocument,
     "\n  query MoreIssues($status: ID!, $after: String) {\n    status(id: $status) {\n      issueCount\n      issues(after: $after) {\n        ...IssuePart\n      }\n    }\n  }\n": types.MoreIssuesDocument,
-    "\n  fragment ProjectFields on Project {\n    id\n    name\n    color\n    prefix\n    archivedAt\n    openIssueCount\n  }\n": types.ProjectFieldsFragmentDoc,
+    "\n  fragment ProjectFields on Project {\n    id\n    name\n    color\n    prefix\n    archivedAt\n    openIssueCount\n    links {\n      id\n      name\n      url\n    }\n  }\n": types.ProjectFieldsFragmentDoc,
     "\n  query Projects {\n    projects(includeArchived: true) {\n      ...ProjectFields\n    }\n  }\n": types.ProjectsDocument,
     "\n  query Project($prefix: String!) {\n    project(prefix: $prefix) {\n      ...ProjectFields\n    }\n  }\n": types.ProjectDocument,
     "\n  fragment ProjectSettingsFields on Project {\n    ...ProjectFields\n    description\n    hasIssues\n  }\n": types.ProjectSettingsFieldsFragmentDoc,
@@ -118,6 +124,18 @@ export function graphql(source: "\n  mutation ChangeProject($id: ID!, $name: Str
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
+export function graphql(source: "mutation AddProjectLink($projectId: ID!, $url: String!, $name: String) { addProjectLink(projectId: $projectId, url: $url, name: $name) { id name url } }"): typeof import('./graphql').AddProjectLinkDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "mutation ChangeProjectLink($id: ID!, $url: String, $name: String) { changeProjectLink(id: $id, url: $url, name: $name) { id name url } }"): typeof import('./graphql').ChangeProjectLinkDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "mutation RemoveProjectLink($id: ID!) { removeProjectLink(id: $id) { id } }"): typeof import('./graphql').RemoveProjectLinkDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
 export function graphql(source: "\n  mutation ChangeMyEmail($email: String!, $currentPassword: String!) {\n    changeMyEmail(email: $email, currentPassword: $currentPassword) {\n      name\n      email\n    }\n  }\n"): typeof import('./graphql').ChangeMyEmailDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -162,7 +180,7 @@ export function graphql(source: "\n  query MoreIssues($status: ID!, $after: Stri
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment ProjectFields on Project {\n    id\n    name\n    color\n    prefix\n    archivedAt\n    openIssueCount\n  }\n"): typeof import('./graphql').ProjectFieldsFragmentDoc;
+export function graphql(source: "\n  fragment ProjectFields on Project {\n    id\n    name\n    color\n    prefix\n    archivedAt\n    openIssueCount\n    links {\n      id\n      name\n      url\n    }\n  }\n"): typeof import('./graphql').ProjectFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

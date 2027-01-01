@@ -83,6 +83,20 @@ type IssuePart {
 
 type Mutation {
   """
+  Adds a link to the end of a project's list. Only for admins. Fails with `TOO_MANY_LINKS` at 20 or `PROJECT_ARCHIVED`.
+  """
+  addProjectLink(
+    """Up to 100 characters, on one line. An empty one removes it."""
+    name: String
+    projectId: ID!
+
+    """
+    A web address of up to 2000 characters. Adds `https://` when the scheme is missing.
+    """
+    url: String!
+  ): ProjectLink!
+
+  """
   Adds a status to a project, as the last one of its category. Only for admins. Fails with `STATUS_NAME_IN_USE` if another status has the name, with `TOO_MANY_STATUSES` if the project has 30, and with `PROJECT_ARCHIVED` if it is archived.
   """
   addStatus(
@@ -160,6 +174,21 @@ type Mutation {
     """Needs a project without issues."""
     prefix: String
   ): Project!
+
+  """
+  Changes the address or name of a project link. Only for admins. Fails with `NOT_FOUND` or `PROJECT_ARCHIVED`.
+  """
+  changeProjectLink(
+    id: ID!
+
+    """Up to 100 characters, on one line. An empty one removes it."""
+    name: String
+
+    """
+    A web address of up to 2000 characters. Adds `https://` when the scheme is missing.
+    """
+    url: String
+  ): ProjectLink!
 
   """
   Changes the name or the color of a status, also of Backlog. Whatever is left out stays as it is. Only for admins. Fails with `STATUS_NAME_IN_USE` if another status of the project has the name, and with `PROJECT_ARCHIVED` if the project is archived.
@@ -267,6 +296,11 @@ type Mutation {
   ): Issue!
 
   """
+  Removes a link from its project. Only for admins. Fails with `NOT_FOUND` or `PROJECT_ARCHIVED`.
+  """
+  removeProjectLink(id: ID!): ProjectLink!
+
+  """
   Makes an archived project a normal one again. Does nothing if it is one already. Only for admins.
   """
   restoreProject(
@@ -304,6 +338,9 @@ type Project {
   """
   hasIssues: Boolean!
   id: ID!
+
+  """In the order of the project menu."""
+  links: [ProjectLink!]!
   name: String!
 
   """How many of its issues are not started or active."""
@@ -324,6 +361,15 @@ enum ProjectColor {
   ORANGE
   PINK
   PURPLE
+}
+
+"""A web page tied to a project, shown in its menu."""
+type ProjectLink {
+  id: ID!
+  name: String
+
+  """Always starts with `http://` or `https://`."""
+  url: String!
 }
 
 type Query {

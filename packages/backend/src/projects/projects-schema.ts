@@ -54,6 +54,11 @@ export const Status = builder.objectRef<feature.Status>('Status').implement({
   }),
 });
 
+export const ProjectLink = builder.objectRef<feature.ProjectLink>('ProjectLink').implement({
+  description: 'A web page tied to a project, shown in its menu.',
+  fields: (t) => ({ id: t.exposeID('id'), name: t.exposeString('name', { nullable: true }), url: t.exposeString('url', { description: 'Always starts with `http://` or `https://`.' }) }),
+});
+
 export const Project = builder.objectRef<feature.Project>('Project').implement({
   description: 'What issues belong to.',
   fields: (t) => ({
@@ -68,6 +73,13 @@ export const Project = builder.objectRef<feature.Project>('Project').implement({
       type: 'DateTime',
       nullable: true,
       description: 'Missing unless the project is archived.',
+    }),
+    links: t.loadableGroup({
+      description: 'In the order of the project menu.',
+      type: ProjectLink,
+      load: (ids: string[], { database, account }) => feature.listProjectLinks(database, account, ids),
+      group: (link) => link.projectId,
+      resolve: (project) => project.id,
     }),
     statuses: t.loadableGroup({
       description: 'In the order of the board.',
