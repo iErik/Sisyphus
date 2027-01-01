@@ -228,12 +228,7 @@ function StatusForm({ editing, statuses, save, saveKey, onClose }: { editing: Ed
 }
 
 function StatusSwatch({ color, selected = false }: { color: StatusColor; selected?: boolean }) {
-  return (
-    <span aria-hidden="true" className={`flex h-8 w-11 shrink-0 items-center justify-center rounded-[13px] border-[1.5px] ${selected ? 'border-primary' : 'border-transparent'}`}>
-      <span className={`h-6 w-9 rounded-[9px] border border-status-line ${TILE_COLORS[color]}`} />
-    </span>
-  );
+  return <span aria-hidden="true" className={`flex h-8 w-11 shrink-0 items-center justify-center rounded-[13px] border-[1.5px] ${selected ? 'border-primary' : 'border-transparent'}`}><span className={`h-6 w-9 rounded-[9px] border border-status-line ${TILE_COLORS[color]}`} /></span>;
 }
 
-const issueNumber = new Intl.NumberFormat('en');
-const formatIssueCount = (count: number) => `${issueNumber.format(count)} ${count === 1 ? 'issue' : 'issues'}`;
+const issueNumber = new Intl.NumberFormat('en'), formatIssueCount = (count: number) => `${issueNumber.format(count)} ${count === 1 ? 'issue' : 'issues'}`;

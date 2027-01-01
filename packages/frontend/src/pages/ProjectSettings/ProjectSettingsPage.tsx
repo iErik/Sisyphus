@@ -31,16 +31,16 @@ export function ProjectSettingsPage() {
       {settings.data && !canChange && (
         <>
           <ReadOnlyGeneralSection project={settings.data} />
-          <StatusSection project={settings.data} canChange={false} />
           <LinksSection project={settings.data} canChange={false} />
+          <StatusSection project={settings.data} canChange={false} />
         </>
       )}
       {/* Another project starts over, but a new prefix keeps what someone is typing. */}
       {settings.data && canChange && (
         <Fragment key={settings.data.id}>
           <GeneralSection project={settings.data} />
-          <StatusSection project={settings.data} canChange />
           <LinksSection project={settings.data} canChange />
+          <StatusSection project={settings.data} canChange />
           <ArchiveSection project={settings.data} />
         </Fragment>
       )}

@@ -319,7 +319,7 @@ test('shows members everything, but lets them change nothing', async () => {
   expect(screen.queryByRole('button', { name: 'Archive project' })).toBeNull();
   expect(screen.queryByText(ARCHIVED)).toBeNull();
   // Statuses are visible, without adding or the actions menu.
-  screen.getByRole('heading', { name: 'Statuses' });
+  expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['General', 'Links', 'Statuses']);
   screen.getByText('In progress', { selector: 'li span' });
   expect(screen.queryByRole('button', { name: 'Add status' })).toBeNull();
   expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull();
@@ -686,6 +686,7 @@ const submitStatusForm = () => {
 
 test('shows statuses grouped by category, in the board’s order, with their counts', async () => {
   await openSettings();
+  expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['General', 'Links', 'Statuses', 'Archive project']);
   expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
     'Not started',
     'Active',

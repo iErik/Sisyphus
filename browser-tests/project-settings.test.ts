@@ -241,6 +241,11 @@ test('adds, renames and recolors statuses with the keyboard alone, and shows the
   await expect(testingRow).toBeVisible();
   await expect(testingRow).toContainText('0 issues');
   await expect(focused).toHaveAccessibleName('Add status');
+  await page.route('**/graphql', async (route) => {
+    const { query } = route.request().postDataJSON() as { query: string };
+    if (query.includes('query ProjectIssues')) await route.abort();
+    else await route.continue();
+  });
 
   await page.goBack();
   await expect(page).toHaveURL('/projects/BLDR');
