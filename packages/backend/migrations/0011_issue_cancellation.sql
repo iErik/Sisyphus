@@ -4,4 +4,5 @@ ALTER TABLE "issue" ADD CONSTRAINT "issue_last_open_status_id_status_id_fk" FORE
 -- Issues that are currently open remember their status; done and canceled ones stay empty and reopen into Backlog.
 UPDATE "issue" SET "last_open_status_id" = "issue"."status_id"
 FROM "status"
-WHERE "status"."id" = "issue"."status_id" AND "status"."category" IN ('not_started', 'active');
+WHERE "status"."id" = "issue"."status_id" AND "status"."category" IN ('not_started', 'active');--> statement-breakpoint
+CREATE INDEX "issue_last_open_status_id_index" ON "issue" USING btree ("last_open_status_id");

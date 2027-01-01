@@ -49,5 +49,6 @@ export const issues = pgTable(
       foreignColumns: [statuses.projectId, statuses.id],
     }),
     index().on(table.projectId, table.statusId, table.position),
+    index().on(table.lastOpenStatusId),
   ],
 );

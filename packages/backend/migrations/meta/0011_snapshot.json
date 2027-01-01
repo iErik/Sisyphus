@@ -806,6 +806,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "issue_last_open_status_id_index": {
+          "name": "issue_last_open_status_id_index",
+          "columns": [
+            {
+              "expression": "last_open_status_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {

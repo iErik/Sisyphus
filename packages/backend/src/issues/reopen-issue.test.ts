@@ -155,12 +155,12 @@ describe('reopening an issue', () => {
   test('puts it at the top of its last open status, also after done and another canceled status', async () => {
     await create('doing', 'First');
     await create('doing', 'Second');
-    await database.update(issues).set({ updatedAt: LONG_AGO });
     // First went: doing -> done -> canceled -> duplicate.
     await moveIssue(database, ada, 'SIS-1', { status: 'done' });
     await changeIssue(database, ada, 'SIS-1', { status: 'canceled' });
     await moveIssue(database, ada, 'SIS-1', { status: 'duplicate' });
     expect(await countOpenIssues(database, ada, ['SIS'])).toEqual([1]);
+    await database.update(issues).set({ updatedAt: LONG_AGO }).where(eq(issues.number, 1));
 
     const { data } = await sendReopen('sis-1');
     expect(data?.reopenIssue).toEqual({
