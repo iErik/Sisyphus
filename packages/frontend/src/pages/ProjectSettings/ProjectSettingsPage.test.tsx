@@ -5,6 +5,7 @@ import '../../testing/dialogs.ts';
 import { field, noteOf, sendForm } from '../../testing/forms.ts';
 import { ADA, mockFetch, openApp, project, readQuery, server } from '../../testing/open-app.tsx';
 import type { ProjectLink, ProjectSettings } from '../../utils/projects.ts';
+import type { Status } from '../../utils/statuses.ts';
 
 const fetchMock = mockFetch();
 const PREFIX = 'Issue prefix';
@@ -14,6 +15,30 @@ const ARCHIVED_AT = '2027-01-31T12:00:00.000Z';
 const ARCHIVED = 'This project is archived.';
 const LOCKED = 'The prefix can’t change, because this project already has issues that use it.';
 const refusal = (code: string, message: string) => ({ errors: [{ message, extensions: { code } }] });
+const DEFAULT_STATUS_COLORS = { NOT_STARTED: 'GRAY', ACTIVE: 'YELLOW', DONE: 'GREEN', CANCELED: 'RED' } as const;
+
+const makeStatus = (id: string, name: string, category: Status['category'], color: Status['color'], issueCount: number, isBacklog = false): Status => ({ id, name, category, color, isBacklog, issueCount });
+
+function defaultStatuses(): Status[] {
+  return [
+    makeStatus('backlog', 'Backlog', 'NOT_STARTED', 'GRAY', 3, true),
+    makeStatus('todo', 'To do', 'NOT_STARTED', 'BLUE', 3),
+    makeStatus('progress', 'In progress', 'ACTIVE', 'YELLOW', 2),
+    makeStatus('review', 'In review', 'ACTIVE', 'PURPLE', 1),
+    makeStatus('done', 'Done', 'DONE', 'GREEN', 4),
+    makeStatus('canceled', 'Canceled', 'CANCELED', 'RED', 0),
+  ];
+}
+
+function insertStatus(statuses: Status[], added: Status): Status[] {
+  const order = ['NOT_STARTED', 'ACTIVE', 'DONE', 'CANCELED'] as const;
+  const rank = order.indexOf(added.category);
+  let at = -1;
+  statuses.forEach((status, index) => {
+    if (order.indexOf(status.category) <= rank) at = index;
+  });
+  return [...statuses.slice(0, at + 1), added, ...statuses.slice(at + 1)];
+}
 
 type Answer = object | Promise<object> | 'lost';
 
@@ -23,13 +48,22 @@ async function openSettings({
   description = null as string | null,
   archivedAt = null as string | null,
   links = [] as ProjectLink[],
+  statuses = defaultStatuses(),
   refusals = [] as Answer[],
   failing = '',
   path = '/projects/BLDR/settings',
 } = {}) {
-  const stored: ProjectSettings = { ...project('Boulder', 'BLDR'), description, hasIssues, archivedAt, links: [...links] };
+  const stored: ProjectSettings = {
+    ...project('Boulder', 'BLDR'),
+    description,
+    hasIssues,
+    archivedAt,
+    statuses: [...statuses],
+    links: [...links],
+  };
   const sent: object[] = [];
   let nextLink = 1;
+  let nextStatus = 1;
   fetchMock.mockImplementation(async (_, init) => {
     const { name, variables } = readQuery(init);
     if (name === failing) throw new TypeError('Failed to fetch');
@@ -56,6 +90,43 @@ async function openSettings({
       }
       stored.links = stored.links.filter((one) => one.id !== id);
       return Response.json({ data: { removeProjectLink: { id } } });
+    }
+    if (name === 'AddStatus' || name === 'ChangeStatus') {
+      sent.push({ mutation: name, ...variables });
+      const refused = refusals.shift();
+      if (refused === 'lost') throw new TypeError('Failed to fetch');
+      if (refused) return Response.json(await refused);
+      if (name === 'AddStatus') {
+        const { category, name: statusName, color } = variables as {
+          category: Status['category'];
+          name: string;
+          color?: Status['color'];
+        };
+        const added: Status = {
+          id: `status-${(nextStatus++).toString()}`,
+          name: statusName,
+          category,
+          color: color ?? DEFAULT_STATUS_COLORS[category],
+          isBacklog: false,
+          issueCount: 0,
+        };
+        stored.statuses = insertStatus(stored.statuses, added);
+        return Response.json({ data: { addStatus: added } });
+      }
+      const { id: statusId, name: statusName, color } = variables as {
+        id: string;
+        name?: string | null;
+        color?: Status['color'] | null;
+      };
+      const existing = stored.statuses.find((one) => one.id === statusId);
+      if (!existing) return Response.json(refusal('NOT_FOUND', 'There is no such status.'));
+      const updated: Status = {
+        ...existing,
+        ...(statusName !== undefined && statusName !== null && { name: statusName }),
+        ...(color !== undefined && color !== null && { color }),
+      };
+      stored.statuses = stored.statuses.map((one) => (one.id === statusId ? updated : one));
+      return Response.json({ data: { changeStatus: updated } });
     }
     if (name === 'ArchiveProject' || name === 'RestoreProject') {
       sent.push({ name, ...variables });
@@ -247,6 +318,11 @@ test('shows members everything, but lets them change nothing', async () => {
   expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Archive project' })).toBeNull();
   expect(screen.queryByText(ARCHIVED)).toBeNull();
+  // Statuses are visible, without adding or the actions menu.
+  expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['General', 'Links', 'Statuses']);
+  screen.getByText('In progress', { selector: 'li span' });
+  expect(screen.queryByRole('button', { name: 'Add status' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull();
 });
 
 test('finds no page for a project that doesn’t exist', async () => {
@@ -309,6 +385,7 @@ test('archives a project after a confirmation, and restores it without one', asy
   expect(screen.queryByRole('button', { name: 'Archive project' })).toBeNull();
   expect([field('Name').readOnly, field(PREFIX).readOnly]).toEqual([true, true]);
   expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Add status' })).toBeNull();
   press('Boulder, project menu');
   await screen.findByRole('option', { name: /^Homelab/ });
   expect(screen.queryByRole('option', { name: /^Boulder/ })).toBeNull();
@@ -578,4 +655,219 @@ test('shows links read-only to members', async () => {
   const link = screen.getByRole<HTMLAnchorElement>('link', { name: /Design file/ });
   expect([link.target, link.rel]).toEqual(['_blank', 'noopener noreferrer']);
   expect([screen.queryByRole('button', { name: 'Add link' }), screen.queryByRole('button', { name: /^Actions for/ })]).toEqual([null, null]);
+});
+
+const statusName = () => screen.getByLabelText<HTMLInputElement>('Status name');
+const statusNote = () => document.getElementById(statusName().getAttribute('aria-describedby') ?? '')?.textContent;
+const addStatusButton = (category: string) => {
+  const heading = screen.getByRole('heading', { name: category });
+  const group = heading.parentElement?.parentElement;
+  if (!group) throw new Error(`No group for ${category}`);
+  return within(group).getByRole<HTMLButtonElement>('button', { name: 'Add status' });
+};
+const statusGroup = (category: string) => {
+  const group = screen.getByRole('heading', { name: category }).parentElement?.parentElement;
+  if (!group) throw new Error(`No group for ${category}`);
+  return group;
+};
+const statusRow = (name: string) => {
+  const row = screen.getByText(name, { selector: 'li span' }).closest('li');
+  if (!row) throw new Error(`No row for ${name}`);
+  return row;
+};
+const openStatusActions = (name: string) => {
+  fireEvent.keyDown(screen.getByRole('button', { name: `Actions for ${name}` }), { key: 'Enter' });
+};
+const submitStatusForm = () => {
+  const form = statusName().closest('form');
+  if (!form) throw new Error('Expected a status form');
+  fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
+};
+
+test('shows statuses grouped by category, in the board’s order, with their counts', async () => {
+  await openSettings();
+  expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['General', 'Links', 'Statuses', 'Archive project']);
+  expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
+    'Not started',
+    'Active',
+    'Done',
+    'Canceled',
+  ]);
+  expect(statusRow('Backlog').textContent).toContain('Backlog3 issues');
+  expect(statusRow('In review').textContent).toContain('In review1 issue');
+  expect(statusRow('Canceled').textContent).toContain('Canceled0 issues');
+  const active = within(statusGroup('Active')).getAllByRole('listitem');
+  expect(active.map((row) => row.querySelector('span.min-w-0')?.textContent)).toEqual(['In progress', 'In review']);
+});
+
+test('starts a new status with its category’s default color, and Escape cancels it', async () => {
+  const { sent } = await openSettings();
+  for (const [category, color] of [['Not started', 'Gray'], ['Active', 'Yellow'], ['Done', 'Green'], ['Canceled', 'Red']] as const) {
+    fireEvent.click(addStatusButton(category));
+    expect(document.activeElement).toBe(statusName());
+    screen.getByRole('button', { name: `Color: ${color}` });
+    fireEvent.keyDown(statusName(), { key: 'Escape' });
+    expect(screen.queryByLabelText('Status name')).toBeNull();
+    expect(document.activeElement).toBe(addStatusButton(category));
+  }
+  expect(sent).toEqual([]);
+});
+
+test('adds a status last in its category, then restores the focus to Add status', async () => {
+  const { sent } = await openSettings();
+  fireEvent.click(addStatusButton('Active'));
+  fireEvent.change(statusName(), { target: { value: ' Testing ' } });
+  submitStatusForm();
+  await screen.findByText('Testing', { selector: 'li span' });
+  const yellow: Status['color'] = 'YELLOW';
+  expect(sent).toEqual([{ mutation: 'AddStatus', projectId: 'BLDR', category: 'ACTIVE', name: 'Testing', color: yellow }]);
+  const rows = within(statusGroup('Active')).getAllByRole('listitem');
+  expect(rows.at(-1)?.textContent).toContain('Testing0 issues');
+  await waitFor(() => { expect(document.activeElement).toBe(addStatusButton('Active')); });
+});
+
+test('closes an open status form without saving when another opens', async () => {
+  const { sent } = await openSettings();
+  fireEvent.click(addStatusButton('Active'));
+  fireEvent.change(statusName(), { target: { value: 'Draft' } });
+  fireEvent.click(addStatusButton('Done'));
+  expect(screen.getAllByLabelText('Status name')).toHaveLength(1);
+  expect(statusName().value).toBe('');
+  fireEvent.change(statusName(), { target: { value: 'Shipped' } });
+  fireEvent.keyDown(statusName(), { key: 'Escape' });
+  expect(screen.queryByLabelText('Status name')).toBeNull();
+  expect(document.activeElement).toBe(addStatusButton('Done'));
+  expect(sent).toEqual([]);
+});
+
+test('renames a status from its menu without changing its color, and closes unchanged edits', async () => {
+  const { sent } = await openSettings();
+  openStatusActions('In progress');
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+  const input = statusName();
+  expect([document.activeElement, input.value]).toEqual([input, 'In progress']);
+  fireEvent.change(input, { target: { value: ' Doing ' } });
+  submitStatusForm();
+  await screen.findByText('Doing', { selector: 'li span' });
+  expect(sent).toEqual([{ mutation: 'ChangeStatus', id: 'progress', name: 'Doing' }]);
+  await waitFor(() => { expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Doing' })); });
+  openStatusActions('Doing');
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+  submitStatusForm();
+  expect(screen.queryByLabelText('Status name')).toBeNull();
+  await waitFor(() => { expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Doing' })); });
+  expect(sent).toHaveLength(1);
+});
+
+test('changes a status color with the arrow keys in the palette', async () => {
+  const { sent } = await openSettings();
+  openStatusActions('In progress');
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Change color' }));
+  const palette = screen.getByRole('radiogroup');
+  const yellow = within(palette).getByRole('radio', { name: 'Yellow' });
+  expect([document.activeElement, yellow.getAttribute('aria-checked')]).toEqual([yellow, 'true']);
+  fireEvent.keyDown(yellow, { key: 'ArrowRight' });
+  const orange = within(palette).getByRole('radio', { name: 'Orange' });
+  expect([orange.getAttribute('aria-checked'), document.activeElement]).toEqual(['true', orange]);
+  fireEvent.keyDown(orange, { key: 'Escape' });
+  expect(screen.queryByRole('radiogroup')).toBeNull();
+  screen.getByLabelText('Status name');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Color: Orange' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Color: Orange' }));
+  fireEvent.click(within(screen.getByRole('radiogroup')).getByRole('radio', { name: 'Purple' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Color: Purple' }));
+  submitStatusForm();
+  const purple: Status['color'] = 'PURPLE';
+  await waitFor(() => { expect(sent).toEqual([{ mutation: 'ChangeStatus', id: 'progress', color: purple }]); });
+  expect(statusRow('In progress').querySelector('.bg-tile-status-purple')).not.toBeNull();
+});
+
+test('refuses a bad or taken status name next to the field and keeps what was typed', async () => {
+  const { sent } = await openSettings();
+  const problem = 'The name must have 1 to 40 characters, on one line.';
+  fireEvent.click(addStatusButton('Active'));
+  submitStatusForm();
+  expect([statusNote(), statusName().value, document.activeElement]).toEqual([problem, '', statusName()]);
+  fireEvent.change(statusName(), { target: { value: 'a'.repeat(41) } });
+  submitStatusForm();
+  expect(statusNote()).toBe(problem);
+  expect(statusName().value).toBe('a'.repeat(41));
+  fireEvent.change(statusName(), { target: { value: 'in review' } });
+  submitStatusForm();
+  expect(statusNote()).toBe('This project already has a status named “In review”.');
+  expect(statusName().value).toBe('in review');
+  fireEvent.change(statusName(), { target: { value: ' Testing ' } });
+  expect(statusNote()).toBeUndefined();
+  submitStatusForm();
+  await screen.findByText('Testing', { selector: 'li span' });
+  expect(sent).toHaveLength(1);
+  expect((sent[0] as { name: string }).name).toBe('Testing');
+});
+
+test('keeps the typed status name when the server is unreachable, and saves on retry', async () => {
+  const { sent } = await openSettings({ refusals: ['lost'] });
+  fireEvent.click(addStatusButton('Active'));
+  fireEvent.change(statusName(), { target: { value: 'Testing' } });
+  submitStatusForm();
+  await screen.findByText(/^Can’t reach the server/);
+  expect([statusNote(), statusName().value]).toEqual(['Can’t reach the server. Check that it’s running, then try again.', 'Testing']);
+  submitStatusForm();
+  await screen.findByText('Testing', { selector: 'li span' });
+  expect(sent).toHaveLength(2);
+});
+
+const thirtyStatuses = (): Status[] => [...defaultStatuses(), ...Array.from({ length: 24 }, (_, i) => makeStatus(`extra-${i.toString()}`, `Step ${i.toString()}`, 'ACTIVE', 'BLUE', 0))];
+
+test('disables Add status at 30 statuses', async () => {
+  await openSettings({ statuses: thirtyStatuses() });
+  const buttons = screen.getAllByRole('button', { name: 'Add status' });
+  expect(buttons).toHaveLength(4);
+  for (const button of buttons) {
+    expect([button.ariaDisabled, Boolean(button.getAttribute('aria-describedby'))]).toEqual(['true', true]);
+  }
+  const [first] = buttons;
+  if (!first) throw new Error('Expected an Add status button');
+  fireEvent.click(first);
+  expect(screen.queryByLabelText('Status name')).toBeNull();
+});
+
+test('refreshes after hitting the limit of 30 statuses and keeps the typed name', async () => {
+  const { stored } = await openSettings({ statuses: thirtyStatuses().slice(0, 29), refusals: [refusal('TOO_MANY_STATUSES', 'A project can have at most 30 statuses.')] });
+  fireEvent.click(addStatusButton('Active'));
+  fireEvent.change(statusName(), { target: { value: 'One more' } });
+  stored.statuses = thirtyStatuses();
+  submitStatusForm();
+  await waitFor(() => { expect(addStatusButton('Active').ariaDisabled).toBe('true'); });
+  expect(screen.getByText('Step 23', { selector: 'li span' })).toBeTruthy();
+  expect([statusNote(), statusName().value]).toEqual(['A project can have at most 30 statuses.', 'One more']);
+});
+
+test('sends only one status mutation when Save is pressed twice quickly', async () => {
+  const waiting = Promise.withResolvers<object>();
+  const { sent } = await openSettings({ refusals: [waiting.promise] });
+  fireEvent.click(addStatusButton('Active'));
+  fireEvent.change(statusName(), { target: { value: 'Testing' } });
+  const form = statusName().closest('form');
+  if (!form) throw new Error('Expected a status form');
+  act(() => { fireEvent.submit(form); fireEvent.submit(form); });
+  await waitFor(() => { expect(sent).toHaveLength(1); });
+  waiting.resolve(refusal('NOT_ALLOWED', 'Not allowed.'));
+  await screen.findByText('Not allowed.');
+});
+
+test('disables status menu actions while a save is pending', async () => {
+  const waiting = Promise.withResolvers<object>();
+  await openSettings({ refusals: [waiting.promise] });
+  fireEvent.click(addStatusButton('Active'));
+  fireEvent.change(statusName(), { target: { value: 'Testing' } });
+  submitStatusForm();
+  await screen.findByRole('button', { name: 'Saving…' });
+  openStatusActions('In progress');
+  expect(screen.getByRole('menuitem', { name: 'Rename' }).getAttribute('aria-disabled')).toBe('true');
+  expect(screen.getByRole('menuitem', { name: 'Change color' }).getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+  expect(screen.getAllByLabelText('Status name')).toHaveLength(1);
+  expect(statusName().value).toBe('Testing');
+  waiting.resolve(refusal('NOT_ALLOWED', 'Not allowed.'));
+  await screen.findByText('Not allowed.');
 });
