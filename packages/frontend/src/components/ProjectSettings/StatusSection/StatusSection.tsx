@@ -1,22 +1,24 @@
 import { isSameStatusName, STATUS_LIMITS, statusDetails } from '@sisyphus/shared';
 import { useIsMutating, useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { DropdownMenu } from 'radix-ui';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type SubmitEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type SubmitEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { StatusCategory, StatusColor } from '../../../graphql/graphql.ts';
 import { RequestError, useApi } from '../../../utils/api.ts';
 import { PROJECTS_KEY, type ProjectSettings } from '../../../utils/projects.ts';
-import { addStatusToCache, AddStatus, changeStatusInCache, ChangeStatus, DEFAULT_STATUS_COLORS, nameStatusColor, STATUS_CATEGORIES, STATUS_CATEGORY_NAMES, STATUS_COLORS, type Status } from '../../../utils/statuses.ts';
+import { addStatusToCache, AddStatus, changeStatusInCache, ChangeStatus, DEFAULT_STATUS_COLORS, deleteStatusKey, nameStatusColor, STATUS_CATEGORIES, STATUS_CATEGORY_NAMES, STATUS_COLORS, type Status } from '../../../utils/statuses.ts';
 import { Button } from '../../Button/Button.tsx';
 import { FieldNote } from '../../FieldNote/FieldNote.tsx';
 import { Icon } from '../../Icon/Icon.tsx';
 import { PageSection } from '../../PageSection/PageSection.tsx';
 import { Tooltip } from '../../Tooltip/Tooltip.tsx';
+import { DeleteStatusWindow } from './DeleteStatusWindow.tsx';
+import { StatusSwatch } from './StatusSwatch.tsx';
 
 const ITEM_LOOK = 'rounded-2xl px-3.5 py-2.75 outline-none data-highlighted:bg-menu-highlight data-disabled:text-disabled';
+const DELETE_LOOK = 'rounded-2xl px-3.5 py-2.75 outline-none data-highlighted:bg-menu-highlight';
 const LIMIT_NOTE = `A project can have at most ${STATUS_LIMITS.perProject.toString()} statuses.`;
 const NAME_PROBLEM = `The name must have 1 to ${STATUS_LIMITS.name.max.toString()} characters, on one line.`;
-const TILE_COLORS: Record<StatusColor, string> = { GRAY: 'bg-tile-status-gray', BLUE: 'bg-tile-status-blue', GREEN: 'bg-tile-status-green', YELLOW: 'bg-tile-status-yellow', ORANGE: 'bg-tile-status-orange', PINK: 'bg-tile-status-pink', PURPLE: 'bg-tile-status-purple', RED: 'bg-tile-status-red' };
 
 type NewEditing = { kind: 'add'; category: StatusCategory } | { kind: 'rename' | 'color'; status: Status };
 type Editing = NewEditing & { id: number };
@@ -32,9 +34,14 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
   const editorRef = useRef<HTMLLIElement>(null);
   const addRefs = useRef(new Map<StatusCategory, HTMLButtonElement>());
   const actionRefs = useRef(new Map<string, HTMLButtonElement>());
+  const skipMenuFocus = useRef(false);
+  const focusGone = useRef<string | undefined>(undefined);
   const [editing, setEditing] = useState<Editing>();
+  const [deletingId, setDeletingId] = useState<string>();
   const saveKey = ['save-status', project.id];
-  const isSaving = useIsMutating({ mutationKey: saveKey }) > 0;
+  const deleteKey = deleteStatusKey(project.id);
+  const isDeleting = useIsMutating({ mutationKey: deleteKey }) > 0;
+  const isSaving = useIsMutating({ mutationKey: saveKey }) > 0 || isDeleting;
   const isFull = project.statuses.length >= STATUS_LIMITS.perProject;
 
   const reloadIfStale = (error: Error) => {
@@ -67,12 +74,39 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
   });
 
   const openEditor = (next: NewEditing) => {
-    if (queryClient.isMutating({ mutationKey: saveKey }) > 0) return;
+    if (queryClient.isMutating({ mutationKey: saveKey }) > 0 || queryClient.isMutating({ mutationKey: deleteKey }) > 0) return;
     save.reset();
     editingId.current += 1;
     setEditing({ ...next, id: editingId.current });
   };
 
+  const openDelete = (status: Status): boolean => {
+    if (status.isBacklog || queryClient.isMutating({ mutationKey: saveKey }) > 0 || queryClient.isMutating({ mutationKey: deleteKey }) > 0) return false;
+    save.reset();
+    setEditing(undefined);
+    setDeletingId(status.id);
+    return true;
+  };
+
+  const closeDelete = (id: string) => {
+    flushSync(() => { setDeletingId(undefined); });
+    actionRefs.current.get(id)?.focus();
+  };
+
+  const finishDelete = () => {
+    flushSync(() => { setDeletingId(undefined); });
+    headingRef.current?.focus();
+  };
+
+  useLayoutEffect(() => {
+    if (deletingId === undefined) return;
+    if (canChange && project.statuses.some((status) => status.id === deletingId)) return;
+    if (focusGone.current === deletingId) return;
+    focusGone.current = deletingId;
+    headingRef.current?.focus();
+  }, [canChange, deletingId, project.statuses]);
+
+  const deleting = deletingId === undefined ? undefined : project.statuses.find((status) => status.id === deletingId);
   const cannotAdd = isFull || isSaving;
   const editingRow = editing && editing.kind !== 'add' ? editing : undefined;
   return (
@@ -105,9 +139,17 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
                     {canChange && (
                       <DropdownMenu.Root modal={false}>
                         <DropdownMenu.Trigger ref={(button) => { if (button) actionRefs.current.set(status.id, button); else actionRefs.current.delete(status.id); }} aria-label={`Actions for ${status.name}`} className="grid size-8 shrink-0 place-items-center rounded-full text-muted outline-primary hover:bg-plain-button-hovered focus-visible:outline-2 data-[state=open]:bg-plain-button-hovered"><Icon name="more" /></DropdownMenu.Trigger>
-                        <DropdownMenu.Content align="end" alignOffset={4} className="z-10 grid w-44 gap-0.5 rounded-3xl glass-menu p-2 outline-none">
+                        <DropdownMenu.Content align="end" alignOffset={4} onCloseAutoFocus={(event) => {
+                          if (!skipMenuFocus.current) return;
+                          skipMenuFocus.current = false;
+                          event.preventDefault();
+                        }} className="z-10 grid w-44 gap-0.5 rounded-3xl glass-menu p-2 outline-none">
                           <DropdownMenu.Item disabled={isSaving} className={ITEM_LOOK} onSelect={() => { openEditor({ kind: 'rename', status }); }}>Rename</DropdownMenu.Item>
                           <DropdownMenu.Item disabled={isSaving} className={ITEM_LOOK} onSelect={() => { openEditor({ kind: 'color', status }); }}>Change color</DropdownMenu.Item>
+                          <DropdownMenu.Item disabled={isSaving || status.isBacklog} className={`${DELETE_LOOK} ${isSaving || status.isBacklog ? 'text-disabled' : ''}`} onSelect={() => { skipMenuFocus.current = openDelete(status); }}>
+                            <span>Delete</span>
+                            {status.isBacklog && <span className="mt-0.5 block text-xs text-muted">A project needs at least one status.</span>}
+                          </DropdownMenu.Item>
                         </DropdownMenu.Content>
                       </DropdownMenu.Root>
                     )}
@@ -123,6 +165,15 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
           );
         })}
       </div>
+      {canChange && deleting && (
+        <DeleteStatusWindow
+          key={deleting.id}
+          project={project}
+          status={deleting}
+          onClose={() => { closeDelete(deleting.id); }}
+          onDeleted={finishDelete}
+        />
+      )}
     </PageSection>
   );
 }
@@ -225,10 +276,6 @@ function StatusForm({ editing, statuses, save, saveKey, onClose }: { editing: Ed
       </div>
     </form>
   );
-}
-
-function StatusSwatch({ color, selected = false }: { color: StatusColor; selected?: boolean }) {
-  return <span aria-hidden="true" className={`flex h-8 w-11 shrink-0 items-center justify-center rounded-[13px] border-[1.5px] ${selected ? 'border-primary' : 'border-transparent'}`}><span className={`h-6 w-9 rounded-[9px] border border-status-line ${TILE_COLORS[color]}`} /></span>;
 }
 
 const issueNumber = new Intl.NumberFormat('en'), formatIssueCount = (count: number) => `${issueNumber.format(count)} ${count === 1 ? 'issue' : 'issues'}`;

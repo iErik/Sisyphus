@@ -22,7 +22,20 @@ export const ChangeStatus = graphql(`
   }
 `);
 
+export const DeleteStatus = graphql(`
+  mutation DeleteStatus($id: ID!, $moveTo: ID, $expectedIssues: Int) {
+    deleteStatus(id: $id, moveTo: $moveTo, expectedIssues: $expectedIssues) {
+      ...StatusFields
+    }
+  }
+`);
+
 export type Status = StatusFieldsFragment;
+
+/** Same for every window and mutation that deletes a status of the project. */
+export function deleteStatusKey(projectId: string): string[] {
+  return ['delete-status', projectId];
+}
 
 export const STATUS_CATEGORIES = ['NOT_STARTED', 'ACTIVE', 'DONE', 'CANCELED'] as const satisfies StatusCategory[];
 
@@ -54,6 +67,34 @@ export function changeStatusInCache(queryClient: QueryClient, prefix: string, st
   notifyManager.batch(() => {
     queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, prefix, 'settings'], (old) => old && { ...old, statuses: change(old.statuses) });
     queryClient.setQueryData<ProjectIssues>([...PROJECTS_KEY, prefix, 'issues'], (old) => old && { ...old, statuses: change(old.statuses) });
+  });
+  void queryClient.invalidateQueries({ queryKey: [...PROJECTS_KEY, prefix] });
+}
+
+/** Removes a deleted status, giving its issues to `targetId` or removing them too. */
+export function deleteStatusInCache(queryClient: QueryClient, prefix: string, status: Pick<Status, 'id' | 'issueCount'>, targetId?: string): void {
+  void queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
+  const changeSettings = (statuses: Status[]) => statuses.flatMap((one) => {
+    if (one.id === status.id) return [];
+    return one.id === targetId ? [{ ...one, issueCount: one.issueCount + status.issueCount }] : [one];
+  });
+  notifyManager.batch(() => {
+    queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, prefix, 'settings'], (old) => old && { ...old, statuses: changeSettings(old.statuses) });
+    queryClient.setQueryData<ProjectIssues>([...PROJECTS_KEY, prefix, 'issues'], (old) => {
+      if (!old) return old;
+      const removed = old.statuses.find((one) => one.id === status.id);
+      const statuses = old.statuses.flatMap((one) => {
+        if (one.id === status.id) return [];
+        if (one.id !== targetId) return [one];
+        const append = removed !== undefined && one.issues.next === null && removed.issues.next === null;
+        return [{
+          ...one,
+          issueCount: one.issueCount + status.issueCount,
+          issues: append ? { issues: [...one.issues.issues, ...removed.issues.issues], next: null } : one.issues,
+        }];
+      });
+      return { ...old, statuses };
+    });
   });
   void queryClient.invalidateQueries({ queryKey: [...PROJECTS_KEY, prefix] });
 }
