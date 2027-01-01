@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { isSameStatusName, STATUS_LIMITS, statusChanges, statusDetails } from '@sisyphus/shared';
-import { and, eq, gte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
 import type { Account } from '../accounts/accounts.ts';
 import { requireAdmin } from '../accounts/permissions.ts';
-import type { Database } from '../database/database.ts';
+import type { Database, Transaction } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
+import { findStatus, isOpenStatus, noteNewOrder, POSITION_GAP } from '../issues/issue-properties.ts';
+import { issues } from '../issues/issues-tables.ts';
 import { statusCategories, statuses } from '../projects/projects-tables.ts';
 import { findAnyStatus, listStatuses, type Status } from '../projects/projects.ts';
 import { readInput } from '../read-input.ts';
@@ -74,18 +76,117 @@ export async function changeStatus(
   requireAdmin(asker);
   const texts = readInput(statusChanges, STATUS_RULES, { name: name ?? undefined });
   return database.transaction(async (transaction) => {
-    const { projectId } = await findAnyStatus(transaction, asker, id);
-    await lockSettings(transaction, asker, projectId);
-    // Again, because someone may have changed or deleted it while this waited.
-    const status = await findAnyStatus(transaction, asker, id);
+    const status = await lockStatus(transaction, asker, id);
     const changed = { name: texts.name ?? status.name, color: color ?? status.color };
     if (changed.name !== status.name) {
-      const others = await listStatuses(transaction, asker, [projectId]);
+      const others = await listStatuses(transaction, asker, [status.projectId]);
       requireFreeName(others.filter((other) => other.id !== id), changed.name);
     }
     await transaction.update(statuses).set(changed).where(eq(statuses.id, id));
     return { ...status, ...changed };
   });
+}
+
+/** What to do with the issues of a status that is about to be deleted. */
+export interface StatusDeletion {
+  /** The ID of the status that takes its issues. Can't be combined with `expectedIssues`. */
+  moveTo?: string | null | undefined;
+  /** How many issues the admin was told the status has, to delete them with it. */
+  expectedIssues?: number | null | undefined;
+}
+
+/**
+ * Deletes a status, after moving its issues to another status or deleting them too. The caller must
+ * say which with `moveTo` or `expectedIssues` when it has issues. Returns the deleted status.
+ */
+export async function deleteStatus(
+  database: Database,
+  asker: Account | undefined,
+  id: string,
+  { moveTo, expectedIssues }: StatusDeletion,
+): Promise<Status> {
+  requireAdmin(asker);
+  if (moveTo != null && expectedIssues != null) {
+    throw new ExpectedError('INVALID_INPUT', 'Choose a status to move the issues to, or to delete them, not both.');
+  }
+  if (expectedIssues != null && (!Number.isInteger(expectedIssues) || expectedIssues < 0)) {
+    throw new ExpectedError('INVALID_INPUT', 'The number of issues must be zero or more.');
+  }
+  return database.transaction(async (transaction) => {
+    const status = await lockStatus(transaction, asker, id);
+    if (status.isBacklog) {
+      throw new ExpectedError(
+        'BACKLOG_UNDELETABLE',
+        "Backlog can't be deleted. You can rename it or change its color instead.",
+      );
+    }
+    const held = await transaction
+      .select({ id: issues.id, position: issues.position })
+      .from(issues)
+      .where(and(eq(issues.projectId, status.projectId), eq(issues.statusId, status.id)))
+      .orderBy(asc(issues.position), asc(issues.id));
+    let target: Pick<Status, 'id' | 'category'> | undefined;
+    if (moveTo != null) {
+      if (moveTo === status.id) {
+        throw new ExpectedError('INVALID_INPUT', 'Choose another status to move the issues to.');
+      }
+      target = await findStatus(transaction, status.projectId, moveTo);
+    }
+    if (expectedIssues != null && expectedIssues !== held.length) throw issuesChanged(held.length);
+    if (held.length > 0) {
+      if (target) await moveIssues(transaction, status, target, held);
+      else if (expectedIssues == null) throw issuesChanged(held.length);
+      else {
+        await transaction
+          .delete(issues)
+          .where(and(eq(issues.projectId, status.projectId), eq(issues.statusId, status.id)));
+      }
+    }
+    await transaction.delete(statuses).where(eq(statuses.id, status.id));
+    return status;
+  });
+}
+
+/** Puts the issues below the ones the target has, in the order they had, without counting as a change to them. */
+async function moveIssues(
+  transaction: Transaction,
+  status: Status,
+  target: Pick<Status, 'id' | 'category'>,
+  held: { id: string; position: number }[],
+): Promise<void> {
+  const [last] = await transaction
+    .select({ position: issues.position })
+    .from(issues)
+    .where(and(eq(issues.projectId, status.projectId), eq(issues.statusId, target.id)))
+    .orderBy(desc(issues.position))
+    .limit(1);
+  const start = last?.position ?? 0;
+  const isOpen = isOpenStatus(target.category);
+  for (const [index, issue] of held.entries()) {
+    await transaction
+      .update(issues)
+      .set({
+        statusId: target.id,
+        position: start + (index + 1) * POSITION_GAP,
+        ...(isOpen && { lastOpenStatusId: target.id }),
+      })
+      .where(eq(issues.id, issue.id));
+  }
+  await noteNewOrder(transaction, target.id);
+}
+
+const issuesChanged = (count: number) =>
+  new ExpectedError(
+    'STATUS_ISSUES_CHANGED',
+    `This status now has ${count.toString()} ${count === 1 ? 'issue' : 'issues'}. Nothing was deleted.`,
+  );
+
+/** Gives a status whose settings are about to change, and locks its project like `lockSettings`. */
+async function lockStatus(transaction: Transaction, asker: Account | undefined, id: string): Promise<Status> {
+  const { projectId } = await findAnyStatus(transaction, asker, id);
+  await lockSettings(transaction, asker, projectId);
+  // Again, because someone may have changed or deleted it while this waited.
+  return findAnyStatus(transaction, asker, id);
 }
 
 function requireFreeName(others: Status[], name: string) {

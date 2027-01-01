@@ -116,6 +116,9 @@ graphql(`
     ...ProjectFields
     description
     hasIssues
+    statuses {
+      ...StatusFields
+    }
   }
 `);
 
