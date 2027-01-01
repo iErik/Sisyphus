@@ -31,7 +31,7 @@ export function SmallWindow({ title, description, staysOpen, onClose, children }
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-description`}
       closedby={staysOpen ? 'none' : 'closerequest'}
-      className="m-auto w-120 max-w-[calc(100vw-2rem)] rounded-[32px] border border-menu-line bg-card px-7 pt-7 pb-6 text-primary shadow-window backdrop:bg-page/72"
+      className="m-auto w-120 max-w-[calc(100vw-2rem)] rounded-[32px] small-window px-7 pt-7 pb-6 text-primary backdrop:bg-page/72"
       onFocus={({ target }) => {
         focusedRef.current = target;
       }}

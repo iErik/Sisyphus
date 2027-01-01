@@ -41,7 +41,7 @@ export function Tooltip({ text, isNeeded = () => true, children }: TooltipProps)
         <RadixTooltip.Content
           sideOffset={6}
           collisionPadding={8}
-          className="z-20 max-w-75 rounded-lg border border-menu-line bg-tooltip px-2.5 py-1.5 text-[12px]/4 text-balance wrap-anywhere shadow-tooltip"
+          className="z-20 max-w-75 rounded-lg glass-tooltip px-2.5 py-1.5 text-[12px]/4 text-balance wrap-anywhere"
         >
           {text}
         </RadixTooltip.Content>
