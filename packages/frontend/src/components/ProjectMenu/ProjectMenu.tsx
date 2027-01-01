@@ -121,6 +121,7 @@ function ProjectSearch({ project, onLeave, onCreate, onShowArchived }: ProjectSe
   const query = useQuery(projectsQuery(useApi()));
   const isAdmin = useAccount().role === 'admin';
   const listId = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   const [showsAllLinks, setShowsAllLinks] = useState(false);
   // Not chosen yet means the open project, or the first result of a search.
@@ -179,6 +180,7 @@ function ProjectSearch({ project, onLeave, onCreate, onShowArchived }: ProjectSe
         <input
           // Also after the archived projects, which take the place of all this.
           autoFocus
+          ref={searchRef}
           role="combobox"
           aria-label="Find a project"
           aria-expanded={optionCount > 0}
@@ -230,7 +232,11 @@ function ProjectSearch({ project, onLeave, onCreate, onShowArchived }: ProjectSe
                     </a>
                   ))}
                   {hiddenLinkCount > 0 && (
-                    <button type="button" {...optionProps(showMoreIndex)} onClick={() => { setShowsAllLinks(true); }}>
+                    <button type="button" {...optionProps(showMoreIndex)} onClick={() => {
+                      setShowsAllLinks(true);
+                      setChosen(showMoreIndex);
+                      searchRef.current?.focus();
+                    }}>
                       <Icon name="chevron" />
                       Show {hiddenLinkCount} more
                     </button>

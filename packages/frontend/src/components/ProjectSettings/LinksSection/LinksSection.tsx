@@ -1,7 +1,7 @@
 import { normalizeProjectLinkUrl, PROJECT_LINK_LIMITS, projectLinkDetails, projectLinkHost } from '@sisyphus/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { DropdownMenu } from 'radix-ui';
-import { useId, useState, type SubmitEvent } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type SubmitEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { graphql } from '../../../graphql/index.ts';
 import { RequestError, useApi } from '../../../utils/api.ts';
@@ -19,6 +19,8 @@ const RemoveProjectLink = graphql(`mutation RemoveProjectLink($id: ID!) { remove
 
 const ITEM_LOOK = 'rounded-2xl px-3.5 py-2.75 outline-none data-highlighted:bg-menu-highlight';
 const LIMIT_NOTE = `A project can have at most ${PROJECT_LINK_LIMITS.perProject.toString()} links.`;
+const LINK_GONE = 'This link is no longer there.';
+type LinkChange = { id: string; url?: string; name?: string } | { url: string; name?: string };
 
 export function LinkLabel({ link, hostMax = 'max-w-48' }: { link: ProjectLink; hostMax?: string }) {
   const host = projectLinkHost(link.url);
@@ -39,55 +41,110 @@ export function LinksSection({ project, canChange }: { project: ProjectSettings;
   const api = useApi();
   const queryClient = useQueryClient();
   const limitId = useId();
-  const [editing, setEditing] = useState<{ kind: 'new' } | { kind: 'link'; id: string }>();
+  const [editing, setEditing] = useState<{ link?: ProjectLink }>();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const editorRef = useRef<HTMLLIElement>(null);
+  const actions = useRef(new Map<string, HTMLButtonElement>());
+  const removedFocus = useRef<string | undefined>(undefined);
   const isFull = project.links.length >= PROJECT_LINK_LIMITS.perProject;
-  const reloadIfGone = (error: Error) => {
-    if (error instanceof RequestError && error.code === 'NOT_FOUND') void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
+  const reloadIfStale = (error: Error) => {
+    if (error instanceof RequestError && (error.code === 'NOT_FOUND' || error.code === 'TOO_MANY_LINKS')) {
+      void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
+    }
   };
 
+  const closeEditor = () => {
+    const restoresFocus = editorRef.current?.contains(document.activeElement);
+    const id = editing?.link?.id;
+    flushSync(() => { setEditing(undefined); });
+    if (restoresFocus && document.activeElement === document.body) {
+      (id === undefined ? addRef.current : actions.current.get(id) ?? headingRef.current)?.focus();
+    }
+  };
+
+  const save = useMutation({
+    mutationFn: async (details: LinkChange) => {
+      if ('id' in details) {
+        const { changeProjectLink } = await api.query(ChangeProjectLink, details);
+        updateProjectLinks(queryClient, project, (links) => links.map((link) => (link.id === changeProjectLink.id ? changeProjectLink : link)));
+      } else {
+        const { addProjectLink } = await api.query(AddProjectLink, { projectId: project.id, ...details });
+        updateProjectLinks(queryClient, project, (links) => links.some(({ id }) => id === addProjectLink.id) ? links : [...links, addProjectLink]);
+      }
+    },
+    onSuccess: closeEditor,
+    onError: reloadIfStale,
+  });
+
+  const rememberRemovedFocus = (id: string) => {
+    const row = actions.current.get(id)?.closest('li');
+    if (row?.contains(document.activeElement)) removedFocus.current = id;
+  };
   const remove = useMutation({
     mutationFn: async (id: string) => {
       await api.query(RemoveProjectLink, { id });
+    },
+    onSuccess: (_, id) => {
+      rememberRemovedFocus(id);
       updateProjectLinks(queryClient, project, (links) => links.filter((link) => link.id !== id));
     },
-    onError: reloadIfGone,
+    onError: (error, id) => {
+      if (error instanceof RequestError && error.code === 'NOT_FOUND') rememberRemovedFocus(id);
+      reloadIfStale(error);
+    },
   });
+  useLayoutEffect(() => {
+    if (!removedFocus.current || project.links.some(({ id }) => id === removedFocus.current)) return;
+    removedFocus.current = undefined;
+    if (document.activeElement === document.body) headingRef.current?.focus();
+  }, [project.links]);
 
+  const openEditor = (link?: ProjectLink) => {
+    if (save.isPending) return;
+    if (!remove.isPending) remove.reset();
+    save.reset();
+    setEditing(link ? { link } : {});
+  };
+  const cannotAdd = isFull || save.isPending;
   const action = canChange && (
     <>
       <Tooltip text={LIMIT_NOTE} isNeeded={() => isFull}>
-        <button type="button" aria-disabled={isFull} aria-describedby={isFull ? limitId : undefined} onClick={() => { if (!isFull) { remove.reset(); setEditing({ kind: 'new' }); } }} className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold outline-primary focus-visible:outline-2 ${isFull ? 'text-disabled' : 'hover:bg-plain-button-hovered'}`}><Icon name="plus" />Add link</button>
+        <button ref={addRef} type="button" aria-disabled={cannotAdd} aria-describedby={isFull ? limitId : undefined} onClick={() => { if (!cannotAdd) openEditor(); }} className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold outline-primary focus-visible:outline-2 ${cannotAdd ? 'text-disabled' : 'hover:bg-plain-button-hovered'}`}><Icon name="plus" />Add link</button>
       </Tooltip>
       {isFull && <span id={limitId} className="sr-only">{LIMIT_NOTE}</span>}
     </>
   );
 
-  const isAdding = editing?.kind === 'new';
+  const editedLink = editing?.link;
+  const missingLink = editedLink && !project.links.some(({ id }) => id === editedLink.id) ? editedLink : undefined;
+  const rows = canChange && missingLink ? [...project.links, missingLink] : project.links;
+  const isAdding = canChange && editing !== undefined && !editedLink;
   return (
-    <PageSection title="Links" description="They show in the project menu for everyone." action={action} contents="rows">
-      {project.links.length === 0 && !isAdding ? (
+    <PageSection title="Links" titleRef={headingRef} description="They show in the project menu for everyone." action={action} contents="rows">
+      {rows.length === 0 && !isAdding ? (
         <p className="py-2 text-muted">{canChange ? 'No links yet. Add a design file, a repository or any other page.' : 'No links yet.'}</p>
       ) : (
         <ul className="grid gap-0.5">
-          {project.links.map((link) =>
-            canChange && editing?.kind === 'link' && editing.id === link.id ? (
-              <li key={link.id} className="py-2"><LinkForm project={project} link={link} onClose={() => { setEditing(undefined); }} /></li>
+          {rows.map((link) =>
+            canChange && editedLink?.id === link.id ? (
+              <li key={link.id} ref={editorRef} className="py-2"><LinkForm link={editedLink} isMissing={missingLink !== undefined} save={save} onClose={closeEditor} /></li>
             ) : (
               <li key={link.id} className="flex h-11 items-center gap-2">
                 <a href={link.url} target="_blank" rel="noopener noreferrer" className="flex h-11 min-w-0 flex-1 items-center gap-3 rounded-2xl px-2 outline-primary hover:bg-plain-button-hovered focus-visible:outline-2"><LinkLabel link={link} /></a>
                 {canChange && (
                   <DropdownMenu.Root modal={false}>
-                    <DropdownMenu.Trigger aria-label={`Actions for ${link.name ?? projectLinkHost(link.url)}`} className="grid size-8 shrink-0 place-items-center rounded-full text-muted outline-primary hover:bg-plain-button-hovered focus-visible:outline-2 data-[state=open]:bg-plain-button-hovered"><Icon name="more" /></DropdownMenu.Trigger>
+                    <DropdownMenu.Trigger ref={(button) => { if (button) actions.current.set(link.id, button); else actions.current.delete(link.id); }} aria-label={`Actions for ${link.name ?? projectLinkHost(link.url)}`} className="grid size-8 shrink-0 place-items-center rounded-full text-muted outline-primary hover:bg-plain-button-hovered focus-visible:outline-2 data-[state=open]:bg-plain-button-hovered"><Icon name="more" /></DropdownMenu.Trigger>
                     <DropdownMenu.Content align="end" alignOffset={4} className="z-10 grid w-44 gap-0.5 rounded-3xl border border-menu-line bg-menu p-2 shadow-menu outline-none">
-                      <DropdownMenu.Item className={ITEM_LOOK} onSelect={() => { remove.reset(); setEditing({ kind: 'link', id: link.id }); }}>Change</DropdownMenu.Item>
-                      <DropdownMenu.Item disabled={remove.isPending && remove.variables === link.id} className={ITEM_LOOK} onSelect={() => { if (!remove.isPending) remove.mutate(link.id); }}>{remove.isPending && remove.variables === link.id ? 'Removing…' : 'Remove'}</DropdownMenu.Item>
+                      <DropdownMenu.Item disabled={save.isPending} className={ITEM_LOOK} onSelect={() => { openEditor(link); }}>Change</DropdownMenu.Item>
+                      <DropdownMenu.Item disabled={remove.isPending} className={ITEM_LOOK} onSelect={() => { if (!remove.isPending) remove.mutate(link.id); }}>{remove.isPending && remove.variables === link.id ? 'Removing…' : 'Remove'}</DropdownMenu.Item>
                     </DropdownMenu.Content>
                   </DropdownMenu.Root>
                 )}
               </li>
             ),
           )}
-          {canChange && isAdding && <li className="py-2"><LinkForm project={project} onClose={() => { setEditing(undefined); }} /></li>}
+          {isAdding && <li ref={editorRef} className="py-2"><LinkForm isFull={isFull} save={save} onClose={closeEditor} /></li>}
         </ul>
       )}
       {remove.error && <div className="mt-3"><Notice kind="error" message={remove.error.message} /></div>}
@@ -95,50 +152,47 @@ export function LinksSection({ project, canChange }: { project: ProjectSettings;
   );
 }
 
-function LinkForm({ project, link, onClose }: { project: ProjectSettings; link?: ProjectLink; onClose: () => void }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
+function LinkForm({ link, isMissing = false, isFull = false, save, onClose }: {
+  link?: ProjectLink;
+  isMissing?: boolean;
+  isFull?: boolean;
+  save: UseMutationResult<void, Error, LinkChange>;
+  onClose: () => void;
+}) {
   const [url, setUrl] = useState(link?.url ?? '');
   const [name, setName] = useState(link?.name ?? '');
   const [errors, setErrors] = useState<{ url?: string; name?: string }>({});
-
-  const save = useMutation({
-    mutationFn: async (details: { url: string; name: string }) => {
-      if (link) {
-        const { changeProjectLink } = await api.query(ChangeProjectLink, { id: link.id, ...details });
-        updateProjectLinks(queryClient, project, (links) => links.map((one) => (one.id === changeProjectLink.id ? changeProjectLink : one)));
-      } else {
-        const { addProjectLink } = await api.query(AddProjectLink, { projectId: project.id, url: details.url, name: details.name || undefined });
-        updateProjectLinks(queryClient, project, (links) => [...links, addProjectLink]);
-      }
-      onClose();
-    },
-    onError: (error) => {
-      if (error instanceof RequestError && error.code === 'NOT_FOUND') void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
-    },
-  });
+  const problem = save.error?.message ?? (isMissing ? LINK_GONE : isFull ? LIMIT_NOTE : undefined);
+  const cannotSave = save.isPending || isMissing || isFull;
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (save.isPending) return;
+    if (cannotSave) return;
     const found = findLinkErrors({ url, name });
     save.reset();
     flushSync(() => { setErrors(found); });
     const [firstWrong] = Object.keys(found);
-    if (firstWrong) (event.currentTarget.elements.namedItem(firstWrong) as HTMLElement).focus();
-    else save.mutate({ url: url.trim(), name: name.trim() });
+    if (firstWrong) {
+      (event.currentTarget.elements.namedItem(firstWrong) as HTMLElement).focus();
+    } else if (link) {
+      const changedUrl = url.trim() !== link.url;
+      const changedName = name.trim() !== (link.name ?? '');
+      if (changedUrl || changedName) {
+        save.mutate({ id: link.id, ...(changedUrl && { url: url.trim() }), ...(changedName && { name: name.trim() }) });
+      } else onClose();
+    } else save.mutate({ url: url.trim(), ...(name.trim() && { name: name.trim() }) });
   };
 
   return (
     <form noValidate onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape' && !save.isPending) { e.stopPropagation(); onClose(); } }} className="grid gap-4 rounded-2xl border border-line bg-card p-5">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <TextField label="Address" name="url" autoFocus autoComplete="off" value={url} error={errors.url} onChange={({ target }) => { setUrl(target.value); setErrors((c) => ({ ...c, url: undefined })); if (save.isError) save.reset(); }} />
-        <TextField label="Name (optional)" name="name" autoComplete="off" value={name} error={errors.name} onChange={({ target }) => { setName(target.value); setErrors((c) => ({ ...c, name: undefined })); if (save.isError) save.reset(); }} />
+        <TextField label="Address" name="url" autoFocus autoComplete="off" value={url} readOnly={save.isPending} error={errors.url} onChange={({ target }) => { setUrl(target.value); setErrors((c) => ({ ...c, url: undefined })); if (save.isError && !isMissing) save.reset(); }} />
+        <TextField label="Name (optional)" name="name" autoComplete="off" value={name} readOnly={save.isPending} error={errors.name} onChange={({ target }) => { setName(target.value); setErrors((c) => ({ ...c, name: undefined })); if (save.isError && !isMissing) save.reset(); }} />
       </div>
-      {save.error && <Notice kind="error" message={save.error.message} />}
+      {problem && <Notice kind="error" message={problem} />}
       <div className="flex justify-end gap-2">
         <Button look="secondary" isBusy={save.isPending} onClick={() => { if (!save.isPending) onClose(); }}>Cancel</Button>
-        <Button type="submit" look="main" isBusy={save.isPending}>{save.isPending ? (link ? 'Saving…' : 'Adding…') : link ? 'Save' : 'Add link'}</Button>
+        <Button type="submit" look="main" isBusy={cannotSave}>{save.isPending ? (link ? 'Saving…' : 'Adding…') : link ? 'Save' : 'Add link'}</Button>
       </div>
     </form>
   );

@@ -164,9 +164,14 @@ test('adds, changes and removes project links and shows them in the project menu
     if (i !== 2) await page.getByLabel('Name (optional)').fill(`Doc ${i.toString()}`);
     await page.getByRole('button', { name: 'Add link' }).last().click();
     await expect(page.getByRole('link', { name: i === 2 ? /example2\.com/ : new RegExp(`Doc ${i.toString()}`) })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add link' })).toBeFocused();
   }
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Actions for Doc 1' }).click();
+  await page.getByRole('menuitem', { name: 'Change' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Actions for Doc 1' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.getByRole('menuitem', { name: 'Change' }).click();
   await page.getByLabel('Name (optional)').fill('Design file');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -174,14 +179,20 @@ test('adds, changes and removes project links and shows them in the project menu
   await expect(designLink).toHaveAttribute('href', 'https://example1.com/path');
   await expect(designLink).toHaveAttribute('target', '_blank');
   await expect(designLink).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.getByRole('button', { name: 'Actions for Design file' })).toBeFocused();
   await page.getByRole('button', { name: 'Boulder, project menu' }).click();
   await expect(page.getByRole('option', { name: /Design file/ })).toBeVisible();
   await expect(page.getByRole('option', { name: /Doc 6/ })).toBeHidden();
   await page.getByRole('option', { name: 'Show 1 more' }).click();
-  await expect(page.getByRole('option', { name: /Doc 6/ })).toBeVisible();
+  const search = page.getByRole('combobox', { name: 'Find a project' });
+  await expect(search).toBeFocused();
+  await expect(page.getByRole('option', { name: /Doc 6/, selected: true })).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('option', { name: /Project settings/, selected: true })).toBeVisible();
   await expectAccessible(page);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Actions for Doc 6' }).click();
   await page.getByRole('menuitem', { name: 'Remove' }).click();
   await expect(page.getByRole('link', { name: /Doc 6/ })).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Links' })).toBeFocused();
 });
