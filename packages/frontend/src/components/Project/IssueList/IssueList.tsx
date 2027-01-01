@@ -35,7 +35,7 @@ export function IssueList({ project: { id, statuses }, prefix, openId }: IssueLi
   };
   if (groups.length === 0) {
     return (
-      <div className="glass-list grid flex-1 place-content-center rounded-[28px] p-5">
+      <div className="glass-list list-top-line grid flex-1 place-content-center rounded-[28px] p-5">
         <NoIssues />
       </div>
     );
@@ -90,6 +90,7 @@ export function IssueList({ project: { id, statuses }, prefix, openId }: IssueLi
             />
           ))}
         </div>
+        <div aria-hidden="true" className="list-top-line pointer-events-none absolute inset-px z-1 rounded-[27px]" />
       </div>
     </>
   );

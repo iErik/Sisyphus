@@ -85,6 +85,13 @@ test('gives statuses, cards, rows, the switch and the panel the new glass look',
   // In the list, the open row glows without a colored light at its right edge.
   await listButton.click();
   expect(await switchLayout()).toEqual(boardSwitch);
+  const topLine = page.locator('div[class*="list-top-line"][aria-hidden="true"]');
+  expect(
+    await topLine.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return { position: style.position, zIndex: style.zIndex, pointerEvents: style.pointerEvents, shadow: style.boxShadow };
+    }),
+  ).toMatchObject({ position: 'absolute', zIndex: '1', pointerEvents: 'none', shadow: expect.stringContaining('inset') });
   const row = page.getByRole('link', { name: /BLDR-1/ });
   await expect(row).toHaveAttribute('aria-current', 'page');
   const rowStyle = await row.evaluate((node) => {

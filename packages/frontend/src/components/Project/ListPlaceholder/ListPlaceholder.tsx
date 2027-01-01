@@ -12,7 +12,7 @@ export function ListPlaceholder() {
           </div>
         ))}
       </div>
-      <div className="glass-list h-0 min-h-80 grow overflow-hidden rounded-[28px] px-2.5 pt-1 pb-3">
+      <div className="glass-list list-top-line h-0 min-h-80 grow overflow-hidden rounded-[28px] px-2.5 pt-1 pb-3">
         {ROWS.map((row) => (
           <div key={row} className="flex h-10 items-center gap-3 px-3.5">
             <div className="size-3.5 rounded-sm bg-placeholder" />
