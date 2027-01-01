@@ -6,10 +6,10 @@ import { useApi } from '../../utils/api.ts';
 import { projectsQuery, splitProjects, type Project } from '../../utils/projects.ts';
 import { useAccount } from '../../utils/session.ts';
 import { Icon } from '../Icon/Icon.tsx';
+import { LinkLabel } from '../LinkLabel/LinkLabel.tsx';
 import { LoadStatus } from '../LoadStatus/LoadStatus.tsx';
 import { NewProjectWindow } from '../NewProjectWindow/NewProjectWindow.tsx';
 import { ProjectIcon } from '../ProjectIcon/ProjectIcon.tsx';
-import { LinkLabel } from '../ProjectSettings/LinksSection/LinksSection.tsx';
 import { ArchivedView } from './ArchivedView/ArchivedView.tsx';
 
 interface ProjectMenuProps {

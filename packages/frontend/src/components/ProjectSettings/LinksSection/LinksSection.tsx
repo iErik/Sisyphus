@@ -8,6 +8,7 @@ import { RequestError, useApi } from '../../../utils/api.ts';
 import { PROJECTS_KEY, updateProjectLinks, type ProjectLink, type ProjectSettings } from '../../../utils/projects.ts';
 import { Button } from '../../Button/Button.tsx';
 import { Icon } from '../../Icon/Icon.tsx';
+import { LinkLabel } from '../../LinkLabel/LinkLabel.tsx';
 import { Notice } from '../../Notice/Notice.tsx';
 import { PageSection } from '../../PageSection/PageSection.tsx';
 import { TextField } from '../../TextField/TextField.tsx';
@@ -21,20 +22,6 @@ const ITEM_LOOK = 'rounded-2xl px-3.5 py-2.75 outline-none data-highlighted:bg-m
 const LIMIT_NOTE = `A project can have at most ${PROJECT_LINK_LIMITS.perProject.toString()} links.`;
 const LINK_GONE = 'This link is no longer there.';
 type LinkChange = { id: string; url?: string; name?: string } | { url: string; name?: string };
-
-export function LinkLabel({ link, hostMax = 'max-w-48' }: { link: ProjectLink; hostMax?: string }) {
-  const host = projectLinkHost(link.url);
-  return (
-    <>
-      <Icon name="link" />
-      {link.name ? (
-        <><span className="min-w-0 flex-1 truncate">{link.name}</span><span className={`${hostMax} shrink-0 truncate text-right text-xs text-muted [direction:rtl]`}>{host}{'\u200E'}</span></>
-      ) : (
-        <span className="min-w-0 flex-1 truncate text-left [direction:rtl]">{host}{'\u200E'}</span>
-      )}
-    </>
-  );
-}
 
 /** The links of a project, shown in its menu. Each change saves on its own, without "Save changes". */
 export function LinksSection({ project, canChange }: { project: ProjectSettings; canChange: boolean }) {
