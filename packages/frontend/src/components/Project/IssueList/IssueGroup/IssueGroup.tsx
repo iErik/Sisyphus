@@ -39,13 +39,13 @@ export function IssueGroup({ status, prefix, tabStop, isCollapsed, onToggle }: I
   return (
     // The list leaves room above whatever it scrolls to, for this heading. The group needs none, and the heading only the space above it.
     <section ref={groupRef} id={groupIdOf(status)} aria-labelledby={id} className="-scroll-mt-11">
-      <h2 id={id} className="sticky top-0 z-1 bg-card pt-1.5 text-xs">
+      <h2 id={id} className="list-heading sticky top-0 z-1 pt-1.5 text-xs">
         <button
           ref={headingRef}
           type="button"
           aria-expanded={!isCollapsed}
           onClick={onClick}
-          className="flex h-8 w-full -scroll-mt-9.5 items-center gap-2.25 rounded-[14px] px-3.5 outline-primary hover:bg-field focus-visible:outline-2"
+          className="flex h-8 w-full -scroll-mt-9.5 items-center gap-2.25 rounded-[14px] px-3.5 outline-primary hover:bg-hover-soft focus-visible:outline-2"
         >
           <StatusDot color={color} />
           <span className="min-w-0 truncate font-semibold">{name}</span>{' '}

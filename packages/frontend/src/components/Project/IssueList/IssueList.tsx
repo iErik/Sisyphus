@@ -35,7 +35,7 @@ export function IssueList({ project: { id, statuses }, prefix, openId }: IssueLi
   };
   if (groups.length === 0) {
     return (
-      <div className="grid flex-1 place-content-center rounded-[28px] border border-line bg-card p-5">
+      <div className="glass-list list-top-line grid flex-1 place-content-center rounded-[28px] p-5">
         <NoIssues />
       </div>
     );
@@ -75,7 +75,7 @@ export function IssueList({ project: { id, statuses }, prefix, openId }: IssueLi
             onFocus(event);
             showFocused(event);
           }}
-          className="absolute inset-0 isolate scroll-pt-11 scroll-pb-3 overflow-y-auto rounded-[28px] border border-line bg-card px-2.5 pb-3 scrollbar-quiet"
+          className="glass-list absolute inset-0 isolate scroll-pt-11 scroll-pb-3 overflow-y-auto rounded-[28px] px-2.5 pb-3 scrollbar-quiet"
         >
           {groups.map((status) => (
             <IssueGroup
@@ -90,6 +90,7 @@ export function IssueList({ project: { id, statuses }, prefix, openId }: IssueLi
             />
           ))}
         </div>
+        <div aria-hidden="true" className="list-top-line pointer-events-none absolute inset-px z-1 rounded-[27px]" />
       </div>
     </>
   );

@@ -22,10 +22,10 @@ export function BoardColumn({ status, prefix, tabStop, openId }: BoardColumnProp
   return (
     <section {...COLUMN_PROPS} aria-labelledby={id} className="flex h-full w-67.25 shrink-0 flex-col">
       <h2 id={id}>
-        <StatusTile status={status} />
+        <StatusTile status={status} isDimmed={status.issueCount === 0} />
       </h2>
       {/*
-        Wider than the cards, because it would cut off their outline, which takes 4 pixels. Scrolling to a card
+        Wider than the cards by 6 pixels, enough for their outline and the open card's glow. Scrolling to a card
         leaves 6, also below the last one, because browsers round where they scroll to.
       */}
       <div
@@ -33,7 +33,7 @@ export function BoardColumn({ status, prefix, tabStop, openId }: BoardColumnProp
         role="group"
         aria-labelledby={id}
         tabIndex={-1}
-        className="-mx-1 mt-1 min-h-0 flex-1 scroll-p-1.5 overflow-y-auto rounded-[22px] p-1 pb-1.5 -outline-offset-2 outline-primary scrollbar-quiet focus-visible:outline-2"
+        className="-mx-1.5 mt-0.5 min-h-0 flex-1 scroll-p-1.5 overflow-y-auto rounded-[22px] p-1.5 -outline-offset-2 outline-primary scrollbar-quiet focus-visible:outline-2"
       >
         {hasIssues && (
           <ul ref={listRef} aria-labelledby={id} className="grid gap-2">

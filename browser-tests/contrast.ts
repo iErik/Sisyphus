@@ -27,7 +27,9 @@ export async function expectReadable(page: Page, scope?: Locator): Promise<void>
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((other) => other !== style);
   });
   const contrasts = await texts.evaluate(measure, picture);
-  expect(contrasts.filter(({ contrast }) => contrast < LEAST)).toEqual([]);
+  expect(contrasts.filter((entry): entry is { text: string; contrast: number } => entry !== null && entry.contrast < LEAST)).toEqual(
+    [],
+  );
 }
 
 interface FoundText {
@@ -41,14 +43,37 @@ function findTexts({ root: given, isFixed }: { root: Element | null; isFixed: bo
   const root = given ?? document.querySelector('dialog:modal') ?? document.body;
   const [scrolledX, scrolledY] = isFixed ? [0, 0] : [scrollX, scrollY];
   const found: FoundText[] = [];
-  const add = (text: string, element: Element, { left, top, right, bottom }: DOMRect, pseudo?: string) => {
+  /** What's cut off by an element that clips its content, such as a scrolling board or a list of tiles. */
+  const clip = (element: Element, box: DOMRect) => {
+    const clipped = new DOMRect(box.x, box.y, box.width, box.height);
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      const overflowX = style.overflowX !== 'visible';
+      const overflowY = style.overflowY !== 'visible';
+      if (!overflowX && !overflowY) continue;
+      const around = node.getBoundingClientRect();
+      const left = overflowX ? Math.max(clipped.left, around.left) : clipped.left;
+      const right = overflowX ? Math.min(clipped.right, around.right) : clipped.right;
+      const top = overflowY ? Math.max(clipped.top, around.top) : clipped.top;
+      const bottom = overflowY ? Math.min(clipped.bottom, around.bottom) : clipped.bottom;
+      if (right - left < 2 || bottom - top < 2) return null;
+      clipped.x = left;
+      clipped.y = top;
+      clipped.width = right - left;
+      clipped.height = bottom - top;
+    }
+    return clipped;
+  };
+  const add = (text: string, element: Element, line: DOMRect, pseudo?: string) => {
     // What a cut-off name hides isn't there to read.
     const around = element.getBoundingClientRect();
+    const visible = clip(element, line);
+    if (!visible) return;
     const box = {
-      left: Math.max(left, around.left) + scrolledX,
-      top: Math.max(top, around.top) + scrolledY,
-      right: Math.min(right, around.right) + scrolledX,
-      bottom: Math.min(bottom, around.bottom) + scrolledY,
+      left: Math.max(visible.left, around.left) + scrolledX,
+      top: Math.max(visible.top, around.top) + scrolledY,
+      right: Math.min(visible.right, around.right) + scrolledX,
+      bottom: Math.min(visible.bottom, around.bottom) + scrolledY,
     };
     // Text for screen readers alone is in a box of one pixel.
     if (box.right - box.left < 2 || box.bottom - box.top < 2) return;
@@ -74,8 +99,8 @@ function findTexts({ root: given, isFixed }: { root: Element | null; isFixed: bo
   return found;
 }
 
-/** The lowest contrast of each text, over all the pixels of its box. */
-async function measure(texts: FoundText[], picture: string): Promise<{ text: string; contrast: number }[]> {
+/** The lowest contrast of each text, over all the pixels of its box. Texts outside the picture aren't on screen. */
+async function measure(texts: FoundText[], picture: string): Promise<({ text: string; contrast: number } | null)[]> {
   const bytes = Uint8Array.from(atob(picture), (character) => character.charCodeAt(0));
   const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
   const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true });
@@ -89,7 +114,7 @@ async function measure(texts: FoundText[], picture: string): Promise<{ text: str
     );
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
   };
-  return texts.map(({ text, color, box }) => {
+  return texts.map(({ text, color, box }): { text: string; contrast: number } | null => {
     swatch.clearRect(0, 0, 1, 1);
     swatch.fillStyle = color;
     swatch.fillRect(0, 0, 1, 1);
@@ -98,6 +123,8 @@ async function measure(texts: FoundText[], picture: string): Promise<{ text: str
     const y = Math.max(Math.floor(box.top), 0);
     const width = Math.min(Math.ceil(box.right), image.width) - x;
     const height = Math.min(Math.ceil(box.bottom), image.height) - y;
+    // Something in a part of the page that scrolls sideways may be wholly out of view.
+    if (Math.ceil(box.right) <= 0 || Math.ceil(box.bottom) <= 0 || x >= image.width || y >= image.height) return null;
     // Pixels outside the picture would count as black.
     if (width <= 0 || height <= 0) throw new Error(`The picture doesn’t show “${text}”.`);
     const { data } = canvas.getImageData(x, y, width, height);

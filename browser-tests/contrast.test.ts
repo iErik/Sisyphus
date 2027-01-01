@@ -170,3 +170,88 @@ test('keeps tooltips and strips readable', async ({ page }) => {
   await expect(archivedText).toBeVisible();
   await expectReadable(page, archivedText.locator('../..'));
 });
+
+test('keeps the board, list and panel readable in the new style', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createIssue(page, 'BLDR', 'Push the boulder', 'In progress');
+  await createIssue(page, 'BLDR', 'Go around', 'Canceled');
+  const board = page.getByRole('region', { name: 'Board' });
+  const statuses = page.getByRole('list', { name: 'Statuses' });
+  const panel = page.getByRole('region', { name: 'Issue BLDR-1' });
+  const listButton = page.getByRole('button', { name: 'List', exact: true });
+  const boardButton = page.getByRole('button', { name: 'Board', exact: true });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/projects/BLDR');
+  await expect(board.getByText('Push the boulder')).toBeVisible();
+  await expectReadable(page);
+
+  await listButton.click();
+  await expect(statuses).toBeVisible();
+  await expect(page.getByRole('link', { name: /BLDR-1/ })).toBeVisible();
+  await listButton.hover();
+  await expectReadable(page);
+  const tile = statuses.getByRole('button', { name: 'In progress 1', exact: true });
+  await tile.hover();
+  await expectReadable(page);
+  const row = page.getByRole('link', { name: /BLDR-1/ });
+  await row.hover();
+  await row.click();
+  await expect(panel.getByRole('heading', { name: 'Push the boulder' })).toBeVisible();
+  await expect(panel.getByText('In progress', { exact: true })).toBeVisible();
+  await expectReadable(page);
+
+  await page.setViewportSize({ width: 960, height: 640 });
+  await listButton.hover();
+  await expectReadable(page);
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expectReadable(page);
+  await boardButton.click();
+  await expect(board.getByText('Push the boulder')).toBeVisible();
+  await expectReadable(page);
+});
+
+const STATUS_COLORS = ['GRAY', 'BLUE', 'ORANGE', 'PURPLE', 'GREEN', 'PINK', 'RED', 'YELLOW'] as const;
+
+for (const color of STATUS_COLORS) {
+  test(`keeps the ${color.toLowerCase()} status readable in cards, rows and the panel`, async ({ page }) => {
+    await createAccount(page);
+    await createProject(page, 'Boulder', 'BLDR');
+    await createStatus(page, 'BLDR', 'Checking', color);
+    await createIssue(page, 'BLDR', 'Push the boulder', 'Checking');
+    const board = page.getByRole('region', { name: 'Board' });
+    const column = page.getByRole('region', { name: /^Checking/ });
+    const statuses = page.getByRole('list', { name: 'Statuses' });
+    const panel = page.getByRole('region', { name: 'Issue BLDR-1' });
+    const listButton = page.getByRole('button', { name: 'List', exact: true });
+    const boardButton = page.getByRole('button', { name: 'Board', exact: true });
+
+    for (const [width, height] of [
+      [1440, 900],
+      [960, 640],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/projects/BLDR');
+      await expect(board).toBeVisible();
+      await column.scrollIntoViewIfNeeded();
+      await expect(column.getByText('Push the boulder')).toBeVisible();
+      await expectReadable(page);
+
+      await page.goto('/projects/BLDR/issue/BLDR-1');
+      await expect(panel.getByRole('heading', { name: 'Push the boulder' })).toBeVisible();
+      await expect(panel.getByText('Checking', { exact: true })).toBeVisible();
+      await column.scrollIntoViewIfNeeded();
+      await expectReadable(page);
+
+      await listButton.click();
+      await expect(statuses).toBeVisible();
+      await expect(page.getByRole('link', { name: /BLDR-1/ })).toBeVisible();
+      await listButton.hover();
+      await expectReadable(page);
+      await boardButton.click();
+      await expect(board).toBeVisible();
+    }
+  });
+}

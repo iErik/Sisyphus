@@ -10,13 +10,13 @@ export async function createProject(page: Page, name: string, prefix: string): P
 }
 
 /** Adds an active status, last in its category. */
-export async function createStatus(page: Page, prefix: string, name: string): Promise<void> {
+export async function createStatus(page: Page, prefix: string, name: string, color?: string): Promise<void> {
   const ask = 'query ($prefix: String!) { project(prefix: $prefix) { id } }';
   const { data } = (await post(page, '/graphql', { query: ask, variables: { prefix } })) as { data: { project: { id: string } } };
-  const query = `mutation ($project: ID!, $name: String!) {
-    addStatus(projectId: $project, category: ACTIVE, name: $name) { id }
+  const query = `mutation ($project: ID!, $name: String!, $color: StatusColor) {
+    addStatus(projectId: $project, category: ACTIVE, name: $name, color: $color) { id }
   }`;
-  const answer = await post(page, '/graphql', { query, variables: { project: data.project.id, name } });
+  const answer = await post(page, '/graphql', { query, variables: { project: data.project.id, name, color } });
   expect(answer).toHaveProperty('data.addStatus.id');
 }
 

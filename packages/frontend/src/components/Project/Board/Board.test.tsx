@@ -45,9 +45,10 @@ test('shows the priority, ID, title and assignee, and lets only active cards glo
   const card = column('Doing').getByRole('listitem');
   expect(card.textContent).toBe('BLDR-1 Push 1AAssigned to Ada');
   within(card).getByRole('img', { name: 'Urgent' });
-  expect(card.className).toContain('--color-status-blue');
+  expect(card.className).toContain('--color-status-bright-blue');
+  expect(card.getAttribute('data-active')).toBe('true');
   for (const name of ['To do', 'Done', 'Canceled']) {
-    expect(column(name).getByRole('listitem').className).not.toContain('glow');
+    expect(column(name).getByRole('listitem').getAttribute('data-active')).toBeNull();
   }
   expect(screen.getByText('Push 2').className).not.toContain('text-muted');
   expect(screen.getByText('Push 3').className).toContain('text-muted');
