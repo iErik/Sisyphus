@@ -36,7 +36,7 @@ test('issues from before descriptions had versions start with the first one', as
 });
 
 test('open issues from before cancellation tracking remember their status, and finished ones do not', async () => {
-  await applyMigrationsBefore(database, '0011_issue_cancellation');
+  await applyMigrationsBefore(database, '0012_issue_cancellation');
   await database.$client.query(`
     insert into project (id, name, color, prefix, created_at) values ('p', 'Boulder', 'blue', 'SIS', now());
     insert into status (id, project_id, name, category, color, position, is_backlog) values

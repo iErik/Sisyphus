@@ -48,11 +48,11 @@ export function AvatarMenu({ account, onSignOut }: AvatarMenuProps) {
         <Avatar account={account} size={36} />
       </DropdownMenu.Trigger>
       {/* Dims everything below the top bar. */}
-      <div className="fixed inset-x-0 top-15 bottom-0 z-10 hidden bg-page/55 peer-data-[state=open]/account:block" />
+      <div className="hidden dimmed-below-bar peer-data-[state=open]/account:block" />
       <DropdownMenu.Content
         align="end"
         sideOffset={10}
-        className="z-10 w-75 rounded-[28px] border border-menu-line bg-menu p-2.5 shadow-menu outline-none"
+        className="z-10 w-75 rounded-[28px] glass-menu p-2.5 outline-none"
       >
         <DropdownMenu.Label className="grid grid-cols-1 gap-px px-3.5 pt-2.5 pb-1.5">
           <span className="truncate font-semibold">{account.name}</span>

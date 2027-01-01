@@ -32,7 +32,7 @@ export function ExpiryField({ days, onChange }: ExpiryFieldProps) {
         </DropdownMenu.Trigger>
         <DropdownMenu.Content
           sideOffset={6}
-          className="z-10 w-(--radix-dropdown-menu-trigger-width) rounded-3xl border border-menu-line bg-menu p-2 shadow-menu outline-none"
+          className="z-10 w-(--radix-dropdown-menu-trigger-width) rounded-3xl glass-menu p-2 outline-none"
         >
           <DropdownMenu.RadioGroup
             value={days.toString()}

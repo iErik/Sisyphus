@@ -263,3 +263,20 @@ test('shows members the archived projects, without a way to restore them', async
   expect(list.getAllByRole('link')).toHaveLength(2);
   expect(list.queryByRole('button')).toBeNull();
 });
+
+test('shows the open project’s links, hides extras behind Show more, and hides all while searching', async () => {
+  const links = Array.from({ length: 7 }, (_, i) => ({
+    id: `l-${i.toString()}`, name: i === 3 ? null : `Link ${(i + 1).toString()}`, url: `https://example${(i + 1).toString()}.com/page`,
+  }));
+  const field = await open([project('Boulder', 'BLDR'), { ...project('Field notes', 'FN'), links }]);
+  const options = () => screen.queryAllByRole('option');
+  const first = options().find((el) => el.textContent.includes('Link 1')) as HTMLAnchorElement | undefined;
+  expect([first?.href, first?.target, first?.rel]).toEqual(['https://example1.com/page', '_blank', 'noopener noreferrer']);
+  expect(options().some((el) => el.textContent === 'Show 2 more')).toBe(true);
+  expect(options().some((el) => el.textContent.includes('Link 6'))).toBe(false);
+  while (findCurrent(field) !== 'Show 2 more') press(field, 'ArrowDown');
+  press(field, 'Enter');
+  expect([options().some((el) => el.textContent.includes('Link 6')), options().some((el) => el.textContent === 'Show 2 more')]).toEqual([true, false]);
+  fireEvent.change(field, { target: { value: 'bldr' } });
+  expect(listOptions()).toEqual(['Boulder']);
+});

@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** What WCAG asks of normal text. */
 const LEAST = 4.5;
@@ -6,9 +6,9 @@ const LEAST = 4.5;
 /**
  * Fails with every text that's hard to read, and its contrast. `expectAccessible` can't judge text over
  * gradients, so this compares the color of each text with the pixels behind it. Leaves out what's
- * disabled or busy, and everything behind an open window.
+ * disabled or busy, and everything behind an open window (or outside `scope`, when given).
  */
-export async function expectReadable(page: Page): Promise<void> {
+export async function expectReadable(page: Page, scope?: Locator): Promise<void> {
   // A stylesheet from a script is the only kind that the server's security policy doesn't block.
   const hideText = await page.evaluateHandle(() => {
     const style = new CSSStyleSheet();
@@ -16,11 +16,12 @@ export async function expectReadable(page: Page): Promise<void> {
     style.replaceSync('*, ::placeholder, ::selection { color: transparent !important; }');
     return style;
   });
-  const texts = await page.evaluateHandle(findTexts);
+  const root = scope ? await scope.elementHandle() : null;
+  const hasWindow = scope !== undefined || (await page.locator('dialog:modal').count()) > 0;
+  const texts = await page.evaluateHandle(findTexts, { root, isFixed: hasWindow });
   expect(await texts.evaluate((found) => found.length)).toBeGreaterThan(0);
   await hideText.evaluate((style) => (document.adoptedStyleSheets = [...document.adoptedStyleSheets, style]));
-  // A window stays in place while the page behind it scrolls, so its texts are where the screen shows them.
-  const hasWindow = (await page.locator('dialog:modal').count()) > 0;
+  // A window or menu stays in place while the page behind it scrolls, so its texts are where the screen shows them.
   const picture = (await page.screenshot({ fullPage: !hasWindow, scale: 'css' })).toString('base64');
   await hideText.evaluate((style) => {
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((other) => other !== style);
@@ -36,10 +37,9 @@ interface FoundText {
 }
 
 /** Runs in the page, as the next one does. */
-function findTexts(): FoundText[] {
-  const dialog = document.querySelector('dialog:modal');
-  const root = dialog ?? document.body;
-  const [scrolledX, scrolledY] = dialog ? [0, 0] : [scrollX, scrollY];
+function findTexts({ root: given, isFixed }: { root: Element | null; isFixed: boolean }): FoundText[] {
+  const root = given ?? document.querySelector('dialog:modal') ?? document.body;
+  const [scrolledX, scrolledY] = isFixed ? [0, 0] : [scrollX, scrollY];
   const found: FoundText[] = [];
   const add = (text: string, element: Element, { left, top, right, bottom }: DOMRect, pseudo?: string) => {
     // What a cut-off name hides isn't there to read.

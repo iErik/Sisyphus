@@ -57,13 +57,13 @@
   --color-main-button-glow-hovered: #ffffff80;
   --color-action: #f4f3f1;
   --color-on-action: #08080b;
-  --color-strip: #121217;
-  --color-strip-line: #ffffff29;
-  --color-menu: #15151b;
-  --color-menu-line: #ffffff1f;
-  --color-menu-highlight: #23232b;
-  --color-tooltip: #23232b;
+  --color-menu: #111117f0;
+  --color-tooltip: #1b1b22f5;
   --color-tooltip-shadow: #00000066;
+  --color-issue-link: #23232b;
+  --color-issue-link-line: #ffffff33;
+  --color-issue-link-hovered: #3a3a46;
+  --color-issue-link-line-hovered: #ffffff6b;
   --color-avatar-purple: #d9b2ff;
   --color-avatar-blue: #9db8ff;
   --color-avatar-orange: #ffb08a;
@@ -85,6 +85,9 @@
   --background-image-glass-bright-edge: linear-gradient(#ffffff6b, #ffffff33 40%);
   --background-image-solid-card-light: linear-gradient(#ffffff0f, #ffffff03 50%);
   --background-image-solid-card-edge: linear-gradient(#ffffff4d, #ffffff21 25%);
+  --background-image-menu-light: linear-gradient(#ffffff12, #ffffff04);
+  --background-image-menu-highlight: linear-gradient(#ffffff24, #ffffff12);
+  --background-image-tooltip-light: linear-gradient(#ffffff14, #ffffff05);
   /* A button inside a field, unless it's the main one. */
   --background-image-field-button: linear-gradient(#ffffff24, #ffffff12);
   --background-image-field-button-hovered: linear-gradient(#ffffff33, #ffffff21);
@@ -168,9 +171,9 @@
   --shadow-main-button: inset 0 0 8px var(--color-main-button-shade), 0 0 18px var(--color-main-button-glow);
   --shadow-main-button-hovered: inset 0 0 8px var(--color-main-button-shade), 0 0 24px var(--color-main-button-glow-hovered);
   --shadow-solid-card: 0 20px 60px var(--color-solid-card-shadow);
-  --shadow-menu: 0 30px 80px var(--color-shadow);
+  --shadow-menu: 0 24px 60px var(--color-shadow);
   --shadow-tooltip: 0 3px 10px var(--color-tooltip-shadow);
-  --shadow-window: 0 40px 120px var(--color-shadow);
+  --shadow-window: 0 30px 90px var(--color-shadow);
 }
 
 /* Glows in the color of a status, which the element sets: an active card, the open row and the panel. */
@@ -202,7 +205,10 @@
  * so a layer of its own draws it. The real border only keeps its place.
  */
 @utility lit-edge {
-  @apply relative border border-transparent bg-origin-border;
+  @apply border border-transparent bg-origin-border;
+  &:where(:not(.sticky, .fixed, .absolute, dialog)) {
+    @apply relative;
+  }
   &::before {
     @apply pointer-events-none absolute -inset-px rounded-[inherit] p-px;
     content: '';
@@ -235,6 +241,35 @@
 @utility solid-card {
   --lit-edge: var(--background-image-solid-card-edge);
   @apply lit-edge bg-solid-card bg-solid-card-light shadow-solid-card;
+}
+
+/* For small windows over the dimmed page. Solid, so its own background can draw the brighter top edge. */
+@utility small-window {
+  @apply border border-transparent bg-solid-card shadow-window;
+  background-image:
+    var(--background-image-solid-card-light),
+    linear-gradient(var(--color-solid-card) 0 0),
+    var(--background-image-solid-card-edge);
+  background-origin: padding-box, padding-box, border-box;
+  background-clip: padding-box, padding-box, border-box;
+}
+
+/* For menus, nearly solid so what's behind never gets in the way. */
+@utility glass-menu {
+  --lit-edge: var(--background-image-solid-card-edge);
+  @apply lit-edge bg-menu bg-menu-light shadow-menu backdrop-blur-md;
+}
+
+/* For tooltips. */
+@utility glass-tooltip {
+  --lit-edge: var(--background-image-solid-card-edge);
+  @apply lit-edge bg-tooltip bg-tooltip-light shadow-tooltip;
+}
+
+/* Dims everything below the top bar without showing a hard edge across the page's light. */
+@utility dimmed-below-bar {
+  @apply fixed inset-x-0 top-15 bottom-0 z-10 bg-page opacity-55;
+  background-image: radial-gradient(ellipse 70% 420px at 34% -150px, var(--color-page-light), transparent);
 }
 
 /* The button that finishes something, or a page's main one. */

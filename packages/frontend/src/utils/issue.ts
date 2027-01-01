@@ -20,6 +20,7 @@ const OneIssue = graphql(`
       status {
         name
         color
+        category
       }
     }
   }

@@ -109,7 +109,7 @@ export function PersonMenu({ person: { name, email }, isYou, resetLink }: Person
         <DropdownMenu.Content
           align="end"
           alignOffset={4}
-          className="z-10 grid w-55 gap-0.5 rounded-3xl border border-menu-line bg-menu p-2 shadow-menu outline-none"
+          className="z-10 grid w-55 gap-0.5 rounded-3xl glass-menu p-2 outline-none"
         >
           <DropdownMenu.Item
             className={ITEM_LOOK}

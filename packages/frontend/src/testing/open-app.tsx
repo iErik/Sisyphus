@@ -8,7 +8,7 @@ import type { Setup } from '../utils/setup.ts';
 
 export function project(name: string, prefix: string): Project {
   const color = 'BLUE';
-  return { id: prefix, name, color, prefix, archivedAt: null, openIssueCount: 0 };
+  return { id: prefix, name, color, prefix, archivedAt: null, openIssueCount: 0, links: [] };
 }
 
 /** One that was archived. */

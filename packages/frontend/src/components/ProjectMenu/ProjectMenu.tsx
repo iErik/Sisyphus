@@ -6,6 +6,7 @@ import { useApi } from '../../utils/api.ts';
 import { projectsQuery, splitProjects, type Project } from '../../utils/projects.ts';
 import { useAccount } from '../../utils/session.ts';
 import { Icon } from '../Icon/Icon.tsx';
+import { LinkLabel } from '../LinkLabel/LinkLabel.tsx';
 import { LoadStatus } from '../LoadStatus/LoadStatus.tsx';
 import { NewProjectWindow } from '../NewProjectWindow/NewProjectWindow.tsx';
 import { ProjectIcon } from '../ProjectIcon/ProjectIcon.tsx';
@@ -51,14 +52,14 @@ export function ProjectMenu({ project }: ProjectMenuProps) {
       <Popover.Trigger
         ref={triggerRef}
         aria-label={`${project.name}, project menu`}
-        className="peer/project flex h-9 min-w-0 items-center gap-2 rounded-full border border-line bg-menu pr-3 pl-3.25 font-semibold outline-primary focus-visible:outline-2 data-[state=open]:outline-2"
+        className="peer/project flex h-9 min-w-0 items-center gap-2 rounded-full glass pr-3 pl-3.25 font-semibold outline-primary hover:bg-glass-hovered focus-visible:outline-2 data-[state=open]:outline-2"
       >
         <ProjectIcon color={project.color} size={18} />
         <span className="max-w-60 truncate">{project.name}</span>
         <Icon name="chevron" />
       </Popover.Trigger>
       {/* Dims everything below the top bar. The name keeps other menus from opening it. */}
-      <div className="fixed inset-x-0 top-15 bottom-0 z-10 hidden bg-page/55 peer-data-[state=open]/project:block" />
+      <div className="hidden dimmed-below-bar peer-data-[state=open]/project:block" />
       <Popover.Content
         align="start"
         sideOffset={10}
@@ -69,28 +70,30 @@ export function ProjectMenu({ project }: ProjectMenuProps) {
           event.preventDefault();
           setWantsArchived(false);
         }}
-        className="z-10 max-h-(--radix-popover-content-available-height) w-87 max-w-(--radix-popover-content-available-width) overflow-y-auto rounded-[28px] border border-menu-line bg-menu p-2.5 shadow-menu outline-none"
+        className="z-10 flex max-h-(--radix-popover-content-available-height) w-87 max-w-(--radix-popover-content-available-width) flex-col rounded-[28px] glass-menu outline-none"
       >
-        {showsArchived ? (
-          <ArchivedView
-            projects={archived}
-            onBack={() => {
-              setWantsArchived(false);
-            }}
-            onLeave={leave}
-          />
-        ) : (
-          <ProjectSearch
-            project={project}
-            onLeave={leave}
-            onCreate={() => {
-              setIsCreating(true);
-            }}
-            onShowArchived={() => {
-              setWantsArchived(true);
-            }}
-          />
-        )}
+        <div className="overflow-y-auto p-2.5 scrollbar-quiet">
+          {showsArchived ? (
+            <ArchivedView
+              projects={archived}
+              onBack={() => {
+                setWantsArchived(false);
+              }}
+              onLeave={leave}
+            />
+          ) : (
+            <ProjectSearch
+              project={project}
+              onLeave={leave}
+              onCreate={() => {
+                setIsCreating(true);
+              }}
+              onShowArchived={() => {
+                setWantsArchived(true);
+              }}
+            />
+          )}
+        </div>
       </Popover.Content>
       {isCreating && (
         <NewProjectWindow
@@ -105,6 +108,7 @@ export function ProjectMenu({ project }: ProjectMenuProps) {
 
 const OPTION_LOOK =
   'flex h-11.5 w-full items-center gap-3 rounded-[18px] px-3.5 outline-none aria-selected:bg-menu-highlight';
+const MAX_VISIBLE_LINKS = 5;
 
 interface ProjectSearchProps {
   /** The one that is open. */
@@ -119,7 +123,9 @@ function ProjectSearch({ project, onLeave, onCreate, onShowArchived }: ProjectSe
   const query = useQuery(projectsQuery(useApi()));
   const isAdmin = useAccount().role === 'admin';
   const listId = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
+  const [showsAllLinks, setShowsAllLinks] = useState(false);
   // Not chosen yet means the open project, or the first result of a search.
   const [chosen, setChosen] = useState<number>();
   const wanted = search.trim().toLowerCase();
@@ -128,11 +134,15 @@ function ProjectSearch({ project, onLeave, onCreate, onShowArchived }: ProjectSe
     [name, prefix].some((text) => text.toLowerCase().includes(wanted)),
   );
   const hasArchived = archived.length > 0;
-  // Home, the settings and, for admins, a new project.
-  const ownCount = isAdmin ? 3 : 2;
-  const archivedIndex = found.length + ownCount;
+  const { links } = project;
+  const visibleLinks = showsAllLinks ? links : links.slice(0, MAX_VISIBLE_LINKS);
+  const hiddenLinkCount = links.length - visibleLinks.length;
+  const linksStart = found.length + 1;
+  const showMoreIndex = linksStart + visibleLinks.length;
+  const settingsIndex = showMoreIndex + (hiddenLinkCount > 0 ? 1 : 0);
+  const archivedIndex = settingsIndex + (isAdmin ? 2 : 1);
   // Only without a search, so that Enter never leads there when no project matches.
-  const optionCount = wanted ? found.length : found.length + ownCount + (hasArchived ? 1 : 0);
+  const optionCount = wanted ? found.length : settingsIndex + 1 + (isAdmin ? 1 : 0) + (hasArchived ? 1 : 0);
   const openIndex = wanted ? 0 : found.findIndex(({ prefix }) => prefix === project.prefix);
   // The list can get shorter when it's refreshed.
   const current = Math.min(chosen ?? Math.max(openIndex, 0), optionCount - 1);
@@ -167,11 +177,12 @@ function ProjectSearch({ project, onLeave, onCreate, onShowArchived }: ProjectSe
 
   return (
     <>
-      <div className="mb-1.5 flex h-11 items-center gap-2.5 rounded-[18px] border border-line bg-card px-3.75 text-muted">
+      <div className="mb-1.5 flex h-11 items-center gap-2.5 rounded-[18px] border border-input-line-locked bg-input px-3.75 text-muted">
         <Icon name="search" />
         <input
           // Also after the archived projects, which take the place of all this.
           autoFocus
+          ref={searchRef}
           role="combobox"
           aria-label="Find a project"
           aria-expanded={optionCount > 0}
@@ -214,20 +225,42 @@ function ProjectSearch({ project, onLeave, onCreate, onShowArchived }: ProjectSe
                 Home
               </Link>
               <Divider />
+              {links.length > 0 && (
+                <>
+                  <p className="truncate px-3.5 pt-1 pb-1.5 text-xs font-medium text-muted">{project.name}</p>
+                  {visibleLinks.map((link, index) => (
+                    <a key={link.id} href={link.url} target="_blank" rel="noopener noreferrer" {...optionProps(linksStart + index)}>
+                      <LinkLabel link={link} hostMax="max-w-32" />
+                    </a>
+                  ))}
+                  {hiddenLinkCount > 0 && (
+                    <button type="button" {...optionProps(showMoreIndex)} onClick={() => {
+                      setShowsAllLinks(true);
+                      setChosen(showMoreIndex);
+                      searchRef.current?.focus();
+                    }}>
+                      <Icon name="chevron" />
+                      Show {hiddenLinkCount} more
+                    </button>
+                  )}
+                </>
+              )}
               <Link
                 to="/projects/$prefix/settings"
                 params={{ prefix: project.prefix }}
-                {...optionProps(found.length + 1)}
+                {...optionProps(settingsIndex)}
               >
                 <Icon name="settings" />
                 <span className="flex-1">Project settings</span>
-                <span className="max-w-32 truncate text-[13px] text-muted">{project.name}</span>
+                {links.length === 0 && (
+                  <span className="max-w-32 truncate text-[13px] text-muted">{project.name}</span>
+                )}
               </Link>
               {(isAdmin || hasArchived) && <Divider />}
               {isAdmin && (
                 <button
                   type="button"
-                  {...optionProps(found.length + 2)}
+                  {...optionProps(settingsIndex + 1)}
                   onClick={() => {
                     onLeave();
                     onCreate();

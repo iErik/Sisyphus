@@ -1,18 +1,24 @@
-import { createContext, use, type CSSProperties, type ReactNode } from 'react';
+import { createContext, use, useMemo, type CSSProperties, type ReactNode } from 'react';
 import ReactMarkdown, { type Components, type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { splitIssueIds, useProjectPrefixes } from '../../../../utils/issue-links.ts';
 import { Icon } from '../../../Icon/Icon.tsx';
+import { IssueLink } from '../../IssueLink/IssueLink.tsx';
 
 type HastElement = NonNullable<ExtraProps['node']>;
 
 /** Markdown with GitHub's additions. No text ever becomes HTML: tags show as they were written. */
-export const FormattedMarkdown = ({ text }: { text: string }) => (
-  <div className="grid grid-cols-1 gap-3.5">
-    <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[prepareHeadings]} urlTransform={toSafeAddress} components={COMPONENTS}>
-      {text}
-    </ReactMarkdown>
-  </div>
-);
+export function FormattedMarkdown({ text }: { text: string }) {
+  const prefixes = useProjectPrefixes();
+  const plugins = useMemo(() => [prepareHeadings, () => linkIssueIds(prefixes)], [prefixes]);
+  return (
+    <div className="grid grid-cols-1 gap-3.5">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={plugins} urlTransform={toSafeAddress} components={COMPONENTS}>
+        {text}
+      </ReactMarkdown>
+    </div>
+  );
+}
 
 /** Whether something is part of a link already, because a link can't have another one inside. */
 const IsInLink = createContext(false);
@@ -29,9 +35,11 @@ const COMPONENTS: Components = {
   h5: SmallHeading,
   h6: SmallHeading,
   strong: ({ children }) => <strong className="font-bold">{children}</strong>,
-  a: ({ href, children, ...rest }) => {
+  a: ({ node, href, children, ...rest }) => {
     // The way back from a footnote, which would need an address of its own on the page.
     if ('data-footnote-backref' in rest) return null;
+    const issueId = node?.properties['dataIssueId'];
+    if (typeof issueId === 'string') return <IssueLink id={issueId} />;
     return href ? <Link address={href}>{children}</Link> : children;
   },
   img: LinkToImage,
@@ -163,6 +171,37 @@ function prepareHeadings() {
       heading.properties['dataProgress'] = `${boxes.filter(isTicked).length.toString()} of ${boxes.length.toString()}`;
     }
   };
+}
+
+const SKIP_IN_LINKS = new Set(['a', 'code', 'pre']);
+
+/** Turns IDs of existing projects into links, leaving code and existing links untouched. */
+function linkIssueIds(prefixes: ReadonlySet<string>) {
+  return (root: Pick<HastElement, 'children'>) => {
+    if (prefixes.size === 0) return;
+    replaceIssueIds(root, prefixes);
+  };
+}
+
+function replaceIssueIds(parent: Pick<HastElement, 'children'>, prefixes: ReadonlySet<string>): void {
+  const next: HastElement['children'] = [];
+  for (const child of parent.children) {
+    if (child.type === 'element') {
+      if (!SKIP_IN_LINKS.has(child.tagName)) replaceIssueIds(child, prefixes);
+      next.push(child);
+    } else if (child.type === 'text') {
+      for (const part of splitIssueIds(child.value, prefixes)) {
+        next.push(
+          part.kind === 'text'
+            ? { type: 'text', value: part.text }
+            : { type: 'element', tagName: 'a', properties: { dataIssueId: part.id }, children: [] },
+        );
+      }
+    } else {
+      next.push(child);
+    }
+  }
+  parent.children = next;
 }
 
 /** Every element like this inside another one, in the order of the text. */

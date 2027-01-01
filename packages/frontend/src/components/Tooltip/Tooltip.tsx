@@ -9,16 +9,23 @@ export const TooltipGroup = ({ children }: { children: ReactNode }) => (
   <RadixTooltip.Provider delayDuration={400}>{children}</RadixTooltip.Provider>
 );
 
+const LOOKS = {
+  text: 'rounded-lg px-2.5 py-1.5 text-[12px]/4',
+  card: 'rounded-xl px-3 py-2.25',
+};
+
 interface TooltipProps {
-  text: string;
+  text: ReactNode;
+  look?: keyof typeof LOOKS;
   /** Asked before it opens. Without this, it always does. */
   isNeeded?: () => boolean;
+  onOpenChange?: (isOpen: boolean) => void;
   /** One element, which takes the props of a trigger. */
   children: ReactElement;
 }
 
 /** A short text about an element, shortly after someone points at it, or at once when it gets the keyboard focus. */
-export function Tooltip({ text, isNeeded = () => true, children }: TooltipProps) {
+export function Tooltip({ text, look = 'text', isNeeded = () => true, onOpenChange, children }: TooltipProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   // The part of the page that it's open in, if it is.
   const [openIn, setOpenIn] = useState<Element>();
@@ -31,6 +38,7 @@ export function Tooltip({ text, isNeeded = () => true, children }: TooltipProps)
       open={openIn !== undefined}
       onOpenChange={(shouldOpen) => {
         setOpenIn(shouldOpen ? (triggerRef.current?.closest(PLACES) ?? document.body) : undefined);
+        onOpenChange?.(shouldOpen);
       }}
     >
       <RadixTooltip.Trigger ref={triggerRef} asChild onPointerMove={stopIfNotNeeded} onFocus={stopIfNotNeeded}>
@@ -41,7 +49,7 @@ export function Tooltip({ text, isNeeded = () => true, children }: TooltipProps)
         <RadixTooltip.Content
           sideOffset={6}
           collisionPadding={8}
-          className="z-20 max-w-75 rounded-lg border border-menu-line bg-tooltip px-2.5 py-1.5 text-[12px]/4 text-balance wrap-anywhere shadow-tooltip"
+          className={`z-20 max-w-75 glass-tooltip text-balance wrap-anywhere ${LOOKS[look]}`}
         >
           {text}
         </RadixTooltip.Content>
