@@ -4,16 +4,7 @@ import { graphql } from '../graphql/index.ts';
 import { PROJECTS_KEY, type ProjectSettings } from './projects.ts';
 
 // What a status shows in project settings and what the mutations give back.
-graphql(`
-  fragment StatusFields on Status {
-    id
-    name
-    category
-    color
-    isBacklog
-    issueCount
-  }
-`);
+graphql(`fragment StatusFields on Status { id name category color isBacklog issueCount }`);
 
 export const AddStatus = graphql(`
   mutation AddStatus($projectId: ID!, $category: StatusCategory!, $name: String!, $color: StatusColor) {

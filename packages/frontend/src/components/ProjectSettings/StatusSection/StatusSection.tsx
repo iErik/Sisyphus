@@ -1,5 +1,5 @@
 import { isSameStatusName, STATUS_LIMITS, statusDetails } from '@sisyphus/shared';
-import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { DropdownMenu } from 'radix-ui';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type SubmitEvent } from 'react';
 import { flushSync } from 'react-dom';
@@ -13,7 +13,7 @@ import { Icon } from '../../Icon/Icon.tsx';
 import { PageSection } from '../../PageSection/PageSection.tsx';
 import { Tooltip } from '../../Tooltip/Tooltip.tsx';
 
-const ITEM_LOOK = 'rounded-2xl px-3.5 py-2.75 outline-none data-highlighted:bg-menu-highlight';
+const ITEM_LOOK = 'rounded-2xl px-3.5 py-2.75 outline-none data-highlighted:bg-menu-highlight data-disabled:text-disabled';
 const LIMIT_NOTE = `A project can have at most ${STATUS_LIMITS.perProject.toString()} statuses.`;
 const NAME_PROBLEM = `The name must have 1 to ${STATUS_LIMITS.name.max.toString()} characters, on one line.`;
 const TILE_COLORS: Record<StatusColor, string> = { GRAY: 'bg-tile-status-gray', BLUE: 'bg-tile-status-blue', GREEN: 'bg-tile-status-green', YELLOW: 'bg-tile-status-yellow', ORANGE: 'bg-tile-status-orange', PINK: 'bg-tile-status-pink', PURPLE: 'bg-tile-status-purple', RED: 'bg-tile-status-red' };
@@ -33,6 +33,8 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
   const addRefs = useRef(new Map<StatusCategory, HTMLButtonElement>());
   const actionRefs = useRef(new Map<string, HTMLButtonElement>());
   const [editing, setEditing] = useState<Editing>();
+  const saveKey = ['save-status', project.id];
+  const isSaving = useIsMutating({ mutationKey: saveKey }) > 0;
   const isFull = project.statuses.length >= STATUS_LIMITS.perProject;
 
   const reloadIfStale = (error: Error) => {
@@ -50,6 +52,7 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
   };
 
   const save = useMutation({
+    mutationKey: saveKey,
     mutationFn: async (details: SaveDetails) => {
       if (details.kind === 'add') {
         const { addStatus } = await api.query(AddStatus, { projectId: project.id, category: details.category, name: details.name, color: details.color });
@@ -64,13 +67,13 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
   });
 
   const openEditor = (next: NewEditing) => {
-    if (save.isPending) return;
+    if (queryClient.isMutating({ mutationKey: saveKey }) > 0) return;
     save.reset();
     editingId.current += 1;
     setEditing({ ...next, id: editingId.current });
   };
 
-  const cannotAdd = isFull || save.isPending;
+  const cannotAdd = isFull || isSaving;
   const editingRow = editing && editing.kind !== 'add' ? editing : undefined;
   return (
     <PageSection title="Statuses" titleRef={headingRef} description="The board shows statuses in this order." contents="rows">
@@ -92,7 +95,7 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
               <ul className="grid gap-0.5">
                 {statuses.map((status) => editingRow?.status.id === status.id ? (
                   <li key={status.id} ref={editorRef} className="px-2.5 py-1.5">
-                    <StatusForm key={editingRow.id} editing={editingRow} statuses={project.statuses} save={save} onClose={closeEditor} />
+                    <StatusForm key={editingRow.id} editing={editingRow} statuses={project.statuses} save={save} saveKey={saveKey} onClose={closeEditor} />
                   </li>
                 ) : (
                   <li key={status.id} className="flex h-12 items-center gap-2.5 rounded-2xl px-2.5">
@@ -103,8 +106,8 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
                       <DropdownMenu.Root modal={false}>
                         <DropdownMenu.Trigger ref={(button) => { if (button) actionRefs.current.set(status.id, button); else actionRefs.current.delete(status.id); }} aria-label={`Actions for ${status.name}`} className="grid size-8 shrink-0 place-items-center rounded-full text-muted outline-primary hover:bg-plain-button-hovered focus-visible:outline-2 data-[state=open]:bg-plain-button-hovered"><Icon name="more" /></DropdownMenu.Trigger>
                         <DropdownMenu.Content align="end" alignOffset={4} className="z-10 grid w-44 gap-0.5 rounded-3xl glass-menu p-2 outline-none">
-                          <DropdownMenu.Item className={ITEM_LOOK} onSelect={() => { openEditor({ kind: 'rename', status }); }}>Rename</DropdownMenu.Item>
-                          <DropdownMenu.Item className={ITEM_LOOK} onSelect={() => { openEditor({ kind: 'color', status }); }}>Change color</DropdownMenu.Item>
+                          <DropdownMenu.Item disabled={isSaving} className={ITEM_LOOK} onSelect={() => { openEditor({ kind: 'rename', status }); }}>Rename</DropdownMenu.Item>
+                          <DropdownMenu.Item disabled={isSaving} className={ITEM_LOOK} onSelect={() => { openEditor({ kind: 'color', status }); }}>Change color</DropdownMenu.Item>
                         </DropdownMenu.Content>
                       </DropdownMenu.Root>
                     )}
@@ -112,7 +115,7 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
                 ))}
                 {canChange && addHere && (
                   <li ref={editorRef} className="px-2.5 py-1.5">
-                    <StatusForm key={editing.id} editing={editing} statuses={project.statuses} save={save} onClose={closeEditor} />
+                    <StatusForm key={editing.id} editing={editing} statuses={project.statuses} save={save} saveKey={saveKey} onClose={closeEditor} />
                   </li>
                 )}
               </ul>
@@ -124,7 +127,8 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
   );
 }
 
-function StatusForm({ editing, statuses, save, onClose }: { editing: Editing; statuses: Status[]; save: UseMutationResult<void, Error, SaveDetails>; onClose: () => void }) {
+function StatusForm({ editing, statuses, save, saveKey, onClose }: { editing: Editing; statuses: Status[]; save: UseMutationResult<void, Error, SaveDetails>; saveKey: string[]; onClose: () => void }) {
+  const queryClient = useQueryClient();
   const status = editing.kind === 'add' ? undefined : editing.status;
   const category = editing.kind === 'add' ? editing.category : editing.status.category;
   const noteId = `${useId()}-note`;
@@ -138,7 +142,8 @@ function StatusForm({ editing, statuses, save, onClose }: { editing: Editing; st
   const colorButtonRef = useRef<HTMLButtonElement>(null);
   const colorRefs = useRef(new Map<StatusColor, HTMLButtonElement>());
   const problem = localError ?? save.error?.message;
-  const isSaving = save.isPending;
+  const isMutating = useIsMutating({ mutationKey: saveKey }) > 0;
+  const isSaving = save.isPending || isMutating;
 
   useEffect(() => {
     if (paletteOpen) colorRefs.current.get(color)?.focus();
@@ -153,7 +158,7 @@ function StatusForm({ editing, statuses, save, onClose }: { editing: Editing; st
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isSaving) return;
+    if (isSaving || queryClient.isMutating({ mutationKey: saveKey }) > 0) return;
     const parsed = statusDetails.safeParse({ name });
     const holder = parsed.success ? statuses.find((one) => one.id !== status?.id && isSameStatusName(one.name, parsed.data.name)) : undefined;
     const error = !parsed.success ? NAME_PROBLEM : holder ? `This project already has a status named “${holder.name}”.` : undefined;

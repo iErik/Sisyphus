@@ -701,12 +701,7 @@ test('shows statuses grouped by category, in the board’s order, with their cou
 
 test('starts a new status with its category’s default color, and Escape cancels it', async () => {
   const { sent } = await openSettings();
-  for (const [category, color] of [
-    ['Not started', 'Gray'],
-    ['Active', 'Yellow'],
-    ['Done', 'Green'],
-    ['Canceled', 'Red'],
-  ] as const) {
+  for (const [category, color] of [['Not started', 'Gray'], ['Active', 'Yellow'], ['Done', 'Green'], ['Canceled', 'Red']] as const) {
     fireEvent.click(addStatusButton(category));
     expect(document.activeElement).toBe(statusName());
     screen.getByRole('button', { name: `Color: ${color}` });
@@ -724,14 +719,10 @@ test('adds a status last in its category, then restores the focus to Add status'
   submitStatusForm();
   await screen.findByText('Testing', { selector: 'li span' });
   const yellow: Status['color'] = 'YELLOW';
-  expect(sent).toEqual([
-    { mutation: 'AddStatus', projectId: 'BLDR', category: 'ACTIVE', name: 'Testing', color: yellow },
-  ]);
+  expect(sent).toEqual([{ mutation: 'AddStatus', projectId: 'BLDR', category: 'ACTIVE', name: 'Testing', color: yellow }]);
   const rows = within(statusGroup('Active')).getAllByRole('listitem');
   expect(rows.at(-1)?.textContent).toContain('Testing0 issues');
-  await waitFor(() => {
-    expect(document.activeElement).toBe(addStatusButton('Active'));
-  });
+  await waitFor(() => { expect(document.activeElement).toBe(addStatusButton('Active')); });
 });
 
 test('closes an open status form without saving when another opens', async () => {
@@ -758,17 +749,12 @@ test('renames a status from its menu without changing its color, and closes unch
   submitStatusForm();
   await screen.findByText('Doing', { selector: 'li span' });
   expect(sent).toEqual([{ mutation: 'ChangeStatus', id: 'progress', name: 'Doing' }]);
-  await waitFor(() => {
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Doing' }));
-  });
-
+  await waitFor(() => { expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Doing' })); });
   openStatusActions('Doing');
   fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
   submitStatusForm();
   expect(screen.queryByLabelText('Status name')).toBeNull();
-  await waitFor(() => {
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Doing' }));
-  });
+  await waitFor(() => { expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Doing' })); });
   expect(sent).toHaveLength(1);
 });
 
@@ -791,9 +777,7 @@ test('changes a status color with the arrow keys in the palette', async () => {
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Color: Purple' }));
   submitStatusForm();
   const purple: Status['color'] = 'PURPLE';
-  await waitFor(() => {
-    expect(sent).toEqual([{ mutation: 'ChangeStatus', id: 'progress', color: purple }]);
-  });
+  await waitFor(() => { expect(sent).toEqual([{ mutation: 'ChangeStatus', id: 'progress', color: purple }]); });
   expect(statusRow('In progress').querySelector('.bg-tile-status-purple')).not.toBeNull();
 });
 
@@ -825,19 +809,13 @@ test('keeps the typed status name when the server is unreachable, and saves on r
   fireEvent.change(statusName(), { target: { value: 'Testing' } });
   submitStatusForm();
   await screen.findByText(/^Can’t reach the server/);
-  expect([statusNote(), statusName().value]).toEqual([
-    'Can’t reach the server. Check that it’s running, then try again.',
-    'Testing',
-  ]);
+  expect([statusNote(), statusName().value]).toEqual(['Can’t reach the server. Check that it’s running, then try again.', 'Testing']);
   submitStatusForm();
   await screen.findByText('Testing', { selector: 'li span' });
   expect(sent).toHaveLength(2);
 });
 
-const thirtyStatuses = (): Status[] => [
-  ...defaultStatuses(),
-  ...Array.from({ length: 24 }, (_, i) => makeStatus(`extra-${i.toString()}`, `Step ${i.toString()}`, 'ACTIVE', 'BLUE', 0)),
-];
+const thirtyStatuses = (): Status[] => [...defaultStatuses(), ...Array.from({ length: 24 }, (_, i) => makeStatus(`extra-${i.toString()}`, `Step ${i.toString()}`, 'ACTIVE', 'BLUE', 0))];
 
 test('disables Add status at 30 statuses', async () => {
   await openSettings({ statuses: thirtyStatuses() });
@@ -853,17 +831,42 @@ test('disables Add status at 30 statuses', async () => {
 });
 
 test('refreshes after hitting the limit of 30 statuses and keeps the typed name', async () => {
-  const { stored } = await openSettings({
-    statuses: thirtyStatuses().slice(0, 29),
-    refusals: [refusal('TOO_MANY_STATUSES', 'A project can have at most 30 statuses.')],
-  });
+  const { stored } = await openSettings({ statuses: thirtyStatuses().slice(0, 29), refusals: [refusal('TOO_MANY_STATUSES', 'A project can have at most 30 statuses.')] });
   fireEvent.click(addStatusButton('Active'));
   fireEvent.change(statusName(), { target: { value: 'One more' } });
   stored.statuses = thirtyStatuses();
   submitStatusForm();
-  await waitFor(() => {
-    expect(addStatusButton('Active').ariaDisabled).toBe('true');
-  });
+  await waitFor(() => { expect(addStatusButton('Active').ariaDisabled).toBe('true'); });
   expect(screen.getByText('Step 23', { selector: 'li span' })).toBeTruthy();
   expect([statusNote(), statusName().value]).toEqual(['A project can have at most 30 statuses.', 'One more']);
+});
+
+test('sends only one status mutation when Save is pressed twice quickly', async () => {
+  const waiting = Promise.withResolvers<object>();
+  const { sent } = await openSettings({ refusals: [waiting.promise] });
+  fireEvent.click(addStatusButton('Active'));
+  fireEvent.change(statusName(), { target: { value: 'Testing' } });
+  const form = statusName().closest('form');
+  if (!form) throw new Error('Expected a status form');
+  act(() => { fireEvent.submit(form); fireEvent.submit(form); });
+  await waitFor(() => { expect(sent).toHaveLength(1); });
+  waiting.resolve(refusal('NOT_ALLOWED', 'Not allowed.'));
+  await screen.findByText('Not allowed.');
+});
+
+test('disables status menu actions while a save is pending', async () => {
+  const waiting = Promise.withResolvers<object>();
+  await openSettings({ refusals: [waiting.promise] });
+  fireEvent.click(addStatusButton('Active'));
+  fireEvent.change(statusName(), { target: { value: 'Testing' } });
+  submitStatusForm();
+  await screen.findByRole('button', { name: 'Saving…' });
+  openStatusActions('In progress');
+  expect(screen.getByRole('menuitem', { name: 'Rename' }).getAttribute('aria-disabled')).toBe('true');
+  expect(screen.getByRole('menuitem', { name: 'Change color' }).getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+  expect(screen.getAllByLabelText('Status name')).toHaveLength(1);
+  expect(statusName().value).toBe('Testing');
+  waiting.resolve(refusal('NOT_ALLOWED', 'Not allowed.'));
+  await screen.findByText('Not allowed.');
 });

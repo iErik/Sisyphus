@@ -204,7 +204,14 @@ test('adds, changes and removes project links and shows them in the project menu
 test('adds, renames and recolors statuses with the keyboard alone, and shows them on the board', async ({ page }) => {
   await createAccount(page);
   await createProject(page, 'Boulder', 'BLDR');
-  await page.goto('/projects/BLDR/settings');
+  await page.goto('/projects/BLDR');
+  const openSettings = async () => {
+    await page.getByRole('button', { name: 'Boulder, project menu' }).click();
+    await page.getByRole('option', { name: /^Project settings/ }).click();
+    await expect(page).toHaveURL('/projects/BLDR/settings');
+  };
+  await page.evaluate(() => { document.body.dataset.kept = 'yes'; });
+  await openSettings();
   const { keyboard } = page;
   const focused = page.locator(':focus');
   await expect(page.getByRole('heading', { name: 'Statuses' })).toBeVisible();
@@ -235,13 +242,15 @@ test('adds, renames and recolors statuses with the keyboard alone, and shows the
   await expect(testingRow).toContainText('0 issues');
   await expect(focused).toHaveAccessibleName('Add status');
 
-  await page.goto('/projects/BLDR');
+  await page.goBack();
+  await expect(page).toHaveURL('/projects/BLDR');
+  expect(await page.evaluate(() => document.body.dataset.kept)).toBe('yes');
   const testingColumn = page.getByRole('heading', { name: /Testing/ });
   await expect(testingColumn).toBeVisible();
   await expect(testingColumn.locator('.bg-tile-status-orange')).toHaveCount(1);
 
   // Rename it from the menu, without saving a color change.
-  await page.goto('/projects/BLDR/settings');
+  await openSettings();
   await page.getByRole('button', { name: 'Actions for Testing' }).focus();
   await keyboard.press('Enter');
   await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
@@ -273,7 +282,8 @@ test('adds, renames and recolors statuses with the keyboard alone, and shows the
   await expect(testedRow.locator('.bg-tile-status-pink')).toHaveCount(1);
   await expectAccessible(page);
 
-  await page.goto('/projects/BLDR');
+  await page.goBack();
+  await expect(page).toHaveURL('/projects/BLDR');
   const testedColumn = page.getByRole('heading', { name: /Tested/ });
   await expect(testedColumn).toBeVisible();
   await expect(testedColumn.locator('.bg-tile-status-pink')).toHaveCount(1);

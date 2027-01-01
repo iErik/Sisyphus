@@ -46,7 +46,7 @@ type Documents = {
     "\n  query ProjectSettings($prefix: String!) {\n    project(prefix: $prefix) {\n      ...ProjectSettingsFields\n    }\n  }\n": typeof types.ProjectSettingsDocument,
     "\n  query ResetLinks {\n    resetLinks {\n      id\n      email\n      expiresAt\n    }\n  }\n": typeof types.ResetLinksDocument,
     "\n  query ServerInfo {\n    server {\n      version\n      sourceUrl\n    }\n  }\n": typeof types.ServerInfoDocument,
-    "\n  fragment StatusFields on Status {\n    id\n    name\n    category\n    color\n    isBacklog\n    issueCount\n  }\n": typeof types.StatusFieldsFragmentDoc,
+    "fragment StatusFields on Status { id name category color isBacklog issueCount }": typeof types.StatusFieldsFragmentDoc,
     "\n  mutation AddStatus($projectId: ID!, $category: StatusCategory!, $name: String!, $color: StatusColor) {\n    addStatus(projectId: $projectId, category: $category, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n": typeof types.AddStatusDocument,
     "\n  mutation ChangeStatus($id: ID!, $name: String, $color: StatusColor) {\n    changeStatus(id: $id, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n": typeof types.ChangeStatusDocument,
 };
@@ -82,7 +82,7 @@ const documents: Documents = {
     "\n  query ProjectSettings($prefix: String!) {\n    project(prefix: $prefix) {\n      ...ProjectSettingsFields\n    }\n  }\n": types.ProjectSettingsDocument,
     "\n  query ResetLinks {\n    resetLinks {\n      id\n      email\n      expiresAt\n    }\n  }\n": types.ResetLinksDocument,
     "\n  query ServerInfo {\n    server {\n      version\n      sourceUrl\n    }\n  }\n": types.ServerInfoDocument,
-    "\n  fragment StatusFields on Status {\n    id\n    name\n    category\n    color\n    isBacklog\n    issueCount\n  }\n": types.StatusFieldsFragmentDoc,
+    "fragment StatusFields on Status { id name category color isBacklog issueCount }": types.StatusFieldsFragmentDoc,
     "\n  mutation AddStatus($projectId: ID!, $category: StatusCategory!, $name: String!, $color: StatusColor) {\n    addStatus(projectId: $projectId, category: $category, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n": types.AddStatusDocument,
     "\n  mutation ChangeStatus($id: ID!, $name: String, $color: StatusColor) {\n    changeStatus(id: $id, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n": types.ChangeStatusDocument,
 };
@@ -214,7 +214,7 @@ export function graphql(source: "\n  query ServerInfo {\n    server {\n      ver
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment StatusFields on Status {\n    id\n    name\n    category\n    color\n    isBacklog\n    issueCount\n  }\n"): typeof import('./graphql').StatusFieldsFragmentDoc;
+export function graphql(source: "fragment StatusFields on Status { id name category color isBacklog issueCount }"): typeof import('./graphql').StatusFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
