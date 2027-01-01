@@ -147,6 +147,14 @@ export type RemoveProjectLinkMutationVariables = Exact<{
 
 export type RemoveProjectLinkMutation = { removeProjectLink: { id: string } };
 
+export type MoveProjectLinkMutationVariables = Exact<{
+  id: string | number;
+  below?: string | number | null | undefined;
+}>;
+
+
+export type MoveProjectLinkMutation = { moveProjectLink: { id: string } };
+
 export type ChangeMyEmailMutationVariables = Exact<{
   email: string;
   currentPassword: string;
@@ -463,6 +471,13 @@ export const RemoveProjectLinkDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<RemoveProjectLinkMutation, RemoveProjectLinkMutationVariables>;
+export const MoveProjectLinkDocument = new TypedDocumentString(`
+    mutation MoveProjectLink($id: ID!, $below: ID) {
+  moveProjectLink(id: $id, below: $below) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<MoveProjectLinkMutation, MoveProjectLinkMutationVariables>;
 export const ChangeMyEmailDocument = new TypedDocumentString(`
     mutation ChangeMyEmail($email: String!, $currentPassword: String!) {
   changeMyEmail(email: $email, currentPassword: $currentPassword) {

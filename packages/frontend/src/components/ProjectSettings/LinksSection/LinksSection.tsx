@@ -7,6 +7,7 @@ import { graphql } from '../../../graphql/index.ts';
 import { RequestError, useApi } from '../../../utils/api.ts';
 import { PROJECTS_KEY, updateProjectLinks, type ProjectLink, type ProjectSettings } from '../../../utils/projects.ts';
 import { Button } from '../../Button/Button.tsx';
+import { DragSortHandle, DragSortItem, DragSortList } from '../../DragSort/DragSort.tsx';
 import { Icon } from '../../Icon/Icon.tsx';
 import { LinkLabel } from '../../LinkLabel/LinkLabel.tsx';
 import { Notice } from '../../Notice/Notice.tsx';
@@ -17,11 +18,14 @@ import { Tooltip } from '../../Tooltip/Tooltip.tsx';
 const AddProjectLink = graphql(`mutation AddProjectLink($projectId: ID!, $url: String!, $name: String) { addProjectLink(projectId: $projectId, url: $url, name: $name) { id name url } }`);
 const ChangeProjectLink = graphql(`mutation ChangeProjectLink($id: ID!, $url: String, $name: String) { changeProjectLink(id: $id, url: $url, name: $name) { id name url } }`);
 const RemoveProjectLink = graphql(`mutation RemoveProjectLink($id: ID!) { removeProjectLink(id: $id) { id } }`);
+const MoveProjectLink = graphql(`mutation MoveProjectLink($id: ID!, $below: ID) { moveProjectLink(id: $id, below: $below) { id } }`);
 
 const ITEM_LOOK = 'rounded-2xl px-3.5 py-2.75 outline-none data-highlighted:bg-menu-highlight';
 const LIMIT_NOTE = `A project can have at most ${PROJECT_LINK_LIMITS.perProject.toString()} links.`;
 const LINK_GONE = 'This link is no longer there.';
+const labelOfLink = (link: ProjectLink) => link.name ?? projectLinkHost(link.url);
 type LinkChange = { id: string; url?: string; name?: string } | { url: string; name?: string };
+type MoveLink = { id: string; below: string | null; previous: ProjectLink[] };
 
 /** The links of a project, shown in its menu. Each change saves on its own, without "Save changes". */
 export function LinksSection({ project, canChange }: { project: ProjectSettings; canChange: boolean }) {
@@ -34,9 +38,10 @@ export function LinksSection({ project, canChange }: { project: ProjectSettings;
   const editorRef = useRef<HTMLLIElement>(null);
   const actions = useRef(new Map<string, HTMLButtonElement>());
   const removedFocus = useRef<string | undefined>(undefined);
+  const orderBeforeLift = useRef<ProjectLink[] | undefined>(undefined);
   const isFull = project.links.length >= PROJECT_LINK_LIMITS.perProject;
   const reloadIfStale = (error: Error) => {
-    if (error instanceof RequestError && (error.code === 'NOT_FOUND' || error.code === 'TOO_MANY_LINKS')) {
+    if (error instanceof RequestError && (error.code === 'NOT_FOUND' || error.code === 'PLACE_GONE' || error.code === 'TOO_MANY_LINKS')) {
       void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
     }
   };
@@ -81,6 +86,18 @@ export function LinksSection({ project, canChange }: { project: ProjectSettings;
       reloadIfStale(error);
     },
   });
+  const move = useMutation({
+    mutationFn: async ({ id, below }: MoveLink) => {
+      await api.query(MoveProjectLink, { id, below });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
+    },
+    onError: (error, { previous }) => {
+      updateProjectLinks(queryClient, project, () => previous, false);
+      reloadIfStale(error);
+    },
+  });
   useLayoutEffect(() => {
     if (!removedFocus.current || project.links.some(({ id }) => id === removedFocus.current)) return;
     removedFocus.current = undefined;
@@ -94,6 +111,22 @@ export function LinksSection({ project, canChange }: { project: ProjectSettings;
     setEditing(link ? { link } : {});
   };
   const cannotAdd = isFull || save.isPending;
+  const cannotMove = editing !== undefined || save.isPending || remove.isPending || move.isPending;
+  const moveLink = (next: ProjectLink[], moved: ProjectLink, below: string | null) => {
+    if (cannotMove) return;
+    const previous = orderBeforeLift.current ?? project.links;
+    orderBeforeLift.current = undefined;
+    move.reset();
+    updateProjectLinks(queryClient, project, () => next, false);
+    move.mutate({ id: moved.id, below, previous });
+  };
+  const cancelMove = () => {
+    const previous = orderBeforeLift.current;
+    orderBeforeLift.current = undefined;
+    if (!previous) return;
+    const unchanged = project.links.length === previous.length && project.links.every((link, index) => link.id === previous[index]?.id);
+    if (!unchanged) updateProjectLinks(queryClient, project, () => previous, false);
+  };
   const action = canChange && (
     <>
       <Tooltip text={LIMIT_NOTE} isNeeded={() => isFull}>
@@ -112,28 +145,54 @@ export function LinksSection({ project, canChange }: { project: ProjectSettings;
       {rows.length === 0 && !isAdding ? (
         <p className="py-2 text-muted">{canChange ? 'No links yet. Add a design file, a repository or any other page.' : 'No links yet.'}</p>
       ) : (
-        <ul className="grid gap-0.5">
-          {rows.map((link) =>
-            canChange && editedLink?.id === link.id ? (
-              <li key={link.id} ref={editorRef} className="py-2"><LinkForm link={editedLink} isMissing={missingLink !== undefined} save={save} onClose={closeEditor} /></li>
-            ) : (
-              <li key={link.id} className="flex h-11 items-center gap-2">
-                <a href={link.url} target="_blank" rel="noopener noreferrer" className="flex h-11 min-w-0 flex-1 items-center gap-3 rounded-2xl px-2 outline-primary hover:bg-plain-button-hovered focus-visible:outline-2"><LinkLabel link={link} /></a>
-                {canChange && (
-                  <DropdownMenu.Root modal={false}>
-                    <DropdownMenu.Trigger ref={(button) => { if (button) actions.current.set(link.id, button); else actions.current.delete(link.id); }} aria-label={`Actions for ${link.name ?? projectLinkHost(link.url)}`} className="grid size-8 shrink-0 place-items-center rounded-full text-muted outline-primary hover:bg-plain-button-hovered focus-visible:outline-2 data-[state=open]:bg-plain-button-hovered"><Icon name="more" /></DropdownMenu.Trigger>
-                    <DropdownMenu.Content align="end" alignOffset={4} className="z-10 grid w-44 gap-0.5 rounded-3xl border border-menu-line bg-menu p-2 shadow-menu outline-none">
-                      <DropdownMenu.Item disabled={save.isPending} className={ITEM_LOOK} onSelect={() => { openEditor(link); }}>Change</DropdownMenu.Item>
-                      <DropdownMenu.Item disabled={remove.isPending} className={ITEM_LOOK} onSelect={() => { if (!remove.isPending) remove.mutate(link.id); }}>{remove.isPending && remove.variables === link.id ? 'Removing…' : 'Remove'}</DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Root>
-                )}
-              </li>
-            ),
+        <DragSortList
+          items={project.links}
+          labelOf={labelOfLink}
+          kind="link"
+          onMove={moveLink}
+          onDragStart={() => {
+            orderBeforeLift.current = project.links;
+          }}
+          onDragCancel={cancelMove}
+        >
+          {() => (
+            <ul className="grid gap-0.5">
+              {rows.map((link) => {
+                if (canChange && editedLink?.id === link.id) {
+                  return <li key={link.id} ref={editorRef} className="py-2"><LinkForm link={editedLink} isMissing={missingLink !== undefined} save={save} onClose={closeEditor} /></li>;
+                }
+                const content = (
+                  <>
+                    <a href={link.url} target="_blank" rel="noopener noreferrer" className="flex h-11 min-w-0 flex-1 items-center gap-3 rounded-2xl px-2 outline-primary hover:bg-plain-button-hovered focus-visible:outline-2"><LinkLabel link={link} /></a>
+                    {canChange && (
+                      <DropdownMenu.Root modal={false}>
+                        <DropdownMenu.Trigger ref={(button) => { if (button) actions.current.set(link.id, button); else actions.current.delete(link.id); }} aria-label={`Actions for ${labelOfLink(link)}`} className="grid size-8 shrink-0 place-items-center rounded-full text-muted outline-primary hover:bg-plain-button-hovered focus-visible:outline-2 data-[state=open]:bg-plain-button-hovered"><Icon name="more" /></DropdownMenu.Trigger>
+                        <DropdownMenu.Content align="end" alignOffset={4} className="z-10 grid w-44 gap-0.5 rounded-3xl border border-menu-line bg-menu p-2 shadow-menu outline-none">
+                          <DropdownMenu.Item disabled={save.isPending} className={ITEM_LOOK} onSelect={() => { openEditor(link); }}>Change</DropdownMenu.Item>
+                          <DropdownMenu.Item disabled={remove.isPending} className={ITEM_LOOK} onSelect={() => { if (!remove.isPending) remove.mutate(link.id); }}>{remove.isPending && remove.variables === link.id ? 'Removing…' : 'Remove'}</DropdownMenu.Item>
+                        </DropdownMenu.Content>
+                      </DropdownMenu.Root>
+                    )}
+                  </>
+                );
+                if (!canChange) return <li key={link.id} className="flex h-11 items-center gap-2">{content}</li>;
+                return (
+                  <DragSortItem key={link.id} id={link.id} disabled={cannotMove}>
+                    {({ setNodeRef, style, isDragging, handle }) => (
+                      <li ref={setNodeRef} style={style} className={`flex h-11 items-center gap-2 ${isDragging ? 'relative z-10 rounded-2xl bg-card shadow-menu' : ''}`}>
+                        <DragSortHandle {...handle} label={labelOfLink(link)} disabled={cannotMove} />
+                        {content}
+                      </li>
+                    )}
+                  </DragSortItem>
+                );
+              })}
+              {isAdding && <li ref={editorRef} className="py-2"><LinkForm isFull={isFull} save={save} onClose={closeEditor} /></li>}
+            </ul>
           )}
-          {isAdding && <li ref={editorRef} className="py-2"><LinkForm isFull={isFull} save={save} onClose={closeEditor} /></li>}
-        </ul>
+        </DragSortList>
       )}
+      {move.error && <div className="mt-3"><Notice kind="error" message={move.error.message} /></div>}
       {remove.error && <div className="mt-3"><Notice kind="error" message={remove.error.message} /></div>}
     </PageSection>
   );

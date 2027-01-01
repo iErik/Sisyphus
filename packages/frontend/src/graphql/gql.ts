@@ -28,6 +28,7 @@ type Documents = {
     "mutation AddProjectLink($projectId: ID!, $url: String!, $name: String) { addProjectLink(projectId: $projectId, url: $url, name: $name) { id name url } }": typeof types.AddProjectLinkDocument,
     "mutation ChangeProjectLink($id: ID!, $url: String, $name: String) { changeProjectLink(id: $id, url: $url, name: $name) { id name url } }": typeof types.ChangeProjectLinkDocument,
     "mutation RemoveProjectLink($id: ID!) { removeProjectLink(id: $id) { id } }": typeof types.RemoveProjectLinkDocument,
+    "mutation MoveProjectLink($id: ID!, $below: ID) { moveProjectLink(id: $id, below: $below) { id } }": typeof types.MoveProjectLinkDocument,
     "\n  mutation ChangeMyEmail($email: String!, $currentPassword: String!) {\n    changeMyEmail(email: $email, currentPassword: $currentPassword) {\n      name\n      email\n    }\n  }\n": typeof types.ChangeMyEmailDocument,
     "\n  mutation ChangeMyPassword($newPassword: String!, $currentPassword: String!) {\n    changeMyPassword(newPassword: $newPassword, currentPassword: $currentPassword) {\n      email\n    }\n  }\n": typeof types.ChangeMyPasswordDocument,
     "\n  mutation ChangeMyName($name: String!) {\n    changeMyName(name: $name) {\n      name\n      email\n    }\n  }\n": typeof types.ChangeMyNameDocument,
@@ -61,6 +62,7 @@ const documents: Documents = {
     "mutation AddProjectLink($projectId: ID!, $url: String!, $name: String) { addProjectLink(projectId: $projectId, url: $url, name: $name) { id name url } }": types.AddProjectLinkDocument,
     "mutation ChangeProjectLink($id: ID!, $url: String, $name: String) { changeProjectLink(id: $id, url: $url, name: $name) { id name url } }": types.ChangeProjectLinkDocument,
     "mutation RemoveProjectLink($id: ID!) { removeProjectLink(id: $id) { id } }": types.RemoveProjectLinkDocument,
+    "mutation MoveProjectLink($id: ID!, $below: ID) { moveProjectLink(id: $id, below: $below) { id } }": types.MoveProjectLinkDocument,
     "\n  mutation ChangeMyEmail($email: String!, $currentPassword: String!) {\n    changeMyEmail(email: $email, currentPassword: $currentPassword) {\n      name\n      email\n    }\n  }\n": types.ChangeMyEmailDocument,
     "\n  mutation ChangeMyPassword($newPassword: String!, $currentPassword: String!) {\n    changeMyPassword(newPassword: $newPassword, currentPassword: $currentPassword) {\n      email\n    }\n  }\n": types.ChangeMyPasswordDocument,
     "\n  mutation ChangeMyName($name: String!) {\n    changeMyName(name: $name) {\n      name\n      email\n    }\n  }\n": types.ChangeMyNameDocument,
@@ -133,6 +135,10 @@ export function graphql(source: "mutation ChangeProjectLink($id: ID!, $url: Stri
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "mutation RemoveProjectLink($id: ID!) { removeProjectLink(id: $id) { id } }"): typeof import('./graphql').RemoveProjectLinkDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "mutation MoveProjectLink($id: ID!, $below: ID) { moveProjectLink(id: $id, below: $below) { id } }"): typeof import('./graphql').MoveProjectLinkDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

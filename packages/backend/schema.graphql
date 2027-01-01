@@ -306,6 +306,15 @@ type Mutation {
   ): Issue!
 
   """
+  Moves a link within its project’s list. Only for admins. Fails with `PLACE_GONE` if the link in `below` was removed, and with `PROJECT_ARCHIVED` in an archived project.
+  """
+  moveProjectLink(
+    """The link to land directly under. The top of the list if left out."""
+    below: ID
+    id: ID!
+  ): ProjectLink!
+
+  """
   Removes a link from its project. Only for admins. Fails with `NOT_FOUND` or `PROJECT_ARCHIVED`.
   """
   removeProjectLink(id: ID!): ProjectLink!
