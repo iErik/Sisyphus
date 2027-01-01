@@ -1,18 +1,21 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { issues, partOf, status, type FakeStatus } from '../../testing/issues.ts';
+import { endOfStatus, mockIntersectionObserver } from '../../testing/intersection-observer.ts';
 import { ADA, mockFetch, openApp, project, readQuery } from '../../testing/open-app.tsx';
 import { answerProjects } from '../../testing/projects.ts';
 
 const fetchMock = mockFetch();
 const BOULDER = project('Boulder', 'BLDR');
 const scrollIntoView = vi.fn();
+let intersection: ReturnType<typeof mockIntersectionObserver>;
 
 beforeEach(() => {
   localStorage.clear();
   // jsdom has no layout.
   Element.prototype.scrollIntoView = scrollIntoView;
   scrollIntoView.mockReset();
+  intersection = mockIntersectionObserver();
   // Most of these tests are about the list. The board has its own.
   for (const id of ['BLDR', 'LAB']) localStorage.setItem(`sisyphus.project-view.${id}`, 'list');
 });
@@ -71,7 +74,16 @@ test('says why the project can’t load, and can try again', async () => {
   expect(screen.queryByText('This page isn’t loaded yet')).toBeNull();
 });
 
-const MORE = 'Show more issues in To do';
+const retryName = (name = 'To do') => `Try again loading more issues in ${name}`;
+const loadMore = (name = 'To do') => {
+  intersection.show(endOfStatus(name));
+};
+/** Lets the render after a load finish, so that the end is watched again. */
+const waitForLoadToFinish = async (name = 'To do') => {
+  await waitFor(() => {
+    expect(screen.queryByText(`Loading more issues in ${name}…`)).toBeNull();
+  });
+};
 const refusal = (code: string) => ({ errors: [{ message: 'Refused', extensions: { code } }] });
 
 /** Opens Boulder with these statuses. The next requests for more issues get these answers first. */
@@ -207,41 +219,55 @@ test('switches to the list and collapses groups also when the browser stores not
   expect(group('To do').ariaExpanded).toBe('false');
 });
 
-test('shows more issues until there are no others, and moves the focus to the first new one', async () => {
+test('shows more issues as the end comes into view, until there are no others', async () => {
   const { asked } = await openList([status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5, 6, 7))]);
   expect(rowsOf('To do')).toEqual(ids(1, 2, 3));
   fireEvent.click(group('To do'));
-  expect(screen.queryByRole('button', { name: MORE })).toBeNull();
+  expect(endOfStatus('To do')).toBeNull();
   fireEvent.click(group('To do'));
-  for (const [first, last] of [[4, 6], [7, 7]] as const) {
-    const button = screen.getByRole('button', { name: MORE });
-    button.focus();
-    fireEvent.click(button);
-    fireEvent.click(button);
-    await screen.findByText(`Push ${String(last)}`);
-    await waitFor(() => {
-      expect(document.activeElement?.textContent).toContain(`Push ${String(first)}`);
-    });
-  }
-  expect(screen.queryByRole('button', { name: MORE })).toBeNull();
+  loadMore();
+  await screen.findByText('Push 6');
+  expect(rowsOf('To do')).toEqual(ids(1, 2, 3, 4, 5, 6));
+  expect(document.activeElement).toBe(document.body);
+  await waitForLoadToFinish();
+  loadMore();
+  await screen.findByText('Push 7');
+  expect(rowsOf('To do')).toEqual(ids(1, 2, 3, 4, 5, 6, 7));
+  await waitForLoadToFinish();
+  expect(endOfStatus('To do')).toBeNull();
   expect(asked).toEqual(['3', '6']);
+});
+
+test('shows two placeholder rows while the list loads more', async () => {
+  const late = Promise.withResolvers<object>();
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
+  await openList([todo], [late.promise]);
+  loadMore();
+  await screen.findByText('Loading more issues in To do…');
+  const placeholders = () => document.querySelectorAll('[aria-hidden="true"] > div.flex.h-10');
+  expect(placeholders()).toHaveLength(2);
+  late.resolve({ data: { status: partOf(todo, '3') } });
+  await screen.findByText('Push 4');
+  await waitForLoadToFinish();
+  expect(placeholders()).toHaveLength(0);
 });
 
 test('says why more issues can’t load, keeps the others, and can try again', async () => {
   await openList([status('To do', 'NOT_STARTED', issues(1, 2, 3, 4))], [refusal('INTERNAL_SERVER_ERROR')]);
-  fireEvent.click(screen.getByRole('button', { name: MORE }));
+  loadMore();
   await screen.findByRole('alert');
   expect(rowsOf('To do')).toEqual(ids(1, 2, 3));
-  fireEvent.click(screen.getByRole('button', { name: MORE }));
+  fireEvent.click(screen.getByRole('button', { name: retryName() }));
   await screen.findByText('Push 4');
   expect(screen.queryByRole('alert')).toBeNull();
+  expect(document.activeElement?.textContent).toContain('Push 4');
 });
 
 test('starts over when the order changed, so that no issue is missing or there twice', async () => {
   const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
   const { asked } = await openList([todo], [refusal('ORDER_CHANGED')]);
   todo.issues = issues(4, 1, 2, 3);
-  fireEvent.click(screen.getByRole('button', { name: MORE }));
+  loadMore();
   await waitFor(() => {
     expect(rowsOf('To do')).toEqual(ids(4, 1, 2, 3));
   });
@@ -255,7 +281,7 @@ test('gives up when the order keeps changing', async () => {
     [status('To do', 'NOT_STARTED', issues(1, 2, 3, 4))],
     [changed, first, changed, first, changed],
   );
-  fireEvent.click(screen.getByRole('button', { name: MORE }));
+  loadMore();
   await screen.findByRole('alert');
   expect(asked).toHaveLength(5);
 });
@@ -263,7 +289,7 @@ test('gives up when the order keeps changing', async () => {
 test('keeps a group as long as it was when the page refreshes', async () => {
   const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5, 6, 7));
   await openList([todo]);
-  fireEvent.click(screen.getByRole('button', { name: MORE }));
+  loadMore();
   await screen.findByText('Push 6');
   todo.issues = issues(8, 1, 2, 3, 4, 5, 6, 7);
   refresh();
@@ -277,14 +303,14 @@ test('keeps the new issues when a refresh that started earlier answers later', a
   const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5, 6, 7));
   const answers: (object | Promise<object>)[] = [];
   const { asked } = await openList([todo], answers);
-  fireEvent.click(screen.getByRole('button', { name: MORE }));
+  loadMore();
   await screen.findByText('Push 6');
   answers.push(late.promise);
   refresh();
   await waitFor(() => {
     expect(asked).toHaveLength(2);
   });
-  fireEvent.click(screen.getByRole('button', { name: MORE }));
+  loadMore();
   await screen.findByText('Push 7');
   late.resolve({ data: { status: partOf(todo, '3') } });
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -295,19 +321,25 @@ test('leaves the focus where someone moved it while more issues load', async () 
   const late = Promise.withResolvers<object>();
   const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5, 6, 7));
   await openList([todo], [late.promise]);
-  fireEvent.click(screen.getByRole('button', { name: MORE }));
+  loadMore();
   group('To do').focus();
   late.resolve({ data: { status: partOf(todo, '3') } });
   await screen.findByText('Push 4');
-  await screen.findByText('Show more');
+  await waitFor(() => {
+    expect(endOfStatus('To do')).not.toBeNull();
+  });
   expect(document.activeElement).toBe(group('To do'));
 });
 
-test('moves the focus to the heading when there turn out to be no others, and never later', async () => {
+test('moves the focus to the heading when a retry finds no others, and never later', async () => {
   const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
-  await openList([todo], [refusal('ORDER_CHANGED')]);
+  const answers = [refusal('INTERNAL_SERVER_ERROR')];
+  await openList([todo], answers);
+  loadMore();
+  await screen.findByRole('alert');
   todo.issues = issues(1, 2);
-  const button = screen.getByRole('button', { name: MORE });
+  answers.push(refusal('ORDER_CHANGED'));
+  const button = screen.getByRole('button', { name: retryName() });
   button.focus();
   fireEvent.click(button);
   await waitFor(() => {
@@ -325,7 +357,7 @@ test('leaves the focus alone if someone collapsed the group while more issues lo
   const late = Promise.withResolvers<object>();
   const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
   await openList([todo], [late.promise]);
-  fireEvent.click(screen.getByRole('button', { name: MORE }));
+  loadMore();
   fireEvent.click(group('To do'));
   late.resolve({ data: { status: partOf(todo, '3') } });
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -338,18 +370,20 @@ test('leaves the focus alone if someone collapsed the group while more issues lo
 test('forgets the error once a refresh leaves no others', async () => {
   const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
   await openList([todo], [refusal('INTERNAL_SERVER_ERROR')]);
-  fireEvent.click(screen.getByRole('button', { name: MORE }));
+  loadMore();
   await screen.findByRole('alert');
   todo.issues = issues(1, 2);
   refresh();
   await waitFor(() => {
-    expect(screen.queryByRole('button', { name: MORE })).toBeNull();
+    expect(screen.queryByRole('button', { name: retryName() })).toBeNull();
   });
   expect(screen.queryByRole('alert')).toBeNull();
   // Not even once there are others again.
   todo.issues = issues(1, 2, 3, 4, 5);
   refresh();
-  await screen.findByRole('button', { name: MORE });
+  await waitFor(() => {
+    expect(endOfStatus('To do')).not.toBeNull();
+  });
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -357,7 +391,7 @@ test('keeps what a refresh changed while more issues load', async () => {
   const late = Promise.withResolvers<object>();
   const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
   await openList([todo], [late.promise]);
-  fireEvent.click(screen.getByRole('button', { name: MORE }));
+  loadMore();
   const [first, ...others] = todo.issues;
   if (first) todo.issues = [{ ...first, title: 'Renamed' }, ...others];
   refresh();

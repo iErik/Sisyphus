@@ -7,6 +7,7 @@ import { createIssue, createProject } from './projects.ts';
 
 const dialog = (page: Page, id: string) => page.getByRole('dialog', { name: `Issue ${id}` });
 const panel = (page: Page) => page.getByRole('region', { name: /^Issue/ });
+const column = (page: Page, name: string) => page.getByRole('region', { name: new RegExp(`^${name}`) });
 
 const boxOf = async (element: Locator) => {
   const box = await element.boundingBox();
@@ -174,8 +175,8 @@ test('keeps an open card in view when it loads later and when the window narrows
   const card = page.locator('#BLDR-1');
   await expect(card).toHaveCount(0);
   // Loading the rest of the column adds the open card without changing openId.
-  await page.getByRole('button', { name: 'Show more issues in Done' }).evaluate((button) => {
-    (button as HTMLButtonElement).click();
+  await column(page, 'Done').getByRole('group').evaluate((group) => {
+    group.scrollTo(0, group.scrollHeight);
   });
   await expect(card).toHaveCount(1);
   const expectInView = async () => {

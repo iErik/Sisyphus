@@ -1,7 +1,7 @@
 import { useId, useRef } from 'react';
 import type { StatusWithIssues } from '../../../../utils/issues.ts';
 import { COLUMN_PROPS } from '../../../../utils/row-keys.ts';
-import { ShowMore } from '../../ShowMore/ShowMore.tsx';
+import { LoadMore } from '../../LoadMore/LoadMore.tsx';
 import { StatusTile } from '../../StatusTile/StatusTile.tsx';
 import { IssueCard } from '../IssueCard/IssueCard.tsx';
 
@@ -47,7 +47,13 @@ export function BoardColumn({ status, prefix, tabStop }: BoardColumnProps) {
             ))}
           </ul>
         )}
-        <ShowMore status={status} prefix={prefix} listRef={listRef} fallbackRef={cardsRef} />
+        <LoadMore
+          status={status}
+          variant="board"
+          listRef={listRef}
+          fallbackRef={cardsRef}
+          rootRef={cardsRef}
+        />
       </div>
     </section>
   );

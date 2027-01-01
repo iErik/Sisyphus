@@ -1,5 +1,6 @@
 import { isIssuePrefix } from '@sisyphus/shared';
-import { notifyManager, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+import { notifyManager, queryOptions, useQueryClient } from '@tanstack/react-query';
+import { createContext, use, useCallback, useMemo, useRef, useState } from 'react';
 import type { ProjectIssuesQuery } from '../graphql/graphql.ts';
 import { graphql } from '../graphql/index.ts';
 import { RequestError, useApi, type Api } from './api.ts';
@@ -59,7 +60,7 @@ export type ListedIssue = StatusWithIssues['issues']['issues'][number];
 const MAX_TRIES = 3;
 
 /**
- * The statuses of a project in the board's order, with their issues. After "Show more", a refresh loads
+ * The statuses of a project in the board's order, with their issues. After more were loaded, a refresh loads
  * as many as before, so that nothing disappears while someone reads.
  */
 export function issuesQuery(api: Api, prefix: string) {
@@ -79,49 +80,101 @@ export function issuesQuery(api: Api, prefix: string) {
   });
 }
 
+/** How many issues a status had before a load and after it. */
+export interface LoadedMore {
+  before: number;
+  after: number;
+}
+export interface LoadMoreState {
+  isLoading: boolean;
+  error: Error | null;
+}
+/** Loads the next issues of each status, and tells how each load is going. */
+export interface LoadMoreControl {
+  stateOf: (statusId: string) => LoadMoreState;
+  /** Loads the next issues of a status once, however often someone asks. Missing when there is nothing to load. */
+  load: (statusId: string) => Promise<LoadedMore | undefined>;
+  clearError: (statusId: string) => void;
+}
+const NOT_LOADING: LoadMoreState = { isLoading: false, error: null };
+export const LoadMoreContext = createContext<LoadMoreControl | undefined>(undefined);
+export function useLoadMore(): LoadMoreControl {
+  const control = use(LoadMoreContext);
+  if (!control) throw new Error('useLoadMore needs a LoadMoreContext around it');
+  return control;
+}
+
 /**
- * Loads the next issues of a status, and adds them to the others. `start` does it once, however often
- * someone asks. Its variables say how many issues there were before.
+ * One controller for the board and the list, so that both, and later the large window, share which
+ * status is loading and what failed.
  */
-export function useMoreIssues(prefix: string, { id, issues }: StatusWithIssues) {
+export function useLoadMoreLoader(prefix: string): LoadMoreControl {
   const api = useApi();
   const queryClient = useQueryClient();
   const { queryKey } = issuesQuery(api, prefix);
-  const mutationKey = ['more-issues', id];
-  const find = () => queryClient.getQueryData(queryKey)?.statuses.find((status) => status.id === id);
+  const [states, setStates] = useState<Record<string, LoadMoreState>>({});
+  const inFlight = useRef(new Map<string, Promise<LoadedMore | undefined>>());
+  const find = useCallback(
+    (statusId: string) => queryClient.getQueryData<ProjectIssues>(queryKey)?.statuses.find(({ id }) => id === statusId),
+    [queryClient, queryKey],
+  );
+  const update = useCallback((statusId: string, change: Partial<LoadMoreState>) => {
+    setStates((last) => {
+      const before = last[statusId] ?? NOT_LOADING;
+      const after = { ...before, ...change };
+      return after.isLoading === before.isLoading && after.error === before.error ? last : { ...last, [statusId]: after };
+    });
+  }, []);
 
-  const mutation = useMutation({
-    mutationKey,
-    mutationFn: async (before: number) => {
-      let status = find();
-      let longer = status;
-      while (status) {
-        longer = await loadUntil(api, status, before + 1);
-        const latest = find();
-        if (latest === status) break;
-        // A refresh finished meanwhile. What it brought is newer than what these were added to.
-        status = latest;
-      }
-      if (!longer) return;
-      const added = longer;
-      queryClient.setQueryData(
-        queryKey,
-        (old) => old && { ...old, statuses: old.statuses.map((one) => (one.id === id ? added : one)) },
-      );
-      // A refresh that is still on its way would only bring back the shorter one, so it starts again.
-      if (queryClient.isFetching({ queryKey }) > 0) void queryClient.invalidateQueries({ queryKey });
-      // Succeeds only once the page shows them, because it then moves the focus there.
-      await new Promise<void>((resolve) => {
-        notifyManager.schedule(resolve);
-      });
+  const load = useCallback(
+    (statusId: string): Promise<LoadedMore | undefined> => {
+      const pending = inFlight.current.get(statusId);
+      if (pending) return pending;
+      const first = find(statusId);
+      if (!first || first.issues.next === null) return Promise.resolve(undefined);
+      const before = first.issues.issues.length;
+      update(statusId, { isLoading: true, error: null });
+      const run = (async () => {
+        try {
+          let status = find(statusId);
+          let longer = status;
+          while (status) {
+            longer = await loadUntil(api, status, before + 1);
+            const latest = find(statusId);
+            if (!latest) {
+              longer = undefined;
+              break;
+            }
+            if (latest === status) break;
+            // A refresh finished meanwhile. What it brought is newer than what these were added to.
+            status = latest;
+          }
+          if (!longer) return undefined;
+          const added = longer;
+          queryClient.setQueryData(queryKey, (old) => old && { ...old, statuses: old.statuses.map((one) => (one.id === statusId ? added : one)) });
+          // A refresh that is still on its way would only bring back the shorter one, so it starts again.
+          if (queryClient.isFetching({ queryKey }) > 0) void queryClient.invalidateQueries({ queryKey });
+          // Done only once the page shows them, because a caller may move the focus there.
+          await new Promise<void>((resolve) => {
+            notifyManager.schedule(resolve);
+          });
+          return { before, after: added.issues.issues.length };
+        } catch (error) {
+          update(statusId, { error: error instanceof Error ? error : new Error(String(error)) });
+          return undefined;
+        } finally {
+          inFlight.current.delete(statusId);
+          update(statusId, { isLoading: false });
+        }
+      })();
+      inFlight.current.set(statusId, run);
+      return run;
     },
-  });
-  return {
-    ...mutation,
-    start: () => {
-      if (queryClient.isMutating({ mutationKey }) === 0) mutation.mutate(issues.issues.length);
-    },
-  };
+    [api, find, queryClient, queryKey, update],
+  );
+  const clearError = useCallback((statusId: string) => { update(statusId, { error: null }); }, [update]);
+  const stateOf = useCallback((statusId: string) => states[statusId] ?? NOT_LOADING, [states]);
+  return useMemo(() => ({ stateOf, load, clearError }), [stateOf, load, clearError]);
 }
 
 /**

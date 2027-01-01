@@ -2,16 +2,19 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '../../../testing/dialogs.ts';
 import { issues, partOf, status, type FakeStatus } from '../../../testing/issues.ts';
+import { endOfStatus, mockIntersectionObserver } from '../../../testing/intersection-observer.ts';
 import { ADA, mockFetch, openApp, project, readQuery } from '../../../testing/open-app.tsx';
 import { answerProjects } from '../../../testing/projects.ts';
 
 const fetchMock = mockFetch();
 const BOULDER = project('Boulder', 'BLDR');
+let intersection: ReturnType<typeof mockIntersectionObserver>;
 
 beforeEach(() => {
   // jsdom can't scroll.
   Element.prototype.scrollIntoView = () => undefined;
   localStorage.clear();
+  intersection = mockIntersectionObserver();
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -65,19 +68,10 @@ test('shows the priority, ID, title and assignee, and lets only active cards glo
   expect(screen.getByText('Push 4').className).toContain('line-through');
 });
 
-test('shows more issues of a column, and moves the focus to the first new one', async () => {
-  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5));
-  await openBoard([todo]);
-  fetchMock.mockImplementation(() => Promise.resolve(Response.json({ data: { status: partOf(todo, '3') } })));
-  const button = screen.getByRole('button', { name: 'Show more issues in To do' });
-  button.focus();
-  fireEvent.click(button);
-  await waitFor(() => {
-    expect(document.activeElement).toBe(cardLink('To do', 3));
-  });
-  expect(cardsOf('To do')).toHaveLength(5);
-  expect(screen.queryByRole('button', { name: /^Show more/ })).toBeNull();
-});
+const refusal = (code: string) => ({ errors: [{ message: 'Refused', extensions: { code } }] });
+const loadMore = (name = 'To do') => {
+  intersection.show(endOfStatus(name));
+};
 
 test('opens a card in the panel when it is clicked', async () => {
   await openBoard([status('To do', 'NOT_STARTED', issues(1, 2))]);
@@ -94,14 +88,24 @@ test('keeps the columns of a project without issues, and says that there are non
   screen.getByRole('heading', { name: 'No issues yet' });
 });
 
-test('moves the focus to the column when all its issues are gone', async () => {
+test('moves the focus to the column when a retry finds all its issues are gone', async () => {
   const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
   await openBoard([todo]);
   const empty = { data: { status: partOf(status('To do', 'NOT_STARTED')) } };
-  const changed = { errors: [{ message: 'Refused', extensions: { code: 'ORDER_CHANGED' } }] };
-  fetchMock.mockImplementationOnce(() => Promise.resolve(Response.json(changed)));
-  fetchMock.mockImplementationOnce(() => Promise.resolve(Response.json(empty)));
-  const button = screen.getByRole('button', { name: 'Show more issues in To do' });
+  const answer = fetchMock.getMockImplementation();
+  let calls = 0;
+  fetchMock.mockImplementation((url, init) => {
+    if (readQuery(init).name !== 'MoreIssues') {
+      return answer?.(url, init) ?? Promise.reject(new Error('Unexpected request'));
+    }
+    calls += 1;
+    if (calls === 1) return Promise.resolve(Response.json(refusal('INTERNAL_SERVER_ERROR')));
+    if (calls === 2) return Promise.resolve(Response.json(refusal('ORDER_CHANGED')));
+    return Promise.resolve(Response.json(empty));
+  });
+  loadMore();
+  await screen.findByRole('alert');
+  const button = screen.getByRole('button', { name: 'Try again loading more issues in To do' });
   button.focus();
   fireEvent.click(button);
   await screen.findByRole('heading', { name: 'To do 0' });
@@ -110,7 +114,7 @@ test('moves the focus to the column when all its issues are gone', async () => {
   });
 });
 
-test('keeps an open card in view when Show more brings it in after the panel opened', async () => {
+test('keeps an open card in view when more issues load after the panel opened', async () => {
   const done = status('Done', 'DONE', issues(1, 2, 3, 4));
   await openBoard([done], '/projects/BLDR/issue/BLDR-4');
   const board = screen.getByRole('region', { name: 'Board' });
@@ -125,9 +129,10 @@ test('keeps an open card in view when Show more brings it in after the panel ope
     if (this.id === 'BLDR-4') return new DOMRect(350, 0, 100, 100);
     return new DOMRect();
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Show more issues in Done' }));
+  loadMore('Done');
   await screen.findByRole('link', { name: /BLDR-4/ });
-  expect(board.scrollLeft).toBe(54);
+  // 40px for the faded edge and 4px for the outline.
+  expect(board.scrollLeft).toBe(94);
 });
 
 test.each(['?expanded=true', '?a=b'])('keeps the open card active with %s', async (query) => {

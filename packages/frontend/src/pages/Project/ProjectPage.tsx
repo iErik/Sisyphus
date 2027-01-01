@@ -15,7 +15,7 @@ import { useCollapsedGroups } from '../../utils/collapsed-groups.ts';
 import { useConnection } from '../../utils/connection.ts';
 import { findListed, useIssue } from '../../utils/issue.ts';
 import { issueOrder, neighborOf } from '../../utils/issue-order.ts';
-import { issuesQuery } from '../../utils/issues.ts';
+import { issuesQuery, LoadMoreContext, useLoadMoreLoader } from '../../utils/issues.ts';
 import { useProjectView } from '../../utils/project-view.ts';
 import { useProject } from '../../utils/projects.ts';
 import { focusRow } from '../../utils/row-keys.ts';
@@ -30,6 +30,7 @@ export function ProjectPage() {
   const navigate = useNavigate();
   const project = useProject(prefix);
   const issues = useQuery(issuesQuery(useApi(), prefix));
+  const loadMore = useLoadMoreLoader(prefix);
   const issue = useIssue(prefix, id);
   const { view, choose } = useProjectView(prefix);
   const { isCollapsed, setCollapsed } = useCollapsedGroups(project.data?.id ?? issues.data?.id ?? '');
@@ -64,7 +65,8 @@ export function ProjectPage() {
     void navigate({ to: '/projects/$prefix', params: { prefix }, search: {}, resetScroll: false });
   };
   return (
-    <div className="flex flex-1 flex-col gap-3">
+    <LoadMoreContext value={loadMore}>
+      <div className="flex flex-1 flex-col gap-3">
       {project.data && <h1 tabIndex={-1} className="sr-only">{project.data.name}</h1>}
       {isLost ? (
         <ConnectionStrip isTrying={isTrying} onTry={tryAgain} />
@@ -139,7 +141,8 @@ export function ProjectPage() {
           onClose={close}
         />
       )}
-    </div>
+      </div>
+    </LoadMoreContext>
   );
 }
 
