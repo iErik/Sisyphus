@@ -2,7 +2,7 @@ import { STATUS_LIMITS } from '@sisyphus/shared';
 import { FOR_ACCOUNTS } from '../graphql/access.ts';
 import { builder } from '../graphql/builder.ts';
 import { Status, StatusCategory, StatusColor } from '../projects/projects-schema.ts';
-import { addStatus, changeStatus } from './status-settings.ts';
+import { addStatus, changeStatus, deleteStatus } from './status-settings.ts';
 
 const NAME = `Up to ${STATUS_LIMITS.name.max.toString()} characters, on one line. No other status of the project may have it, in capitals or not.`;
 
@@ -32,5 +32,23 @@ builder.mutationFields((t) => ({
       color: t.arg({ type: StatusColor }),
     },
     resolve: (_, { id, ...changes }, { database, account }) => changeStatus(database, account, id, changes),
+  }),
+  deleteStatus: t.field({
+    extensions: FOR_ACCOUNTS,
+    description:
+      'Deletes a status. If it has issues, say what to do with them: move them to another status with `moveTo`, or delete them too with `expectedIssues`, which must be exactly how many the status has. ' +
+      'Only for admins. Fails with `BACKLOG_UNDELETABLE` for Backlog, with `STATUS_ISSUES_CHANGED` if the issues changed or a status with issues has neither choice, ' +
+      'with `STATUS_UNKNOWN` if `moveTo` is not a status of the project, with `INVALID_INPUT` if both choices are given or `moveTo` is the status itself, and with `NOT_FOUND` or `PROJECT_ARCHIVED`.',
+    type: Status,
+    args: {
+      id: t.arg.id({ required: true }),
+      moveTo: t.arg.id({
+        description: "The ID of the status that takes its issues. Can't be combined with `expectedIssues`.",
+      }),
+      expectedIssues: t.arg.int({
+        description: 'How many issues the admin was told the status has, to delete them along with it.',
+      }),
+    },
+    resolve: (_, { id, ...choices }, { database, account }) => deleteStatus(database, account, id, choices),
   }),
 }));
