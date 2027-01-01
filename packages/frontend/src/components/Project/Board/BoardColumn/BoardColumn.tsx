@@ -22,7 +22,7 @@ export function BoardColumn({ status, prefix, tabStop, openId }: BoardColumnProp
   return (
     <section {...COLUMN_PROPS} aria-labelledby={id} className="flex h-full w-67.25 shrink-0 flex-col">
       <h2 id={id}>
-        <StatusTile status={status} />
+        <StatusTile status={status} isDimmed={status.issueCount === 0} />
       </h2>
       {/*
         Wider than the cards, because it would cut off their outline, which takes 4 pixels. Scrolling to a card

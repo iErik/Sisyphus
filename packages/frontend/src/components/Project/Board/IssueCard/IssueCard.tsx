@@ -14,17 +14,17 @@ interface IssueCardProps {
   isOpen: boolean;
 }
 
-/** One issue on the board. Only active ones glow, in the color of their status. */
+/** One issue on the board. Active cards and the open one glow in the color of their status. */
 export function IssueCard({ issue, status: { category, color }, isTabStop, isOpen }: IssueCardProps) {
   const { id, title, priority, assignee } = issue;
-  const look = category === 'ACTIVE' ? `border-card-glow bg-card-glow ${GLOWS[color]}` : 'border-line';
   return (
     <li
       {...ROW_PROPS}
       id={id}
       tabIndex={isTabStop ? 0 : -1}
       aria-current={isOpen || undefined}
-      className={`rounded-[18px] border bg-issue-card px-3.75 pt-3.5 pb-3.25 outline-offset-2 outline-primary focus-visible:outline-2 ${look}`}
+      data-active={category === 'ACTIVE' || undefined}
+      className={`glass-issue-card rounded-[20px] px-3.75 pt-3.5 pb-3.25 outline-offset-2 outline-primary focus-visible:outline-2 ${GLOWS[color]}`}
     >
       <div className="flex items-center justify-between text-xs text-muted">
         {id} <PriorityIcon priority={priority} />

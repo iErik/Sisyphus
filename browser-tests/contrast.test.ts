@@ -170,3 +170,33 @@ test('keeps tooltips and strips readable', async ({ page }) => {
   await expect(archivedText).toBeVisible();
   await expectReadable(page, archivedText.locator('../..'));
 });
+
+test('keeps the board, list and panel readable in the new style', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createIssue(page, 'BLDR', 'Push the boulder', 'In progress');
+  await createIssue(page, 'BLDR', 'Go around', 'Canceled');
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/projects/BLDR');
+  await expectReadable(page);
+
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await expectReadable(page);
+  const tile = page.getByRole('list', { name: 'Statuses' }).getByRole('button', { name: 'In progress 1', exact: true });
+  await tile.hover();
+  await expectReadable(page);
+  const row = page.getByRole('link', { name: /BLDR-1/ });
+  await row.hover();
+  await row.click();
+  await expect(page.getByRole('region', { name: 'Issue BLDR-1' })).toBeVisible();
+  await expectReadable(page);
+
+  await page.setViewportSize({ width: 960, height: 640 });
+  await expectReadable(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('region', { name: 'Issue BLDR-1' })).toBeHidden();
+  await expectReadable(page);
+  await page.getByRole('button', { name: 'Board', exact: true }).click();
+  await expectReadable(page);
+});

@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import type { StatusColor } from '../../../graphql/graphql.ts';
+import { GLOWS } from '../../../utils/status-glows.ts';
 import { Tooltip } from '../../Tooltip/Tooltip.tsx';
 
 const HIGHEST_SHOWN = 999;
@@ -20,7 +21,7 @@ interface StatusTileProps {
   status: { name: string; color: StatusColor; issueCount: number };
   /** Makes it a button. */
   onOpen?: () => void;
-  /** Shows that there's nothing to open, next to tiles that are buttons. */
+  /** Shows that the status has no issues, so its tile is darker. */
   isDimmed?: boolean;
 }
 
@@ -35,21 +36,22 @@ export function StatusTile({ status: { name, color, issueCount }, onOpen, isDimm
     text.selectNodeContents(nameRef.current);
     return text.getBoundingClientRect().width > nameRef.current.getBoundingClientRect().width;
   };
-  const look = `relative flex h-14 w-full items-center gap-2.5 rounded-[20px] border border-status-line pr-4 pl-4.25 inset-shadow-[0_0_16px_var(--color-status-glow)] ${COLORS[color]}`;
-  // Over its color, but under its text.
-  const layer = 'before:absolute before:-inset-px before:rounded-[20px] *:relative';
+  const isDark = isDimmed || issueCount === 0;
+  const look = `glass-tile relative flex h-14 w-full items-center gap-1.25 rounded-[22px] pr-1.5 pl-4.5 ${COLORS[color]} ${GLOWS[color]} ${isDark ? 'tile-dim' : ''}`;
   const content = (
     <>
       <span ref={nameRef} className="min-w-0 flex-1 truncate text-left font-semibold">{name}</span>{' '}
-      <span className="font-count text-[32px]/8 font-black">
-        {issueCount > HIGHEST_SHOWN ? (
-          <>
-            <span aria-hidden="true">{HIGHEST_SHOWN}+</span>
-            <span className="sr-only">{exact}</span>
-          </>
-        ) : (
-          issueCount
-        )}
+      <span className="grid h-9.5 min-w-9.5 shrink-0 place-content-center rounded-[19px] border border-tile-count-line bg-tile-count px-1.5 *:relative">
+        <span className="font-count text-[32px]/8 font-black">
+          {issueCount > HIGHEST_SHOWN ? (
+            <>
+              <span aria-hidden="true">{HIGHEST_SHOWN}+</span>
+              <span className="sr-only">{exact}</span>
+            </>
+          ) : (
+            issueCount
+          )}
+        </span>
       </span>
     </>
   );
@@ -62,12 +64,12 @@ export function StatusTile({ status: { name, color, issueCount }, onOpen, isDimm
         <button
           type="button"
           onClick={onOpen}
-          className={`outline-offset-2 outline-primary hover:before:bg-tile-hovered focus-visible:outline-2 ${layer} ${look}`}
+          className={`tile-hover outline-offset-2 outline-primary focus-visible:outline-2 ${look}`}
         >
           {content}
         </button>
       ) : (
-        <div className={isDimmed ? `before:bg-tile-empty ${layer} ${look}` : look}>{content}</div>
+        <div className={look}>{content}</div>
       )}
     </Tooltip>
   );

@@ -26,7 +26,7 @@ export function IssueRow({ issue, status, prefix, isTabStop }: IssueRowProps) {
         params={{ prefix, id }}
         resetScroll={false}
         tabIndex={isTabStop ? 0 : -1}
-        className={`flex h-10 items-center gap-3 rounded-[14px] border border-transparent bg-origin-border px-3.25 -outline-offset-2 outline-primary hover:bg-field focus-visible:outline-2 aria-[current=page]:border-card-glow aria-[current=page]:bg-field aria-[current=page]:bg-row-glow ${GLOWS[status.color]}`}
+        className={`glass-issue-row flex h-10 items-center gap-3 rounded-[20px] px-3.25 -outline-offset-2 outline-primary focus-visible:outline-2 ${GLOWS[status.color]}`}
       >
         <PriorityIcon priority={priority} />
         <span className="min-w-16 shrink-0 text-xs text-muted">{id}</span>

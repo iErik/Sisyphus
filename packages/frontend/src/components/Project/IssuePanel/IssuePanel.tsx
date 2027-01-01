@@ -40,7 +40,8 @@ export function IssuePanel({ id, issue, query, isLost, viewName, onClose }: Issu
   return (
     <section
       aria-label={`Issue ${id}`}
-      className={`flex h-full flex-col overflow-hidden rounded-[28px] border border-line bg-card ${shown ? `bg-panel-glow bg-origin-border bg-no-repeat ${GLOWS[shown.status.color]}` : ''}`}
+      data-status={shown ? 'true' : undefined}
+      className={`glass-panel flex h-full flex-col overflow-hidden rounded-[28px] ${shown ? GLOWS[shown.status.color] : ''}`}
     >
       <div className="flex items-center justify-between gap-3 pt-4.5 pr-4.5 pl-6">
         <span className="truncate text-xs">{id}</span>
@@ -48,7 +49,7 @@ export function IssuePanel({ id, issue, query, isLost, viewName, onClose }: Issu
           type="button"
           aria-label="Close issue"
           onClick={onClose}
-          className="grid size-8.5 shrink-0 place-content-center rounded-full border border-line bg-page/55 outline-primary focus-visible:outline-2"
+          className="glass-round grid size-8.5 shrink-0 place-content-center rounded-full outline-primary focus-visible:outline-2"
         >
           <Icon name="close" />
         </button>

@@ -24,7 +24,6 @@
   --color-page: #050507;
   --color-card: #0d0d11;
   --color-field: #17171d;
-  --color-issue-card: #121217;
   --color-line: #ffffff14;
   --color-quote-line: #ffffff47;
   --color-code: #e2e0e7;
@@ -74,6 +73,22 @@
   /* Behind a button that has no background of its own, when someone points at it. */
   --color-plain-button-hovered: #ffffff1a;
   --color-shadow: #000000b3;
+  /* The glass of issue cards, rows, the list, the view switch and the panel. */
+  --color-glass-fill: #ffffff0b;
+  --color-hover-soft: #ffffff0f;
+  --color-hover: #ffffff1a;
+  --color-card-rim: #ffffff1f;
+  --color-row-rim: #ffffff17;
+  --color-tile-count: #050507ad;
+  --color-tile-count-line: #ffffff2e;
+  --color-tile-inner: #ffffff12;
+  --color-tile-hover-line: #ffffff80;
+  --color-round-line: #ffffff33;
+  --color-panel: #0a0a0d;
+  --color-list-heading: #111113;
+  --color-list-line: #ffffff17;
+  --color-list-top-line: #ffffff33;
+  --color-page-veil: #0505079e;
 
   /* Glass: a see-through fill, and an edge that's brighter at the top. */
   --background-image-glass: linear-gradient(#ffffff1f, #ffffff0d);
@@ -116,7 +131,7 @@
     radial-gradient(ellipse 74.3% 74.3% at 50% 55%, #0e0e13 10%, #0e0e1300 60%),
     linear-gradient(135deg, #c9c7d2, #54525f);
 
-  /* The statuses: a plain color for dots, and a gradient with a dark center for tiles. */
+  /* The statuses: a plain color for dots, and a frosted glass tile for each status. */
   --color-status-gray: #8c8a96;
   --color-status-blue: #5b8cff;
   --color-status-green: #35d09a;
@@ -125,35 +140,87 @@
   --color-status-pink: #ff74b4;
   --color-status-purple: #b07cff;
   --color-status-red: #f2586b;
-  --color-status-line: #ffffff33;
-  --color-status-glow: #ffffff1f;
-  --color-tile-hovered: #ffffff24;
-  --color-tile-empty: #0505079e;
+
+  /* The glass of a status: deep for an open card or row, inner for its soft glow, bright for its light, rim for its edge. */
+  --color-status-deep-gray: #0d0d12;
+  --color-status-deep-blue: #050a24;
+  --color-status-deep-orange: #1a0803;
+  --color-status-deep-purple: #0d0526;
+  --color-status-deep-green: #03140d;
+  --color-status-deep-yellow: #1a0f03;
+  --color-status-deep-pink: #1f051a;
+  --color-status-deep-red: #17050a;
+  --color-status-inner-gray: #3b4057;
+  --color-status-inner-blue: #1230b8;
+  --color-status-inner-orange: #a13308;
+  --color-status-inner-purple: #4f1cc4;
+  --color-status-inner-green: #0a6b42;
+  --color-status-inner-yellow: #8a5908;
+  --color-status-inner-pink: #a31470;
+  --color-status-inner-red: #7a0d21;
+  --color-status-bright-gray: #8f99b8;
+  --color-status-bright-blue: #2e8cff;
+  --color-status-bright-orange: #ff6b2b;
+  --color-status-bright-purple: #b54dff;
+  --color-status-bright-green: #2ee88f;
+  --color-status-bright-yellow: #f5b52e;
+  --color-status-bright-pink: #ff5eb5;
+  --color-status-bright-red: #ff3b4f;
+  --color-status-rim-gray: #f2f5ff;
+  --color-status-rim-blue: #bfe6ff;
+  --color-status-rim-orange: #ffdbc7;
+  --color-status-rim-purple: #f0ccff;
+  --color-status-rim-green: #d1ffe3;
+  --color-status-rim-yellow: #fff0bf;
+  --color-status-rim-pink: #ffd6eb;
+  --color-status-rim-red: #ffc2c2;
+  --color-status-tile-shadow-gray: #666e80;
+  --color-status-tile-shadow-blue: #2e63ad;
+  --color-status-tile-shadow-orange: #a64f2e;
+  --color-status-tile-shadow-purple: #7a40ad;
+  --color-status-tile-shadow-green: #2e9969;
+  --color-status-tile-shadow-yellow: #a17d2f;
+  --color-status-tile-shadow-pink: #a84a80;
+  --color-status-tile-shadow-red: #a63645;
+
+  /* A status tile or column header: its color gradient, halo, white gloss and brighter top edge. */
   --background-image-tile-status-gray:
-    radial-gradient(ellipse 70% 60% at 50% 50%, #0b0b10, #0b0b1000),
-    linear-gradient(176deg, #5a5866 8%, #2c2b35 58%, #6b6977 92%);
+    linear-gradient(180deg, #ffffff1a, #ffffff05 50%, #ffffff0d),
+    radial-gradient(ellipse 69.4% 33.3% at 47.2% 55.3%, #666e80, transparent),
+    linear-gradient(180deg, #303645 0%, #0f121a 86%, #0f121a 100%);
   --background-image-tile-status-blue:
-    radial-gradient(ellipse 62% 58% at 50% 50%, #03061c, #03061c00),
-    linear-gradient(178deg, #2f6bff 6%, #1330c8 54%, #69a5ff 94%);
-  --background-image-tile-status-green:
-    radial-gradient(ellipse 62% 58% at 50% 50%, #02140f, #02140f00),
-    linear-gradient(178deg, #1fa37c 6%, #0b5c4b 54%, #5bd8a0 94%);
-  --background-image-tile-status-yellow:
-    radial-gradient(ellipse 62% 58% at 50% 50%, #170e01, #170e0100),
-    linear-gradient(178deg, #c08a12 6%, #6b4703 54%, #f0c04a 94%);
+    linear-gradient(180deg, #ffffff1a, #ffffff05 50%, #ffffff0d),
+    radial-gradient(ellipse 69.4% 33.3% at 47.2% 55.3%, #2e63ad, transparent),
+    linear-gradient(180deg, #172b85 0%, #050d30 86%, #050d30 100%);
   --background-image-tile-status-orange:
-    radial-gradient(ellipse 52% 62% at 46% 54%, #1a0406, #1a0406bf 45%, #1a040600),
-    radial-gradient(ellipse 50% 80% at 100% 0%, #ffc38a, #ffc38a00),
-    linear-gradient(170deg, #ff6a3d 4%, #b8480f 59%, #ff7a45 96%);
-  --background-image-tile-status-pink:
-    radial-gradient(ellipse 62% 58% at 50% 50%, #230416, #23041600),
-    linear-gradient(178deg, #f0529c 6%, #96165a 54%, #ff93c6 94%);
+    linear-gradient(180deg, #ffffff1a, #ffffff05 50%, #ffffff0d),
+    radial-gradient(ellipse 69.4% 33.3% at 47.2% 55.3%, #a64f2e, transparent),
+    linear-gradient(180deg, #732b12 0%, #260a05 86%, #260a05 100%);
   --background-image-tile-status-purple:
-    radial-gradient(ellipse 62% 58% at 50% 50%, #10052a, #10052a00),
-    linear-gradient(178deg, #b565ff 6%, #5a22cc 54%, #e08bff 94%);
+    linear-gradient(180deg, #ffffff1a, #ffffff05 50%, #ffffff0d),
+    radial-gradient(ellipse 69.4% 33.3% at 47.2% 55.3%, #7a40ad, transparent),
+    linear-gradient(180deg, #3d1c8c 0%, #120833 86%, #120833 100%);
+  --background-image-tile-status-green:
+    linear-gradient(180deg, #ffffff1a, #ffffff05 50%, #ffffff0d),
+    radial-gradient(ellipse 69.4% 33.3% at 47.2% 55.3%, #2e9969, transparent),
+    linear-gradient(180deg, #125238 0%, #051c12 86%, #051c12 100%);
+  --background-image-tile-status-yellow:
+    linear-gradient(180deg, #ffffff1a, #ffffff05 50%, #ffffff0d),
+    radial-gradient(ellipse 69.4% 33.3% at 47.2% 55.3%, #a17d2f, transparent),
+    linear-gradient(180deg, #634512 0%, #231604 86%, #231604 100%);
+  --background-image-tile-status-pink:
+    linear-gradient(180deg, #ffffff1a, #ffffff05 50%, #ffffff0d),
+    radial-gradient(ellipse 69.4% 33.3% at 47.2% 55.3%, #a84a80, transparent),
+    linear-gradient(180deg, #731a54 0%, #290821 86%, #290821 100%);
   --background-image-tile-status-red:
-    radial-gradient(ellipse 62% 58% at 50% 50%, #170307, #17030700),
-    linear-gradient(178deg, #d32f45 6%, #660a1b 54%, #ff6b7c 94%);
+    linear-gradient(180deg, #ffffff1a, #ffffff05 50%, #ffffff0d),
+    radial-gradient(ellipse 69.4% 33.3% at 47.2% 55.3%, #a63645, transparent),
+    linear-gradient(180deg, #591424 0%, #1f050d 86%, #1f050d 100%);
+  --background-image-tile-edge: linear-gradient(180deg, #ffffff57 0%, #ffffff26 30%, #ffffff26 100%);
+  /* The list box, its edge, and the switch between list and board. */
+  --background-image-list: linear-gradient(180deg, #ffffff0d, #ffffff08);
+  --background-image-switch: linear-gradient(180deg, #ffffff17, #ffffff0a);
+  --background-image-switch-edge: linear-gradient(180deg, #ffffff3d 0%, #ffffff1a 40%, #ffffff1a 100%);
 
   --color-urgent: #ff6a3d;
   --color-on-urgent: #08080b;
@@ -174,30 +241,6 @@
   --shadow-menu: 0 24px 60px var(--color-shadow);
   --shadow-tooltip: 0 3px 10px var(--color-tooltip-shadow);
   --shadow-window: 0 30px 90px var(--color-shadow);
-}
-
-/* Glows in the color of a status, which the element sets: an active card, the open row and the panel. */
-@theme inline {
-  --border-color-card-glow: color-mix(in srgb, var(--card-glow) 32%, transparent);
-  --background-image-card-glow: radial-gradient(
-    ellipse 89.3% 89.3% at 100% 0%,
-    color-mix(in srgb, var(--card-glow) 26%, transparent),
-    transparent
-  );
-  --background-image-row-glow: radial-gradient(
-    ellipse 60% 200% at 100% 50%,
-    color-mix(in srgb, var(--card-glow) 30%, transparent),
-    transparent
-  );
-  /* As high as the first line of the title, however long that is. */
-  --background-image-panel-glow: radial-gradient(
-    ellipse 80% 164px at 100% 0%,
-    color-mix(in srgb, var(--card-glow), white 30%),
-    color-mix(in srgb, var(--card-glow) 81%, transparent) 28%,
-    color-mix(in srgb, color-mix(in srgb, var(--card-glow), black 40%) 64%, transparent) 47%,
-    color-mix(in srgb, color-mix(in srgb, var(--card-glow), black 70%) 41%, transparent) 63%,
-    transparent 78%
-  );
 }
 
 /*
@@ -264,6 +307,152 @@
 @utility glass-tooltip {
   --lit-edge: var(--background-image-solid-card-edge);
   @apply lit-edge bg-tooltip bg-tooltip-light shadow-tooltip;
+}
+
+/* The glass look of a status tile and column header. */
+@utility glass-tile {
+  --lit-edge: var(--background-image-tile-edge);
+  @apply lit-edge isolate;
+  box-shadow:
+    inset 0 0 14px var(--color-tile-inner),
+    0 5px 16px color-mix(in srgb, var(--tile-shadow) 20%, transparent);
+  text-shadow:
+    0 0 6px var(--status-deep),
+    0 0 2px var(--status-deep),
+    0 0 12px var(--status-deep);
+}
+
+/* A clickable status tile, with its hovered look. */
+@utility tile-hover {
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  &:hover::after {
+    background-color: var(--color-hover-soft);
+    box-shadow: inset 0 0 0 1.5px var(--color-tile-hover-line);
+  }
+}
+
+/* A status with no issues is darker, behind its text. */
+@utility tile-dim {
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background-color: var(--color-page-veil);
+  }
+}
+
+/* The box of a list of issues. */
+@utility glass-list {
+  border: 1px solid var(--color-list-line);
+  background-image: var(--background-image-list);
+  box-shadow: inset 0 1px 0 var(--color-list-top-line);
+}
+
+/* The switch between the list and the board. */
+@utility glass-switch {
+  --lit-edge: var(--background-image-switch-edge);
+  @apply lit-edge bg-switch;
+}
+
+/* The chosen view option in the switch. */
+@utility glass-view-selected {
+  --lit-edge: var(--background-image-glass-bright-edge);
+  @apply lit-edge;
+  background-image: var(--background-image-glass-bright);
+  text-shadow: 0 0 6px color-mix(in srgb, var(--color-page) 90%, transparent);
+  &:hover {
+    background-image: linear-gradient(var(--color-hover), var(--color-hover)), var(--background-image-glass-bright);
+  }
+}
+
+/* A calm glass surface, such as an issue card or a loading shape. */
+@utility glass-card-surface {
+  border: 1px solid var(--color-card-rim);
+  background-color: var(--color-glass-fill);
+}
+
+/* One issue on the board. */
+@utility glass-issue-card {
+  border: 1px solid var(--color-card-rim);
+  background-color: var(--color-glass-fill);
+  &:hover {
+    background-image: linear-gradient(var(--color-hover-soft), var(--color-hover-soft));
+  }
+  &[data-active] {
+    border-color: color-mix(in srgb, var(--status-bright) 60%, transparent);
+    box-shadow: inset 0 0 14px color-mix(in srgb, var(--status-bright) 24%, transparent);
+  }
+  &[aria-current='true'] {
+    border-color: transparent;
+    background-color: var(--status-deep);
+    box-shadow:
+      inset 0 0 0 2px var(--status-rim),
+      inset 0 0 40px var(--status-inner),
+      inset 0 0 14px color-mix(in srgb, var(--status-bright) 85%, transparent),
+      0 0 26px color-mix(in srgb, var(--status-bright) 50%, transparent);
+  }
+}
+
+/* One issue in the list. */
+@utility glass-issue-row {
+  border: 1px solid var(--color-row-rim);
+  background-color: var(--color-glass-fill);
+  &:hover {
+    background-image: linear-gradient(var(--color-hover-soft), var(--color-hover-soft));
+  }
+  &[aria-current='page'] {
+    border-color: transparent;
+    background-color: var(--status-deep);
+    background-image: linear-gradient(
+      color-mix(in srgb, var(--status-inner) 15%, transparent),
+      color-mix(in srgb, var(--status-inner) 15%, transparent)
+    );
+    box-shadow:
+      inset 0 0 0 1.5px color-mix(in srgb, var(--status-rim) 65%, transparent),
+      inset 0 0 26px color-mix(in srgb, var(--status-inner) 60%, transparent),
+      inset 0 0 10px color-mix(in srgb, var(--status-bright) 40%, transparent),
+      0 0 14px color-mix(in srgb, var(--status-bright) 14%, transparent);
+  }
+  &[aria-current='page']:hover {
+    background-image:
+      linear-gradient(var(--color-hover-soft), var(--color-hover-soft)),
+      linear-gradient(
+        color-mix(in srgb, var(--status-inner) 15%, transparent),
+        color-mix(in srgb, var(--status-inner) 15%, transparent)
+      );
+  }
+}
+
+/* The panel of an open issue. */
+@utility glass-panel {
+  border: 1px solid var(--color-line);
+  background-color: var(--color-panel);
+  &[data-status] {
+    border-color: transparent;
+    box-shadow:
+      inset 0 0 0 1.5px color-mix(in srgb, var(--status-rim) 62%, transparent),
+      inset 0 0 48px color-mix(in srgb, var(--status-inner) 42%, transparent),
+      inset 0 0 12px color-mix(in srgb, var(--status-bright) 42%, transparent);
+  }
+}
+
+/* A small round button, such as the one that closes the panel. */
+@utility glass-round {
+  border: 1px solid var(--color-round-line);
+  background-color: var(--color-page-veil);
+  &:hover {
+    background-image: linear-gradient(var(--color-hover), var(--color-hover));
+  }
 }
 
 /* Dims everything below the top bar without showing a hard edge across the page's light. */
