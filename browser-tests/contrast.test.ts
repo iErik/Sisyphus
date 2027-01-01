@@ -148,7 +148,18 @@ test('keeps tooltips and strips readable', async ({ page }) => {
   await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
   const connectionAlert = page.getByRole('alert').filter({ hasText: 'Can’t reach the server' });
   await expect(connectionAlert).toBeVisible();
-  await expectReadable(page, connectionAlert.locator('..'));
+  const connectionStrip = connectionAlert.locator('..');
+
+  // In a short window, the board scrolls behind the warning without showing through it.
+  await page.setViewportSize({ width: 960, height: 300 });
+  await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
+  const board = page.getByRole('region', { name: 'Board' });
+  const stripBottom = await connectionStrip.evaluate((strip) => strip.getBoundingClientRect().bottom);
+  expect(await board.evaluate((element) => element.getBoundingClientRect().top)).toBeLessThan(stripBottom);
+  await expect(connectionStrip).toHaveCSS('background-color', /^rgb\(/);
+  await expectReadable(page, connectionStrip);
   await page.unroute('**/graphql');
 
   // ArchivedStrip on an archived project.
