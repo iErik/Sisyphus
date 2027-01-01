@@ -30,7 +30,9 @@ test.each([
   'SIS-12@example.com',
   'https://example.com/projects/SIS/issue/SIS-12',
   'https://example.com/?id=SIS-12',
+  'HTTPS://example.com/?id=SIS-12',
   'www.example.com/SIS-12',
+  'wWw.example.com/?id=SIS-12',
   'example.com/SIS-12',
 ])('leaves %s as plain text', (text) => {
   expect(splitIssueIds(text, PREFIXES)).toEqual([{ kind: 'text', text }]);

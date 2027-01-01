@@ -5,9 +5,9 @@ import { useApi } from './api.ts';
 import { projectsQuery } from './projects.ts';
 
 const { min, max } = ISSUE_PREFIX_LIMITS;
-// Skips web addresses first, then matches an uppercase issue ID standing on its own.
+// Skips web addresses regardless of case, then matches an uppercase issue ID on its own.
 const ISSUE_ID_OR_WEB_ADDRESS = new RegExp(
-  `https?:\\/\\/\\S+|www\\.\\S+|(?<![\\p{L}\\p{N}_/-])([A-Z][A-Z0-9]{${(min - 1).toString()},${(max - 1).toString()}}-[1-9]\\d{0,8})(?![\\p{L}\\p{N}_@-])`,
+  `[Hh][Tt][Tt][Pp][Ss]?:\\/\\/\\S+|[Ww][Ww][Ww]\\.\\S+|(?<![\\p{L}\\p{N}_/-])([A-Z][A-Z0-9]{${(min - 1).toString()},${(max - 1).toString()}}-[1-9]\\d{0,8})(?![\\p{L}\\p{N}_@-])`,
   'gu',
 );
 
