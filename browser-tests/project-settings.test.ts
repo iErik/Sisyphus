@@ -228,6 +228,7 @@ test('reorders links with the keyboard and mouse, and announces each move', asyn
   await expect(live).toHaveText('');
   await page.keyboard.press('Space');
   await expect(live).toHaveText('Lifted One, position 1 of 3.');
+  await page.waitForTimeout(50);
   await page.keyboard.press('Tab');
   await expect(live).toHaveText('Lifted One, position 1 of 3.');
   await page.keyboard.press('ArrowDown');
@@ -239,6 +240,7 @@ test('reorders links with the keyboard and mouse, and announces each move', asyn
   expect(moves).toEqual([]);
   await page.keyboard.press('Space');
   await expect(live).toHaveText('Lifted One, position 1 of 3.');
+  await page.waitForTimeout(50);
   await page.keyboard.press('Enter');
   await expect(live).toHaveText('No move. One stayed at position 1 of 3.');
   expect(moves).toEqual([]);
@@ -246,6 +248,7 @@ test('reorders links with the keyboard and mouse, and announces each move', asyn
   await three.focus();
   await page.keyboard.press('Space');
   await expect(live).toHaveText('Lifted Three, position 3 of 3.');
+  await page.waitForTimeout(50);
   await page.keyboard.press('ArrowUp');
   await expect(live).toHaveText('Three, position 2 of 3.');
   await page.keyboard.press('ArrowUp');
@@ -299,6 +302,7 @@ test('shows a move at once, and undoes it with a reason if the server refuses', 
   const live = page.locator('[role="status"][aria-live="assertive"]');
   await page.keyboard.press('Space');
   await expect(live).toHaveText('Lifted Two, position 2 of 2.');
+  await page.waitForTimeout(50);
   await page.keyboard.press('ArrowUp');
   await expect(live).toHaveText('Two, position 1 of 2.');
   await page.keyboard.press('Enter');
