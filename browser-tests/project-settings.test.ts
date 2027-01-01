@@ -71,6 +71,9 @@ test('shows members the settings of a project, read-only', async ({ page }) => {
   await signIn(page, GRACE);
   await expect(page).toHaveURL('/projects/BLDR/settings');
   await expect(page.getByText('Only admins can change project settings.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Statuses' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add status' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Actions for/ })).toHaveCount(0);
   for (const name of ['Name', 'Description']) await expect(page.getByLabel(name)).not.toBeEditable();
   await expect(page.getByLabel('Description')).toHaveValue('Up the hill');
   await expectAccessible(page);
@@ -95,6 +98,7 @@ test('archives and restores a project with the keyboard alone', async ({ page })
   await expect(strip).toBeFocused();
   await expect(archive).toBeHidden();
   await expect(page.getByLabel('Name')).not.toBeEditable();
+  await expect(page.getByRole('button', { name: 'Add status' })).toHaveCount(0);
   await expectAccessible(page);
 
   await page.goto('/projects/BLDR');
@@ -195,4 +199,82 @@ test('adds, changes and removes project links and shows them in the project menu
   await page.getByRole('menuitem', { name: 'Remove' }).click();
   await expect(page.getByRole('link', { name: /Doc 6/ })).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Links' })).toBeFocused();
+});
+
+test('adds, renames and recolors statuses with the keyboard alone, and shows them on the board', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await page.goto('/projects/BLDR/settings');
+  const { keyboard } = page;
+  const focused = page.locator(':focus');
+  await expect(page.getByRole('heading', { name: 'Statuses' })).toBeVisible();
+  await expectAccessible(page);
+
+  // Add an active status, with the default yellow changed to orange from the palette.
+  await page.getByRole('button', { name: 'Add status' }).nth(1).focus();
+  await keyboard.press('Enter');
+  await expect(focused).toHaveAccessibleName('Status name');
+  await expect(page.getByRole('button', { name: 'Color: Yellow' })).toBeVisible();
+  await keyboard.type('Testing');
+  await keyboard.press('Shift+Tab');
+  await expect(focused).toHaveAccessibleName('Color: Yellow');
+  await keyboard.press('Enter');
+  const palette = page.getByRole('radiogroup', { name: 'Color' });
+  await expect(palette.getByRole('radio', { name: 'Yellow' })).toBeFocused();
+  await expectAccessible(page);
+  await keyboard.press('ArrowRight');
+  await expect(palette.getByRole('radio', { name: 'Orange' })).toBeFocused();
+  await expect(palette.getByRole('radio', { name: 'Orange' })).toHaveAttribute('aria-checked', 'true');
+  await keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Color: Orange' })).toBeFocused();
+  for (let i = 0; i < 3; i += 1) await keyboard.press('Tab');
+  await expect(focused).toHaveAccessibleName('Save');
+  await keyboard.press('Enter');
+  const testingRow = page.getByRole('listitem').filter({ hasText: 'Testing' });
+  await expect(testingRow).toBeVisible();
+  await expect(testingRow).toContainText('0 issues');
+  await expect(focused).toHaveAccessibleName('Add status');
+
+  await page.goto('/projects/BLDR');
+  const testingColumn = page.getByRole('heading', { name: /Testing/ });
+  await expect(testingColumn).toBeVisible();
+  await expect(testingColumn.locator('.bg-tile-status-orange')).toHaveCount(1);
+
+  // Rename it from the menu, without saving a color change.
+  await page.goto('/projects/BLDR/settings');
+  await page.getByRole('button', { name: 'Actions for Testing' }).focus();
+  await keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
+  await keyboard.press('Enter');
+  await expect(focused).toHaveAccessibleName('Status name');
+  await expect(focused).toHaveValue('Testing');
+  await keyboard.press('ControlOrMeta+a');
+  await keyboard.type('Tested');
+  await keyboard.press('Enter');
+  const testedRow = page.getByRole('listitem').filter({ hasText: 'Tested' });
+  await expect(testedRow).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Actions for Tested' })).toBeFocused();
+
+  // Change its color from the menu, starting in the open palette.
+  await keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
+  await keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: 'Change color' })).toBeFocused();
+  await keyboard.press('Enter');
+  const paletteAgain = page.getByRole('radiogroup', { name: 'Color' });
+  await expect(paletteAgain.getByRole('radio', { name: 'Orange' })).toBeFocused();
+  await keyboard.press('ArrowRight');
+  await expect(paletteAgain.getByRole('radio', { name: 'Pink' })).toBeFocused();
+  await keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Color: Pink' })).toBeFocused();
+  for (let i = 0; i < 3; i += 1) await keyboard.press('Tab');
+  await expect(focused).toHaveAccessibleName('Save');
+  await keyboard.press('Enter');
+  await expect(testedRow.locator('.bg-tile-status-pink')).toHaveCount(1);
+  await expectAccessible(page);
+
+  await page.goto('/projects/BLDR');
+  const testedColumn = page.getByRole('heading', { name: /Tested/ });
+  await expect(testedColumn).toBeVisible();
+  await expect(testedColumn.locator('.bg-tile-status-pink')).toHaveCount(1);
 });

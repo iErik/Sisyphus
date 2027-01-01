@@ -42,10 +42,13 @@ type Documents = {
     "\n  fragment ProjectFields on Project {\n    id\n    name\n    color\n    prefix\n    archivedAt\n    openIssueCount\n    links {\n      id\n      name\n      url\n    }\n  }\n": typeof types.ProjectFieldsFragmentDoc,
     "\n  query Projects {\n    projects(includeArchived: true) {\n      ...ProjectFields\n    }\n  }\n": typeof types.ProjectsDocument,
     "\n  query Project($prefix: String!) {\n    project(prefix: $prefix) {\n      ...ProjectFields\n    }\n  }\n": typeof types.ProjectDocument,
-    "\n  fragment ProjectSettingsFields on Project {\n    ...ProjectFields\n    description\n    hasIssues\n  }\n": typeof types.ProjectSettingsFieldsFragmentDoc,
+    "\n  fragment ProjectSettingsFields on Project {\n    ...ProjectFields\n    description\n    hasIssues\n    statuses {\n      ...StatusFields\n    }\n  }\n": typeof types.ProjectSettingsFieldsFragmentDoc,
     "\n  query ProjectSettings($prefix: String!) {\n    project(prefix: $prefix) {\n      ...ProjectSettingsFields\n    }\n  }\n": typeof types.ProjectSettingsDocument,
     "\n  query ResetLinks {\n    resetLinks {\n      id\n      email\n      expiresAt\n    }\n  }\n": typeof types.ResetLinksDocument,
     "\n  query ServerInfo {\n    server {\n      version\n      sourceUrl\n    }\n  }\n": typeof types.ServerInfoDocument,
+    "\n  fragment StatusFields on Status {\n    id\n    name\n    category\n    color\n    isBacklog\n    issueCount\n  }\n": typeof types.StatusFieldsFragmentDoc,
+    "\n  mutation AddStatus($projectId: ID!, $category: StatusCategory!, $name: String!, $color: StatusColor) {\n    addStatus(projectId: $projectId, category: $category, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n": typeof types.AddStatusDocument,
+    "\n  mutation ChangeStatus($id: ID!, $name: String, $color: StatusColor) {\n    changeStatus(id: $id, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n": typeof types.ChangeStatusDocument,
 };
 const documents: Documents = {
     "\n  mutation RevokeInvite($id: ID!) {\n    revokeInvite(id: $id) {\n      id\n    }\n  }\n": types.RevokeInviteDocument,
@@ -75,10 +78,13 @@ const documents: Documents = {
     "\n  fragment ProjectFields on Project {\n    id\n    name\n    color\n    prefix\n    archivedAt\n    openIssueCount\n    links {\n      id\n      name\n      url\n    }\n  }\n": types.ProjectFieldsFragmentDoc,
     "\n  query Projects {\n    projects(includeArchived: true) {\n      ...ProjectFields\n    }\n  }\n": types.ProjectsDocument,
     "\n  query Project($prefix: String!) {\n    project(prefix: $prefix) {\n      ...ProjectFields\n    }\n  }\n": types.ProjectDocument,
-    "\n  fragment ProjectSettingsFields on Project {\n    ...ProjectFields\n    description\n    hasIssues\n  }\n": types.ProjectSettingsFieldsFragmentDoc,
+    "\n  fragment ProjectSettingsFields on Project {\n    ...ProjectFields\n    description\n    hasIssues\n    statuses {\n      ...StatusFields\n    }\n  }\n": types.ProjectSettingsFieldsFragmentDoc,
     "\n  query ProjectSettings($prefix: String!) {\n    project(prefix: $prefix) {\n      ...ProjectSettingsFields\n    }\n  }\n": types.ProjectSettingsDocument,
     "\n  query ResetLinks {\n    resetLinks {\n      id\n      email\n      expiresAt\n    }\n  }\n": types.ResetLinksDocument,
     "\n  query ServerInfo {\n    server {\n      version\n      sourceUrl\n    }\n  }\n": types.ServerInfoDocument,
+    "\n  fragment StatusFields on Status {\n    id\n    name\n    category\n    color\n    isBacklog\n    issueCount\n  }\n": types.StatusFieldsFragmentDoc,
+    "\n  mutation AddStatus($projectId: ID!, $category: StatusCategory!, $name: String!, $color: StatusColor) {\n    addStatus(projectId: $projectId, category: $category, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n": types.AddStatusDocument,
+    "\n  mutation ChangeStatus($id: ID!, $name: String, $color: StatusColor) {\n    changeStatus(id: $id, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n": types.ChangeStatusDocument,
 };
 
 /**
@@ -192,7 +198,7 @@ export function graphql(source: "\n  query Project($prefix: String!) {\n    proj
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment ProjectSettingsFields on Project {\n    ...ProjectFields\n    description\n    hasIssues\n  }\n"): typeof import('./graphql').ProjectSettingsFieldsFragmentDoc;
+export function graphql(source: "\n  fragment ProjectSettingsFields on Project {\n    ...ProjectFields\n    description\n    hasIssues\n    statuses {\n      ...StatusFields\n    }\n  }\n"): typeof import('./graphql').ProjectSettingsFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -205,6 +211,18 @@ export function graphql(source: "\n  query ResetLinks {\n    resetLinks {\n     
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query ServerInfo {\n    server {\n      version\n      sourceUrl\n    }\n  }\n"): typeof import('./graphql').ServerInfoDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  fragment StatusFields on Status {\n    id\n    name\n    category\n    color\n    isBacklog\n    issueCount\n  }\n"): typeof import('./graphql').StatusFieldsFragmentDoc;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation AddStatus($projectId: ID!, $category: StatusCategory!, $name: String!, $color: StatusColor) {\n    addStatus(projectId: $projectId, category: $category, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n"): typeof import('./graphql').AddStatusDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ChangeStatus($id: ID!, $name: String, $color: StatusColor) {\n    changeStatus(id: $id, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n"): typeof import('./graphql').ChangeStatusDocument;
 
 
 export function graphql(source: string) {

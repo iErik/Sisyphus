@@ -7,6 +7,7 @@ import { ArchiveSection } from '../../components/ProjectSettings/ArchiveSection/
 import { GeneralSection } from '../../components/ProjectSettings/GeneralSection/GeneralSection.tsx';
 import { LinksSection } from '../../components/ProjectSettings/LinksSection/LinksSection.tsx';
 import { ReadOnlyGeneralSection } from '../../components/ProjectSettings/ReadOnlyGeneralSection/ReadOnlyGeneralSection.tsx';
+import { StatusSection } from '../../components/ProjectSettings/StatusSection/StatusSection.tsx';
 import { RequestError, useApi } from '../../utils/api.ts';
 import { projectSettingsQuery } from '../../utils/projects.ts';
 import { useAccount } from '../../utils/session.ts';
@@ -30,6 +31,7 @@ export function ProjectSettingsPage() {
       {settings.data && !canChange && (
         <>
           <ReadOnlyGeneralSection project={settings.data} />
+          <StatusSection project={settings.data} canChange={false} />
           <LinksSection project={settings.data} canChange={false} />
         </>
       )}
@@ -37,6 +39,7 @@ export function ProjectSettingsPage() {
       {settings.data && canChange && (
         <Fragment key={settings.data.id}>
           <GeneralSection project={settings.data} />
+          <StatusSection project={settings.data} canChange />
           <LinksSection project={settings.data} canChange />
           <ArchiveSection project={settings.data} />
         </Fragment>
