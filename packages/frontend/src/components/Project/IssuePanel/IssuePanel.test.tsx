@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { pressEscape } from '../../../testing/dialogs.ts';
 import { issues, status } from '../../../testing/issues.ts';
 import { ADA, mockFetch, openApp, project, readQuery } from '../../../testing/open-app.tsx';
 import { answerProjects } from '../../../testing/projects.ts';
@@ -31,6 +32,7 @@ const never = () => new Promise<Response>(() => undefined);
 const refuse = () => Promise.resolve(Response.json({ errors: [{ message: 'Refused' }] }));
 const row = (number: number) => screen.findByRole('link', { name: new RegExp(`BLDR-${number.toString()}\\D`) });
 const panel = (id = 'BLDR-1') => screen.findByRole('region', { name: `Issue ${id}` });
+const windowFor = (id = 'BLDR-1') => screen.findByRole('dialog', { name: `Issue ${id}` });
 const noPanel = () => {
   expect(screen.queryByRole('region', { name: /^Issue/ })).toBeNull();
 };
@@ -192,4 +194,110 @@ test.each([
   await opened.findByText(message);
   expect(screen.getAllByRole('alert')).toHaveLength(1);
   await row(1);
+});
+
+test.each(['Escape', 'the back button'])('expands with a replace step, and goes back to the panel with %s', async (way) => {
+  open('/projects/BLDR/issue/BLDR-1');
+  const openedPanel = within(await panel());
+  await openedPanel.findByText('About Push 1');
+  const expand = screen.getByRole('button', { name: 'Expand issue' });
+  expand.focus();
+  fireEvent.click(expand);
+  const opened = within(await windowFor());
+  opened.getByRole('heading', { name: 'Push 1' });
+  await opened.findByText('About Push 1');
+  expect((await row(1)).ariaCurrent).toBe('page');
+  expect(opened.getAllByRole('term').map((item) => item.textContent)).toEqual(['Status', 'Priority', 'Assignee']);
+  opened.getByText('High priority');
+  expect(address()).toBe('/projects/BLDR/issue/BLDR-1?expanded=true');
+  if (way === 'Escape') pressEscape((await windowFor()) as HTMLDialogElement);
+  else fireEvent.click(opened.getByRole('button', { name: 'Back to panel' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  await panel('BLDR-1');
+  expect(address()).toBe('/projects/BLDR/issue/BLDR-1');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Expand issue' }));
+});
+
+test.each(['?expanded=true', '?a=b'])('keeps the open row active with %s', async (query) => {
+  open(`/projects/BLDR/issue/BLDR-2${query}`);
+  await panel('BLDR-2');
+  expect((await row(2)).ariaCurrent).toBe('page');
+});
+
+test('opens an expanded issue directly, also with lowercase or another project’s prefix', async () => {
+  open('/projects/lab/issue/bldr-1?expanded=true');
+  const opened = within(await windowFor('BLDR-1'));
+  await opened.findByRole('heading', { name: 'Push 1' });
+  expect(address()).toBe('/projects/BLDR/issue/BLDR-1?expanded=true');
+  await opened.findByText('About Push 1');
+});
+
+test('closes both the large window and the panel with X, and gives the focus back to the row', async () => {
+  open('/projects/BLDR/issue/BLDR-2?expanded=true');
+  const opened = within(await windowFor('BLDR-2'));
+  fireEvent.click(opened.getByRole('button', { name: 'Close issue' }));
+  await waitFor(noPanel);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(address()).toBe('/projects/BLDR');
+  expect(document.activeElement).toBe(await row(2));
+});
+
+test('steps through the view in the large window without adding history steps', async () => {
+  open('/projects/BLDR');
+  fireEvent.click(await row(1));
+  await panel('BLDR-1');
+  fireEvent.click(await row(2));
+  await panel('BLDR-2');
+  fireEvent.click(within(await panel('BLDR-2')).getByRole('button', { name: 'Expand issue' }));
+  const opened = within(await windowFor('BLDR-2'));
+  fireEvent.click(opened.getByRole('button', { name: 'Previous issue' }));
+  await waitFor(() => {
+    expect(address()).toBe('/projects/BLDR/issue/BLDR-1?expanded=true');
+  });
+  const first = within(await windowFor('BLDR-1'));
+  await first.findByRole('heading', { name: 'Push 1' });
+  const announcement = first.getByText('Issue BLDR-1: Push 1');
+  expect(announcement.getAttribute('role')).toBe('status');
+  expect(announcement.getAttribute('aria-live')).toBe('polite');
+  expect(first.getByRole('button', { name: 'Previous issue' }).hasAttribute('disabled')).toBe(true);
+  for (const id of ['BLDR-2', 'BLDR-3']) {
+    const current = within(await windowFor(id === 'BLDR-2' ? 'BLDR-1' : 'BLDR-2'));
+    fireEvent.click(current.getByRole('button', { name: 'Next issue' }));
+    await waitFor(() => {
+      expect(address()).toBe(`/projects/BLDR/issue/${id}?expanded=true`);
+    });
+    const next = within(await windowFor(id));
+    await next.findByRole('heading', { name: `Push ${id.slice(-1)}` });
+    next.getByText(`Issue ${id}: Push ${id.slice(-1)}`);
+  }
+  // Done is collapsed, so its issue is skipped and there is nowhere further to go.
+  expect(within(await windowFor('BLDR-3')).getByRole('button', { name: 'Next issue' }).hasAttribute('disabled')).toBe(true);
+  window.history.back();
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  await panel('BLDR-1');
+  expect(address()).toBe('/projects/BLDR/issue/BLDR-1');
+  window.history.back();
+  await waitFor(noPanel);
+  expect(address()).toBe('/projects/BLDR');
+});
+
+test('shows the loading and missing states in the large window', async () => {
+  open('/projects/BLDR/issue/BLDR-1?expanded=true', { Issue: never });
+  const opened = within(await windowFor('BLDR-1'));
+  await opened.findByRole('heading', { name: 'Push 1' });
+  opened.getByText('High priority');
+  expect(opened.getByText('Loading the issue…').getAttribute('role')).toBe('status');
+  opened.getByText('Issue BLDR-1: Push 1');
+  expect(document.querySelector('.animate-appear-late')).not.toBeNull();
+  cleanup();
+  open('/projects/BLDR/issue/BLDR-99?expanded=true');
+  const missing = within(await windowFor('BLDR-99'));
+  await missing.findByRole('heading', { name: 'This issue doesn’t exist' });
+  fireEvent.click(missing.getByRole('button', { name: 'Back to the list' }));
+  await waitFor(noPanel);
+  expect(address()).toBe('/projects/BLDR');
 });

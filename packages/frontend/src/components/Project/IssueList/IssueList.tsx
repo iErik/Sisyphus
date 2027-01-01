@@ -1,6 +1,5 @@
 import { useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { useCollapsedGroups } from '../../../utils/collapsed-groups.ts';
 import { groupsOf, type StatusWithIssues } from '../../../utils/issues.ts';
 import { showFocused, useRowKeys, useTabStop } from '../../../utils/row-keys.ts';
 import { FadedEdges } from '../FadedEdges/FadedEdges.tsx';
@@ -13,14 +12,22 @@ interface IssueListProps {
   prefix: string;
   /** The issue in the panel. */
   openId: string | undefined;
+  /** Shared with the large window, so both follow the same collapsed groups. */
+  isCollapsed: (status: StatusWithIssues) => boolean;
+  setCollapsed: (status: StatusWithIssues, shouldCollapse: boolean) => void;
 }
 
 /**
  * A project's issues, grouped by status, below a tile for every status. The groups fill the rest of the page
  * and scroll on their own, so that the tiles stay in view.
  */
-export function IssueList({ project: { id, statuses }, prefix, openId }: IssueListProps) {
-  const { isCollapsed, setCollapsed } = useCollapsedGroups(id);
+export function IssueList({
+  project: { statuses },
+  prefix,
+  openId,
+  isCollapsed,
+  setCollapsed,
+}: IssueListProps) {
   const groups = groupsOf(statuses);
   const tilesRef = useRef<HTMLUListElement>(null);
   const groupsRef = useRef<HTMLDivElement>(null);

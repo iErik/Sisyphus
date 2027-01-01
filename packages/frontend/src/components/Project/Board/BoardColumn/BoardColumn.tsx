@@ -10,11 +10,10 @@ interface BoardColumnProps {
   prefix: string;
   /** The only issue that Tab moves the focus to, which can be in another column. */
   tabStop: string | undefined;
-  openId: string | undefined;
 }
 
 /** The issues of one status, which scroll below its header. */
-export function BoardColumn({ status, prefix, tabStop, openId }: BoardColumnProps) {
+export function BoardColumn({ status, prefix, tabStop }: BoardColumnProps) {
   const id = useId();
   const cardsRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -42,8 +41,8 @@ export function BoardColumn({ status, prefix, tabStop, openId }: BoardColumnProp
                 key={issue.id}
                 issue={issue}
                 status={status}
+                prefix={prefix}
                 isTabStop={issue.id === tabStop}
-                isOpen={issue.id === openId}
               />
             ))}
           </ul>

@@ -24,6 +24,7 @@ export function IssueRow({ issue, status, prefix, isTabStop }: IssueRowProps) {
         id={id}
         to="/projects/$prefix/issue/$id"
         params={{ prefix, id }}
+        activeOptions={{ includeSearch: false }}
         resetScroll={false}
         tabIndex={isTabStop ? 0 : -1}
         className={`glass-issue-row flex h-10 items-center gap-3 rounded-[20px] px-3.25 -outline-offset-2 outline-primary focus-visible:outline-2 ${GLOWS[status.color]}`}

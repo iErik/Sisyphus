@@ -58,7 +58,7 @@ test('gives statuses, cards, rows, the switch and the panel the new glass look',
 
   // The open card and the panel glow in the color of their status.
   await page.goto('/projects/BLDR/issue/BLDR-1');
-  const openCard = page.locator('[data-row][aria-current="true"]');
+  const openCard = page.locator('[data-row][aria-current="page"]');
   await expect(openCard).toHaveCount(1);
   expect(await openCard.evaluate((node) => getComputedStyle(node).boxShadow)).toContain('5px');
   const cardScroller = openCard.locator('xpath=ancestor::*[@role="group"]');
