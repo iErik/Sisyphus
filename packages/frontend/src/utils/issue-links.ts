@@ -5,8 +5,9 @@ import { useApi } from './api.ts';
 import { projectsQuery } from './projects.ts';
 
 const { min, max } = ISSUE_PREFIX_LIMITS;
-// Require a path, query or fragment before treating a dotted word as a bare URL.
-const BARE_WEB_ADDRESS = String.raw`(?<![\p{L}\p{N}_.-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+(?:[A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]+)(?::\d{1,5})?[/?#]\S*`;
+const DOMAIN_LABEL = '[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?';
+const DOMAIN_ENDING = '(?:[A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]+)';
+const BARE_WEB_ADDRESS = String.raw`(?<![\p{L}\p{N}_.-])(?:${DOMAIN_LABEL}\.)+${DOMAIN_ENDING}(?::\d{1,5})?(?:[/?#]\S*|(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}_-]))`;
 // Skips web addresses regardless of case, then matches an uppercase issue ID on its own.
 const ISSUE_ID_OR_WEB_ADDRESS = new RegExp(
   `[Hh][Tt][Tt][Pp][Ss]?:\\/\\/\\S+|[Ww][Ww][Ww]\\.\\S+|${BARE_WEB_ADDRESS}|(?<![\\p{L}\\p{N}_/-])([A-Z][A-Z0-9]{${(min - 1).toString()},${(max - 1).toString()}}-[1-9]\\d{0,8})(?![\\p{L}\\p{N}_@-])`,
