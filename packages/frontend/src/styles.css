@@ -85,7 +85,6 @@
   --color-tile-hover-line: #ffffff80;
   --color-round-line: #ffffff33;
   --color-panel: #0a0a0d;
-  --color-list-heading: #111113;
   --color-list-line: #ffffff17;
   --color-list-top-line: #ffffff33;
   --color-page-veil: #0505079e;
@@ -218,7 +217,7 @@
     linear-gradient(180deg, #591424 0%, #1f050d 86%, #1f050d 100%);
   --background-image-tile-edge: linear-gradient(180deg, #ffffff57 0%, #ffffff26 30%, #ffffff26 100%);
   /* The list box, its edge, and the switch between list and board. */
-  --background-image-list: linear-gradient(180deg, #ffffff0d, #ffffff08);
+  --background-image-list: linear-gradient(#ffffff0b, #ffffff0b);
   --background-image-switch: linear-gradient(180deg, #ffffff17, #ffffff0a);
   --background-image-switch-edge: linear-gradient(180deg, #ffffff3d 0%, #ffffff1a 40%, #ffffff1a 100%);
 
@@ -315,7 +314,7 @@
   @apply lit-edge isolate;
   box-shadow:
     inset 0 0 14px var(--color-tile-inner),
-    0 5px 16px color-mix(in srgb, var(--tile-shadow) 20%, transparent);
+    0 2px 4px -2px color-mix(in srgb, var(--tile-shadow) 20%, transparent);
   text-shadow:
     0 0 6px var(--status-deep),
     0 0 2px var(--status-deep),
@@ -364,15 +363,37 @@
   @apply lit-edge bg-switch;
 }
 
-/* The chosen view option in the switch. */
+/* The chosen view option in the switch. The ring doesn't add a border, so both options keep the same size. */
 @utility glass-view-selected {
-  --lit-edge: var(--background-image-glass-bright-edge);
-  @apply lit-edge;
+  position: relative;
   background-image: var(--background-image-glass-bright);
   text-shadow: 0 0 6px color-mix(in srgb, var(--color-page) 90%, transparent);
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    background: var(--background-image-glass-bright-edge);
+    mask:
+      linear-gradient(black 0 0) content-box exclude,
+      linear-gradient(black 0 0);
+  }
   &:hover {
     background-image: linear-gradient(var(--color-hover), var(--color-hover)), var(--background-image-glass-bright);
   }
+}
+
+/* A sticky group heading matches the glass list over the page light where it sits. */
+@utility list-heading {
+  background-color: var(--color-page);
+  background-image:
+    var(--background-image-list),
+    radial-gradient(ellipse 70% 420px at 34% -90px, var(--color-page-light), transparent);
+  background-size: 100% 100%, 100% 330px;
+  background-repeat: no-repeat, no-repeat;
+  background-attachment: scroll, fixed;
 }
 
 /* A calm glass surface, such as an issue card or a loading shape. */
@@ -399,7 +420,7 @@
       inset 0 0 0 2px var(--status-rim),
       inset 0 0 40px var(--status-inner),
       inset 0 0 14px color-mix(in srgb, var(--status-bright) 85%, transparent),
-      0 0 26px color-mix(in srgb, var(--status-bright) 50%, transparent);
+      0 0 5px color-mix(in srgb, var(--status-bright) 50%, transparent);
   }
 }
 
@@ -421,7 +442,7 @@
       inset 0 0 0 1.5px color-mix(in srgb, var(--status-rim) 65%, transparent),
       inset 0 0 26px color-mix(in srgb, var(--status-inner) 60%, transparent),
       inset 0 0 10px color-mix(in srgb, var(--status-bright) 40%, transparent),
-      0 0 14px color-mix(in srgb, var(--status-bright) 14%, transparent);
+      0 0 8px color-mix(in srgb, var(--status-bright) 14%, transparent);
   }
   &[aria-current='page']:hover {
     background-image:
