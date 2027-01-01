@@ -110,6 +110,7 @@ const noIssueRoute = createRoute({ getParentRoute: () => projectPageRoute, path:
 const issueRoute = createRoute({
   getParentRoute: () => projectPageRoute,
   path: '/issue/$id',
+  validateSearch: ({ expanded }: { expanded?: unknown }) => (expanded === true ? { expanded: true } : {}),
   // An ID says which project it belongs to, because no prefix changes while there are issues.
   beforeLoad: ({ params: { prefix, id }, location }) => {
     const wanted = readIssueId(id);

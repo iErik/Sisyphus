@@ -8,15 +8,17 @@ const keyOf = (projectId: string) => `sisyphus.collapsed-groups.${projectId}`;
 
 /**
  * Which groups of a project's list are collapsed. This browser remembers it. Done and canceled ones
- * start that way.
+ * start that way. Another project starts over with its own choices.
  */
 export function useCollapsedGroups(projectId: string) {
-  const [choices, setChoices] = useState(() => readChoices(projectId));
+  const [shown, setShown] = useState(() => ({ id: projectId, choices: readChoices(projectId) }));
+  if (shown.id !== projectId) setShown({ id: projectId, choices: readChoices(projectId) });
+  const { choices } = shown;
   const isCollapsed = ({ id, category }: StatusWithIssues) =>
     choices[id] ?? (category === 'DONE' || category === 'CANCELED');
   const setCollapsed = ({ id }: StatusWithIssues, shouldCollapse: boolean) => {
     const change = { [id]: shouldCollapse };
-    setChoices({ ...choices, ...change });
+    setShown((last) => ({ id: projectId, choices: { ...last.choices, ...change } }));
     try {
       // Stores only this change, because another tab may have made others.
       localStorage.setItem(keyOf(projectId), JSON.stringify({ ...readChoices(projectId), ...change }));

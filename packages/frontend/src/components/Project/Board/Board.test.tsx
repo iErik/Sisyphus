@@ -20,6 +20,11 @@ const openBoard = async (statuses: FakeStatus[], path = '/projects/BLDR') => {
 };
 const column = (name: string) => within(screen.getByRole('region', { name: new RegExp(`^${name}`) }));
 const cardsOf = (name: string) => column(name).getAllByRole('listitem').map((card) => /BLDR-\d+/.exec(card.textContent)?.[0]);
+const cardLink = (name: string, index = 0) => {
+  const item = column(name).getAllByRole('listitem')[index];
+  if (!item) throw new Error('No card');
+  return within(item).getByRole('link');
+};
 
 test('has a column for every status, in their order, with the total and the issues', async () => {
   await openBoard([
@@ -43,12 +48,13 @@ test('shows the priority, ID, title and assignee, and lets only active cards glo
     status('Canceled', 'CANCELED', issues(4)),
   ]);
   const card = column('Doing').getByRole('listitem');
+  const link = within(card).getByRole('link');
   expect(card.textContent).toBe('BLDR-1 Push 1AAssigned to Ada');
   within(card).getByRole('img', { name: 'Urgent' });
-  expect(card.className).toContain('--color-status-bright-blue');
-  expect(card.getAttribute('data-active')).toBe('true');
+  expect(link.className).toContain('--color-status-bright-blue');
+  expect(link.getAttribute('data-active')).toBe('true');
   for (const name of ['To do', 'Done', 'Canceled']) {
-    expect(column(name).getByRole('listitem').getAttribute('data-active')).toBeNull();
+    expect(cardLink(name).getAttribute('data-active')).toBeNull();
   }
   expect(screen.getByText('Push 2').className).not.toContain('text-muted');
   expect(screen.getByText('Push 3').className).toContain('text-muted');
@@ -63,10 +69,18 @@ test('shows more issues of a column, and moves the focus to the first new one', 
   button.focus();
   fireEvent.click(button);
   await waitFor(() => {
-    expect(document.activeElement).toBe(column('To do').getAllByRole('listitem')[3]);
+    expect(document.activeElement).toBe(cardLink('To do', 3));
   });
   expect(cardsOf('To do')).toHaveLength(5);
   expect(screen.queryByRole('button', { name: /^Show more/ })).toBeNull();
+});
+
+test('opens a card in the panel when it is clicked', async () => {
+  await openBoard([status('To do', 'NOT_STARTED', issues(1, 2))]);
+  fireEvent.click(cardLink('To do'));
+  const panel = await screen.findByRole('region', { name: 'Issue BLDR-1' });
+  within(panel).getByRole('heading', { name: 'Push 1' });
+  expect(window.location.pathname + window.location.search).toBe('/projects/BLDR/issue/BLDR-1');
 });
 
 test('keeps the columns of a project without issues, and says that there are none', async () => {
@@ -94,15 +108,15 @@ test('moves the focus to the column when all its issues are gone', async () => {
 
 test('has one card that Tab moves to, and gives it the focus once its issue is closed', async () => {
   await openBoard([status('To do', 'NOT_STARTED', issues(1, 2)), status('Doing', 'ACTIVE', issues(3))], '/projects/BLDR/issue/BLDR-3');
-  const card = (name: string, index = 0) => column(name).getAllByRole('listitem')[index];
+  const card = (name: string, index = 0) => cardLink(name, index);
   const stops = () => screen.getByRole('region', { name: 'Board' }).querySelectorAll('[tabindex="0"]');
   expect([...stops()]).toEqual([card('Doing')]);
-  expect(card('Doing')?.ariaCurrent).toBe('true');
+  expect(card('Doing').ariaCurrent).toBe('page');
   fireEvent.keyDown(document.body, { key: 'Escape' });
   await waitFor(() => {
     expect(document.activeElement).toBe(card('Doing'));
   });
-  expect(card('Doing')?.ariaCurrent).toBeNull();
+  expect(card('Doing').ariaCurrent).toBeNull();
   fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
   expect(document.activeElement).toBe(card('To do'));
   // Not the first one, which would be the Tab stop anyway.

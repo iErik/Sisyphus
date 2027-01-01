@@ -417,7 +417,7 @@
     border-color: color-mix(in srgb, var(--status-bright) 60%, transparent);
     box-shadow: inset 0 0 14px color-mix(in srgb, var(--status-bright) 24%, transparent);
   }
-  &[aria-current='true'] {
+  &[aria-current='page'] {
     border-color: transparent;
     background-color: var(--status-deep);
     box-shadow:
@@ -471,11 +471,29 @@
   }
 }
 
+/* The large window of an issue, over the dimmed view. */
+@utility large-window {
+  border: 1px solid var(--color-line);
+  background-color: var(--color-panel);
+  box-shadow: 0 30px 90px var(--color-shadow);
+  &[data-status] {
+    border-color: transparent;
+    background-image: radial-gradient(
+      ellipse 65% 48% at 100% 0%,
+      color-mix(in srgb, var(--status-inner) 78%, transparent),
+      transparent 72%
+    );
+    box-shadow:
+      inset 0 0 0 1.5px color-mix(in srgb, var(--status-rim) 62%, transparent),
+      0 30px 90px var(--color-shadow);
+  }
+}
+
 /* A small round button, such as the one that closes the panel. */
 @utility glass-round {
   border: 1px solid var(--color-round-line);
   background-color: var(--color-page-veil);
-  &:hover {
+  &:not(:disabled):hover {
     background-image: linear-gradient(var(--color-hover), var(--color-hover));
   }
 }

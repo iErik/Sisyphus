@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate, useParams } from '@tanstack/react-router';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 import { LoadStatus } from '../../components/LoadStatus/LoadStatus.tsx';
 import { Board } from '../../components/Project/Board/Board.tsx';
@@ -7,11 +7,14 @@ import { BoardPlaceholder } from '../../components/Project/BoardPlaceholder/Boar
 import { ConnectionStrip } from '../../components/Project/ConnectionStrip/ConnectionStrip.tsx';
 import { IssueList } from '../../components/Project/IssueList/IssueList.tsx';
 import { IssuePanel } from '../../components/Project/IssuePanel/IssuePanel.tsx';
+import { LargeWindow } from '../../components/Project/LargeWindow/LargeWindow.tsx';
 import { ListPlaceholder } from '../../components/Project/ListPlaceholder/ListPlaceholder.tsx';
 import { ViewSwitch } from '../../components/Project/ViewSwitch/ViewSwitch.tsx';
 import { RequestError, useApi } from '../../utils/api.ts';
+import { useCollapsedGroups } from '../../utils/collapsed-groups.ts';
 import { useConnection } from '../../utils/connection.ts';
 import { findListed, useIssue } from '../../utils/issue.ts';
+import { issueOrder, neighborOf } from '../../utils/issue-order.ts';
 import { issuesQuery } from '../../utils/issues.ts';
 import { useProjectView } from '../../utils/project-view.ts';
 import { useProject } from '../../utils/projects.ts';
@@ -22,13 +25,17 @@ import { NotFoundPage } from '../NotFound/NotFoundPage.tsx';
 export function ProjectPage() {
   const { prefix } = useParams({ from: '/app/projects/$prefix' });
   const { id } = useParams({ strict: false });
+  const search: { expanded?: unknown } = useSearch({ strict: false });
+  const isExpanded = search.expanded === true && id !== undefined;
   const navigate = useNavigate();
   const project = useProject(prefix);
   const issues = useQuery(issuesQuery(useApi(), prefix));
   const issue = useIssue(prefix, id);
   const { view, choose } = useProjectView(prefix);
+  const { isCollapsed, setCollapsed } = useCollapsedGroups(project.data?.id ?? issues.data?.id ?? '');
   const { isLost, isTrying, tryAgain } = useConnection([project, issues, ...(id === undefined ? [] : [issue])]);
   useFocusAfterClosing(prefix, id);
+  useFocusAfterCollapsing(isExpanded, id);
   // Only the project's own answer says that it doesn't exist.
   if (project.error instanceof RequestError && project.error.code === 'NOT_FOUND') return <NotFoundPage />;
   // The page needs both. Either one can fail alone, and trying again asks for whatever is missing.
@@ -41,6 +48,21 @@ export function ProjectPage() {
   const isLoading = !page.data && !isLost && page.isFetching;
   // The page's main heading, unless the project's name already is.
   const NotLoadedHeading = project.data ? 'h2' : 'h1';
+  const order = issueOrder(issues.data?.statuses ?? [], view, isCollapsed);
+  const previousId = neighborOf(order, id, -1);
+  const nextId = neighborOf(order, id, 1);
+  const showIssue = (target: string, expanded: boolean) => {
+    void navigate({
+      to: '/projects/$prefix/issue/$id',
+      params: { prefix, id: target },
+      search: expanded ? { expanded: true } : {},
+      replace: true,
+      resetScroll: false,
+    });
+  };
+  const close = () => {
+    void navigate({ to: '/projects/$prefix', params: { prefix }, search: {}, resetScroll: false });
+  };
   return (
     <div className="flex flex-1 flex-col gap-3">
       {project.data && <h1 tabIndex={-1} className="sr-only">{project.data.name}</h1>}
@@ -65,7 +87,16 @@ export function ProjectPage() {
             <Board key={page.data.id} statuses={page.data.statuses} prefix={prefix} openId={id} />
           )}
           {/* Another project starts over with its own collapsed groups. */}
-          {page.data && view === 'list' && <IssueList key={page.data.id} project={page.data} prefix={prefix} openId={id} />}
+          {page.data && view === 'list' && (
+            <IssueList
+              key={page.data.id}
+              project={page.data}
+              prefix={prefix}
+              openId={id}
+              isCollapsed={isCollapsed}
+              setCollapsed={setCollapsed}
+            />
+          )}
         </div>
         {id !== undefined && (
           <div className="relative min-h-80 w-[min(30rem,10rem+25vw)] shrink-0">
@@ -78,12 +109,36 @@ export function ProjectPage() {
                 query={issue}
                 isLost={isLost}
                 viewName={view}
-                onClose={() => void navigate({ to: '/projects/$prefix', params: { prefix }, resetScroll: false })}
+                onExpand={() => {
+                  showIssue(id, true);
+                }}
+                onClose={close}
               />
             </div>
           </div>
         )}
       </div>
+      {isExpanded && (
+        <LargeWindow
+          id={id}
+          issue={issue.data ?? findListed(issues.data?.statuses ?? [], id)}
+          query={issue}
+          isLost={isLost}
+          viewName={view}
+          previousId={previousId}
+          nextId={nextId}
+          onPrevious={() => {
+            if (previousId) showIssue(previousId, true);
+          }}
+          onNext={() => {
+            if (nextId) showIssue(nextId, true);
+          }}
+          onCollapse={() => {
+            showIssue(id, false);
+          }}
+          onClose={close}
+        />
+      )}
     </div>
   );
 }
@@ -100,4 +155,16 @@ function useFocusAfterClosing(prefix: string, id: string | undefined) {
     if (row?.matches('[data-row]')) focusRow(row);
     else if (document.activeElement === document.body) document.querySelector('h1')?.focus();
   }, [prefix, id]);
+}
+
+/** Returns the focus to the panel's expand button after the large window goes back to the panel. */
+function useFocusAfterCollapsing(isExpanded: boolean, id: string | undefined) {
+  const wasExpandedRef = useRef(isExpanded);
+  useEffect(() => {
+    const wasExpanded = wasExpandedRef.current;
+    wasExpandedRef.current = isExpanded;
+    if (wasExpanded && !isExpanded && id !== undefined) {
+      document.querySelector<HTMLElement>('[data-expand-issue]')?.focus();
+    }
+  }, [isExpanded, id]);
 }
