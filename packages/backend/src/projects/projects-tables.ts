@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, integer, pgEnum, pgTable, text, unique, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, pgEnum, pgTable, text, unique, uniqueIndex } from 'drizzle-orm/pg-core';
 import { time } from '../database/columns.ts';
 
 export const projectColors = pgEnum('project_color', ['gray', 'blue', 'green', 'orange', 'pink', 'purple']);
@@ -61,4 +61,19 @@ export const statuses = pgTable(
     unique().on(table.projectId, table.id),
     uniqueIndex('status_backlog_unique').on(table.projectId).where(sql`${table.isBacklog}`),
   ],
+);
+
+export const projectLinks = pgTable(
+  'project_link',
+  {
+    id: text().primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text(),
+    url: text().notNull(),
+    /** Where it comes among the project's links, the lowest first. */
+    position: integer().notNull(),
+  },
+  (table) => [index('project_link_project_id_idx').on(table.projectId)],
 );

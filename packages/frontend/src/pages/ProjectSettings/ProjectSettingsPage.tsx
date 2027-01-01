@@ -5,6 +5,7 @@ import { LoadStatus } from '../../components/LoadStatus/LoadStatus.tsx';
 import { Notice } from '../../components/Notice/Notice.tsx';
 import { ArchiveSection } from '../../components/ProjectSettings/ArchiveSection/ArchiveSection.tsx';
 import { GeneralSection } from '../../components/ProjectSettings/GeneralSection/GeneralSection.tsx';
+import { LinksSection } from '../../components/ProjectSettings/LinksSection/LinksSection.tsx';
 import { ReadOnlyGeneralSection } from '../../components/ProjectSettings/ReadOnlyGeneralSection/ReadOnlyGeneralSection.tsx';
 import { RequestError, useApi } from '../../utils/api.ts';
 import { projectSettingsQuery } from '../../utils/projects.ts';
@@ -26,11 +27,17 @@ export function ProjectSettingsPage() {
       {settings.data && !isAdmin && !settings.data.archivedAt && (
         <Notice kind="locked" message="Only admins can change project settings." />
       )}
-      {settings.data && !canChange && <ReadOnlyGeneralSection project={settings.data} />}
+      {settings.data && !canChange && (
+        <>
+          <ReadOnlyGeneralSection project={settings.data} />
+          <LinksSection project={settings.data} canChange={false} />
+        </>
+      )}
       {/* Another project starts over, but a new prefix keeps what someone is typing. */}
       {settings.data && canChange && (
         <Fragment key={settings.data.id}>
           <GeneralSection project={settings.data} />
+          <LinksSection project={settings.data} canChange />
           <ArchiveSection project={settings.data} />
         </Fragment>
       )}

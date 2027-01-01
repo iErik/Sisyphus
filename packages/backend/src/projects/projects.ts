@@ -4,9 +4,10 @@ import type { Account } from '../accounts/accounts.ts';
 import { requireAccount } from '../accounts/permissions.ts';
 import type { Database, Transaction } from '../database/database.ts';
 import { ExpectedError } from '../errors.ts';
-import { projects, statuses } from './projects-tables.ts';
+import { projectLinks, projects, statuses } from './projects-tables.ts';
 
 export type Project = typeof projects.$inferSelect;
+export type ProjectLink = typeof projectLinks.$inferSelect;
 export type Status = typeof statuses.$inferSelect;
 
 /**
@@ -103,4 +104,18 @@ export async function listStatuses(
     .from(statuses)
     .where(and(inArray(statuses.projectId, projectIds), inArray(statuses.projectId, visible)))
     .orderBy(statuses.position, statuses.id);
+}
+
+/** The links of all these projects together, each project's in its own order. */
+export function listProjectLinks(database: Database | Transaction, asker: Account | undefined, projectIds: string[]): Promise<ProjectLink[]> {
+  const visible = database.select({ id: projects.id }).from(projects).where(visibleProjects(asker));
+  return database.select().from(projectLinks).where(and(inArray(projectLinks.projectId, projectIds), inArray(projectLinks.projectId, visible))).orderBy(projectLinks.position, projectLinks.id);
+}
+
+/** The link with this ID, of any project, also an archived one. */
+export async function findProjectLink(database: Database | Transaction, asker: Account | undefined, id: string): Promise<ProjectLink> {
+  const visible = database.select({ id: projects.id }).from(projects).where(visibleProjects(asker));
+  const [link] = id.includes('\0') ? [] : await database.select().from(projectLinks).where(and(eq(projectLinks.id, id), inArray(projectLinks.projectId, visible)));
+  if (link) return link;
+  throw new ExpectedError('NOT_FOUND', 'This link is no longer there. Someone else may have removed it.');
 }

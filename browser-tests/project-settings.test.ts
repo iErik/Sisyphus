@@ -152,3 +152,36 @@ test('finds archived projects again with the keyboard alone', async ({ page }) =
   await expect(page.getByRole('option', { name: /^Kitchen/ })).toBeVisible();
   await expect(page).toHaveURL('/projects/BLDR');
 });
+
+test('adds, changes and removes project links and shows them in the project menu', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await page.goto('/projects/BLDR/settings');
+  await expect(page.getByText('No links yet. Add a design file, a repository or any other page.')).toBeVisible();
+  for (let i = 1; i <= 6; i += 1) {
+    await page.getByRole('button', { name: 'Add link' }).click();
+    await page.getByLabel('Address').fill(`example${i.toString()}.com/path`);
+    if (i !== 2) await page.getByLabel('Name (optional)').fill(`Doc ${i.toString()}`);
+    await page.getByRole('button', { name: 'Add link' }).last().click();
+    await expect(page.getByRole('link', { name: i === 2 ? /example2\.com/ : new RegExp(`Doc ${i.toString()}`) })).toBeVisible();
+  }
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Actions for Doc 1' }).click();
+  await page.getByRole('menuitem', { name: 'Change' }).click();
+  await page.getByLabel('Name (optional)').fill('Design file');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const designLink = page.getByRole('link', { name: /Design file/ });
+  await expect(designLink).toHaveAttribute('href', 'https://example1.com/path');
+  await expect(designLink).toHaveAttribute('target', '_blank');
+  await expect(designLink).toHaveAttribute('rel', 'noopener noreferrer');
+  await page.getByRole('button', { name: 'Boulder, project menu' }).click();
+  await expect(page.getByRole('option', { name: /Design file/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Doc 6/ })).toBeHidden();
+  await page.getByRole('option', { name: 'Show 1 more' }).click();
+  await expect(page.getByRole('option', { name: /Doc 6/ })).toBeVisible();
+  await expectAccessible(page);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Actions for Doc 6' }).click();
+  await page.getByRole('menuitem', { name: 'Remove' }).click();
+  await expect(page.getByRole('link', { name: /Doc 6/ })).toBeHidden();
+});

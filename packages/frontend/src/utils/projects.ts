@@ -14,6 +14,11 @@ graphql(`
     prefix
     archivedAt
     openIssueCount
+    links {
+      id
+      name
+      url
+    }
   }
 `);
 
@@ -34,6 +39,7 @@ const OneProject = graphql(`
 `);
 
 export type Project = ProjectsQuery['projects'][number];
+export type ProjectLink = Project['links'][number];
 
 /** The colors of the icons, in the order to choose from. */
 export const PROJECT_COLORS = ['ORANGE', 'BLUE', 'GREEN', 'PURPLE', 'PINK', 'GRAY'] as const satisfies Project['color'][];
@@ -166,5 +172,17 @@ export async function updateProject(
     }
     queryClient.removeQueries({ queryKey: [...PROJECTS_KEY, oldPrefix] });
   }
+  void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
+}
+
+/** Shows a project's new links everywhere at once, in settings and in the project menu. */
+export function updateProjectLinks(queryClient: QueryClient, project: Pick<Project, 'id' | 'prefix'>, change: (links: ProjectLink[]) => ProjectLink[]): void {
+  void queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
+  const apply = <T extends Pick<Project, 'links'>>(old: T | undefined) => old && { ...old, links: change(old.links) };
+  notifyManager.batch(() => {
+    queryClient.setQueryData<Project[]>(PROJECTS_KEY, (old) => old?.map((one) => (one.id === project.id ? { ...one, links: change(one.links) } : one)));
+    queryClient.setQueryData<Project>([...PROJECTS_KEY, project.prefix], apply);
+    queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, project.prefix, 'settings'], apply);
+  });
   void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
 }

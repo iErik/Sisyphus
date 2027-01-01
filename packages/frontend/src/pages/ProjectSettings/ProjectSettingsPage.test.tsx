@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import '../../testing/dialogs.ts';
 import { field, noteOf, sendForm } from '../../testing/forms.ts';
 import { ADA, mockFetch, openApp, project, readQuery, server } from '../../testing/open-app.tsx';
-import type { ProjectSettings } from '../../utils/projects.ts';
+import type { ProjectLink, ProjectSettings } from '../../utils/projects.ts';
 
 const fetchMock = mockFetch();
 const PREFIX = 'Issue prefix';
@@ -21,17 +21,41 @@ async function openSettings({
   hasIssues = false,
   description = null as string | null,
   archivedAt = null as string | null,
+  links = [] as ProjectLink[],
   refusals = [] as Answer[],
   failing = '',
   path = '/projects/BLDR/settings',
 } = {}) {
-  const stored: ProjectSettings = { ...project('Boulder', 'BLDR'), description, hasIssues, archivedAt };
+  const stored: ProjectSettings = { ...project('Boulder', 'BLDR'), description, hasIssues, archivedAt, links: [...links] };
   const sent: object[] = [];
+  let nextLink = 1;
   fetchMock.mockImplementation(async (_, init) => {
     const { name, variables } = readQuery(init);
     if (name === failing) throw new TypeError('Failed to fetch');
     const projects = [stored, project('Homelab', 'LAB')];
     if (name === 'Projects') return Response.json({ data: { projects } });
+    if (name === 'AddProjectLink' || name === 'ChangeProjectLink' || name === 'RemoveProjectLink') {
+      sent.push({ mutation: name, ...variables });
+      const refused = refusals.shift();
+      if (refused === 'lost') throw new TypeError('Failed to fetch');
+      if (refused) return Response.json(await refused);
+      const { id, url, name: linkName } = variables as { id?: string; url?: string; name?: string | null };
+      const normalize = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://${u}`);
+      if (name === 'AddProjectLink') {
+        const added: ProjectLink = { id: `link-${(nextLink++).toString()}`, url: normalize(url ?? ''), name: linkName || null };
+        stored.links = [...stored.links, added];
+        return Response.json({ data: { addProjectLink: added } });
+      }
+      const existing = stored.links.find((one) => one.id === id);
+      if (!existing) return Response.json(refusal('NOT_FOUND', 'This link is no longer there.'));
+      if (name === 'ChangeProjectLink') {
+        const updated: ProjectLink = { ...existing, ...(url !== undefined && { url: normalize(url) }), ...(linkName !== undefined && { name: linkName || null }) };
+        stored.links = stored.links.map((one) => (one.id === id ? updated : one));
+        return Response.json({ data: { changeProjectLink: updated } });
+      }
+      stored.links = stored.links.filter((one) => one.id !== id);
+      return Response.json({ data: { removeProjectLink: { id } } });
+    }
     if (name === 'ArchiveProject' || name === 'RestoreProject') {
       sent.push({ name, ...variables });
       const refused = refusals.shift();
@@ -405,4 +429,67 @@ test('moves the focus to the message also when only the settings had loaded', as
   confirm();
   const message = await screen.findByText(ARCHIVED);
   expect(document.activeElement).toBe(message.parentElement);
+});
+
+const sendLinkForm = (values: Record<string, string>, button: string) => {
+  for (const [label, value] of Object.entries(values)) fireEvent.change(field(label), { target: { value } });
+  const form = field('Address').closest('form');
+  if (!form) throw new Error('Expected a link form');
+  fireEvent.click(within(form).getByRole('button', { name: button }));
+};
+
+test('adds, changes and removes project links without Save changes', async () => {
+  const { sent } = await openSettings();
+  screen.getByText('No links yet. Add a design file, a repository or any other page.');
+  press('Add link');
+  sendLinkForm({ Address: 'github.com/example/sisyphus', 'Name (optional)': 'Repository' }, 'Add link');
+  const link = await screen.findByRole<HTMLAnchorElement>('link', { name: /Repository/ });
+  expect([link.href, link.target, link.rel]).toEqual(['https://github.com/example/sisyphus', '_blank', 'noopener noreferrer']);
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for Repository' }), { key: 'Enter' });
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Change' }));
+  sendLinkForm({ Address: 'docs.example.com', 'Name (optional)': ' ' }, 'Save');
+  expect((await screen.findByRole<HTMLAnchorElement>('link', { name: /docs\.example\.com/ })).href).toBe('https://docs.example.com/');
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for docs.example.com' }), { key: 'Enter' });
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+  await screen.findByText('No links yet. Add a design file, a repository or any other page.');
+  expect(sent.map((e) => (e as { mutation: string }).mutation)).toEqual(['AddProjectLink', 'ChangeProjectLink', 'RemoveProjectLink']);
+});
+
+test('shows link validation errors next to each field and keeps typed values when offline', async () => {
+  const { sent } = await openSettings({ refusals: ['lost'] });
+  press('Add link');
+  sendLinkForm({ Address: 'wiki', 'Name (optional)': 'a'.repeat(101) }, 'Add link');
+  expect([noteOf('Address'), noteOf('Name (optional)'), field('Address').value, document.activeElement]).toEqual([
+    'Enter a web address, such as example.com.', 'Use up to 100 characters, on one line.', 'wiki', field('Address'),
+  ]);
+  sendLinkForm({ Address: 'https://user:pass@example.com', 'Name (optional)': 'Docs' }, 'Add link');
+  expect(noteOf('Address')).toBe('Remove the username or password from the address.');
+  expect(sent).toEqual([]);
+  sendLinkForm({ Address: 'example.com', 'Name (optional)': 'Docs' }, 'Add link');
+  expect((await screen.findByRole('alert')).textContent).toContain('Can’t reach the server');
+  expect([field('Address').value, field('Name (optional)').value]).toEqual(['example.com', 'Docs']);
+  sendLinkForm({}, 'Add link');
+  await screen.findByRole('link', { name: /Docs/ });
+});
+
+test('disables Add link at 20 links and reloads when changing a removed link', async () => {
+  const twenty: ProjectLink[] = Array.from({ length: 20 }, (_, i) => ({ id: `l-${i.toString()}`, name: `Link ${i.toString()}`, url: `https://example.com/${i.toString()}` }));
+  const { stored } = await openSettings({ links: twenty, refusals: [refusal('NOT_FOUND', 'This link is no longer there.')] });
+  const addButton = screen.getByRole('button', { name: 'Add link' });
+  expect([addButton.ariaDisabled, Boolean(addButton.getAttribute('aria-describedby'))]).toEqual(['true', true]);
+  fireEvent.click(addButton);
+  expect(screen.queryByLabelText('Address')).toBeNull();
+  stored.links = stored.links.slice(1);
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for Link 0' }), { key: 'Enter' });
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Change' }));
+  sendLinkForm({ 'Name (optional)': 'Updated' }, 'Save');
+  await waitFor(() => { expect(screen.queryByRole('link', { name: /Link 0/ })).toBeNull(); });
+});
+
+test('shows links read-only to members', async () => {
+  server.account = { ...ADA, role: 'member' };
+  await openSettings({ links: [{ id: '1', name: 'Design file', url: 'https://figma.com/file/1' }] });
+  const link = screen.getByRole<HTMLAnchorElement>('link', { name: /Design file/ });
+  expect([link.target, link.rel]).toEqual(['_blank', 'noopener noreferrer']);
+  expect([screen.queryByRole('button', { name: 'Add link' }), screen.queryByRole('button', { name: /^Actions for/ })]).toEqual([null, null]);
 });
