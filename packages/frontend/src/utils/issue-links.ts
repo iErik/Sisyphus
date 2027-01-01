@@ -1,0 +1,41 @@
+import { ISSUE_PREFIX_LIMITS } from '@sisyphus/shared';
+import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { useApi } from './api.ts';
+import { projectsQuery } from './projects.ts';
+
+const { min, max } = ISSUE_PREFIX_LIMITS;
+// Skips web addresses first, then matches an uppercase issue ID standing on its own.
+const ISSUE_ID_OR_WEB_ADDRESS = new RegExp(
+  `https?:\\/\\/\\S+|www\\.\\S+|(?<![\\p{L}\\p{N}_/-])([A-Z][A-Z0-9]{${(min - 1).toString()},${(max - 1).toString()}}-[1-9]\\d{0,8})(?![\\p{L}\\p{N}_@-])`,
+  'gu',
+);
+
+export type TextPart = { kind: 'text'; text: string } | { kind: 'issue'; id: string };
+
+/** Splits a text into plain parts and IDs of existing projects. Keeps everything else as it is. */
+export function splitIssueIds(text: string, prefixes: ReadonlySet<string>): TextPart[] {
+  if (prefixes.size === 0 || !text.includes('-')) return [{ kind: 'text', text }];
+  const parts: TextPart[] = [];
+  let start = 0;
+  for (const match of text.matchAll(ISSUE_ID_OR_WEB_ADDRESS)) {
+    const id = match[1];
+    if (!id) continue;
+    const prefix = id.slice(0, id.indexOf('-'));
+    if (!prefixes.has(prefix)) continue;
+    if (match.index > start) parts.push({ kind: 'text', text: text.slice(start, match.index) });
+    parts.push({ kind: 'issue', id });
+    start = match.index + id.length;
+  }
+  if (start === 0) return [{ kind: 'text', text }];
+  if (start < text.length) parts.push({ kind: 'text', text: text.slice(start) });
+  return parts;
+}
+
+const EMPTY: ReadonlySet<string> = new Set();
+
+/** The prefixes of every project the person can see, also the archived ones. */
+export function useProjectPrefixes(): ReadonlySet<string> {
+  const { data } = useQuery(projectsQuery(useApi()));
+  return useMemo(() => (data ? new Set(data.map(({ prefix }) => prefix)) : EMPTY), [data]);
+}

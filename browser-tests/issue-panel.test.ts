@@ -110,3 +110,53 @@ test('shows a description from its Markdown, and never asks another website', as
   await page.waitForLoadState('networkidle');
   expect(elsewhere).toEqual([]);
 });
+
+test('turns issue IDs in descriptions into links with hover and focus previews', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createProject(page, 'Homelab', 'LAB');
+  await createIssue(page, 'BLDR', 'Target issue', 'To do');
+  await createIssue(page, 'BLDR', 'Dropped issue', 'Canceled');
+  await createIssue(page, 'LAB', 'Rack wiring', 'In progress');
+  const description = [
+    '## After BLDR-1',
+    'See BLDR-2, LAB-1 and BLDR-99. Not UTF-8, bldr-1, XBLDR-1, BLDR-01 or `BLDR-1`.',
+  ].join('\n\n');
+  await createIssue(page, 'BLDR', 'Main issue', 'In progress', description);
+
+  await page.goto('/projects/BLDR/issue/BLDR-3');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  const details = page.getByRole('group', { name: 'Details' });
+  const link1 = details.getByRole('link', { name: 'BLDR-1' });
+  const link2 = details.getByRole('link', { name: 'BLDR-2' });
+  const linkOther = details.getByRole('link', { name: 'LAB-1' });
+  const linkMissing = details.getByRole('link', { name: 'BLDR-99' });
+  await expect(link1).toBeVisible();
+  await expect(details.getByRole('link')).toHaveCount(4);
+
+  // Hovering shows the issue's title and status under the server's security policy.
+  await link1.hover();
+  await expect(page.getByRole('tooltip')).toContainText('Target issue');
+  await expect(page.getByRole('tooltip')).toContainText('To do');
+  await expectAccessible(page);
+
+  // Focusing a canceled issue and a missing issue shows their previews too.
+  await link2.focus();
+  await expect(page.getByRole('tooltip')).toContainText('Dropped issue');
+  await expect(page.getByRole('tooltip')).toContainText('Canceled');
+  await linkMissing.focus();
+  await expect(page.getByRole('tooltip')).toContainText('This issue doesn’t exist');
+
+  // Opens an issue of the same project with the keyboard, and Back returns.
+  await link1.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/projects/BLDR/issue/BLDR-1');
+  await expect(page.getByRole('region', { name: 'Issue BLDR-1' }).getByRole('heading', { name: 'Target issue' })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL('/projects/BLDR/issue/BLDR-3');
+
+  // Opens an issue of another project with the mouse.
+  await linkOther.click();
+  await expect(page).toHaveURL('/projects/LAB/issue/LAB-1');
+  await expect(page.getByRole('region', { name: 'Issue LAB-1' }).getByRole('heading', { name: 'Rack wiring' })).toBeVisible();
+});

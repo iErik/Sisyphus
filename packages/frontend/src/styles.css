@@ -60,6 +60,10 @@
   --color-menu: #111117f0;
   --color-tooltip: #1b1b22f5;
   --color-tooltip-shadow: #00000066;
+  --color-issue-link: #23232b;
+  --color-issue-link-line: #ffffff33;
+  --color-issue-link-hovered: #3a3a46;
+  --color-issue-link-line-hovered: #ffffff6b;
   --color-avatar-purple: #d9b2ff;
   --color-avatar-blue: #9db8ff;
   --color-avatar-orange: #ffb08a;
