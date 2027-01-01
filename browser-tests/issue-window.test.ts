@@ -42,6 +42,8 @@ test('opens the large window with the keyboard, steps through issues, and keeps 
   await expect(opened.locator('[role="status"][aria-live="polite"]')).toHaveText('Issue BLDR-3: Third issue');
   await expect(opened.getByRole('term')).toHaveText(['Status', 'Priority', 'Assignee']);
   await expect(opened.getByText('No assignee')).toBeVisible();
+  await expect(page.locator('#BLDR-3')).toHaveAttribute('aria-current', 'page');
+  expect(await page.locator('#BLDR-3').evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe('none');
   await expectAccessible(page);
   await expectReadable(page);
   await page.setViewportSize({ width: 960, height: 640 });
@@ -190,4 +192,9 @@ test('keeps an open card in view when it loads later and when the window narrows
   await page.setViewportSize({ width: 960, height: 640 });
   await expectInView();
   expect(await board.evaluate((element) => element.scrollLeft)).toBeGreaterThan(before);
+  // Expanding the issue keeps the card active under ?expanded=true.
+  await openedPanel.getByRole('button', { name: 'Expand issue' }).click();
+  await expect(dialog(page, 'BLDR-1')).toBeVisible();
+  await expect(card).toHaveAttribute('aria-current', 'page');
+  expect(await card.evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe('none');
 });

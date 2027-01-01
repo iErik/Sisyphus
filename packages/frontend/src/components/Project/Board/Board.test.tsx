@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import '../../../testing/dialogs.ts';
 import { issues, partOf, status, type FakeStatus } from '../../../testing/issues.ts';
 import { ADA, mockFetch, openApp, project, readQuery } from '../../../testing/open-app.tsx';
 import { answerProjects } from '../../../testing/projects.ts';
@@ -127,6 +128,12 @@ test('keeps an open card in view when Show more brings it in after the panel ope
   fireEvent.click(screen.getByRole('button', { name: 'Show more issues in Done' }));
   await screen.findByRole('link', { name: /BLDR-4/ });
   expect(board.scrollLeft).toBe(54);
+});
+
+test.each(['?expanded=true', '?a=b'])('keeps the open card active with %s', async (query) => {
+  await openBoard([status('Doing', 'ACTIVE', issues(3))], `/projects/BLDR/issue/BLDR-3${query}`);
+  await screen.findByRole('region', { name: 'Issue BLDR-3' });
+  expect(cardLink('Doing').ariaCurrent).toBe('page');
 });
 
 test('has one card that Tab moves to, and gives it the focus once its issue is closed', async () => {

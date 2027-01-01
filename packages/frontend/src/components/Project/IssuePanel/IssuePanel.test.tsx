@@ -206,6 +206,7 @@ test.each(['Escape', 'the back button'])('expands with a replace step, and goes 
   const opened = within(await windowFor());
   opened.getByRole('heading', { name: 'Push 1' });
   await opened.findByText('About Push 1');
+  expect((await row(1)).ariaCurrent).toBe('page');
   expect(opened.getAllByRole('term').map((item) => item.textContent)).toEqual(['Status', 'Priority', 'Assignee']);
   opened.getByText('High priority');
   expect(address()).toBe('/projects/BLDR/issue/BLDR-1?expanded=true');
@@ -217,6 +218,12 @@ test.each(['Escape', 'the back button'])('expands with a replace step, and goes 
   await panel('BLDR-1');
   expect(address()).toBe('/projects/BLDR/issue/BLDR-1');
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Expand issue' }));
+});
+
+test.each(['?expanded=true', '?a=b'])('keeps the open row active with %s', async (query) => {
+  open(`/projects/BLDR/issue/BLDR-2${query}`);
+  await panel('BLDR-2');
+  expect((await row(2)).ariaCurrent).toBe('page');
 });
 
 test('opens an expanded issue directly, also with lowercase or another project’s prefix', async () => {

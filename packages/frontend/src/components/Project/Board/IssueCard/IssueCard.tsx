@@ -24,6 +24,7 @@ export function IssueCard({ issue, status: { category, color }, prefix, isTabSto
         id={id}
         to="/projects/$prefix/issue/$id"
         params={{ prefix, id }}
+        activeOptions={{ includeSearch: false }}
         resetScroll={false}
         tabIndex={isTabStop ? 0 : -1}
         data-active={category === 'ACTIVE' || undefined}
