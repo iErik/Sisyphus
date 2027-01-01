@@ -105,11 +105,35 @@ async function openSettings({
       stored.links = stored.links.filter((one) => one.id !== id);
       return Response.json({ data: { removeProjectLink: { id } } });
     }
-    if (name === 'AddStatus' || name === 'ChangeStatus') {
+    if (name === 'AddStatus' || name === 'ChangeStatus' || name === 'MoveStatus') {
       sent.push({ mutation: name, ...variables });
       const refused = refusals.shift();
       if (refused === 'lost') throw new TypeError('Failed to fetch');
       if (refused) return Response.json(await refused);
+      if (name === 'MoveStatus') {
+        const { id: movedId, below } = variables as { id: string; below?: string | null };
+        const moved = stored.statuses.find((one) => one.id === movedId);
+        if (!moved) return Response.json(refusal('NOT_FOUND', 'There is no status with this ID.'));
+        if (moved.isBacklog) return Response.json(refusal('BACKLOG_IMMOVABLE', "Backlog always stays first, so it can't be moved."));
+        if (below === movedId) return Response.json(refusal('INVALID_INPUT', "A status can't be moved below itself."));
+        const rest = stored.statuses.filter((one) => one.id !== movedId);
+        const under = below == null ? undefined : rest.find((one) => one.id === below);
+        if (below != null && !under) return Response.json(refusal('PLACE_GONE', 'The status to land under is no longer there.'));
+        if (under && under.category !== moved.category) return Response.json(refusal('INVALID_INPUT', 'A status can only move within its category.'));
+        let insertAt: number;
+        if (under) insertAt = rest.indexOf(under) + 1;
+        else {
+          const first = rest.findIndex((one) => one.category === moved.category);
+          insertAt = first < 0 ? rest.length : rest[first]?.isBacklog ? first + 1 : first;
+        }
+        if (moved.category === 'NOT_STARTED') {
+          const backlogAt = rest.findIndex((one) => one.isBacklog);
+          if (backlogAt >= 0 && insertAt <= backlogAt) insertAt = backlogAt + 1;
+        }
+        rest.splice(insertAt, 0, moved);
+        stored.statuses = rest;
+        return Response.json({ data: { moveStatus: moved } });
+      }
       if (name === 'AddStatus') {
         const { category, name: statusName, color } = variables as {
           category: Status['category'];
@@ -337,6 +361,7 @@ test('shows members everything, but lets them change nothing', async () => {
   screen.getByText('In progress', { selector: 'li span' });
   expect(screen.queryByRole('button', { name: 'Add status' })).toBeNull();
   expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Reorder/ })).toBeNull();
 });
 
 test('finds no page for a project that doesn’t exist', async () => {
@@ -400,6 +425,7 @@ test('archives a project after a confirmation, and restores it without one', asy
   expect([field('Name').readOnly, field(PREFIX).readOnly]).toEqual([true, true]);
   expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Add status' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Reorder/ })).toBeNull();
   press('Boulder, project menu');
   await screen.findByRole('option', { name: /^Homelab/ });
   expect(screen.queryByRole('option', { name: /^Boulder/ })).toBeNull();
@@ -722,6 +748,17 @@ test('shows statuses grouped by category, in the board’s order, with their cou
   expect(statusRow('Canceled').textContent).toContain('Canceled0 issues');
   const active = within(statusGroup('Active')).getAllByRole('listitem');
   expect(active.map((row) => row.querySelector('span.min-w-0')?.textContent)).toEqual(['In progress', 'In review']);
+});
+
+test('shows reorder handles for admins except Backlog, disabled while a status form is open', async () => {
+  await openSettings();
+  const handle = screen.getByRole('button', { name: 'Reorder In progress' });
+  expect(handle.getAttribute('aria-disabled')).toBe('false');
+  expect(screen.queryByRole('button', { name: 'Reorder Backlog' })).toBeNull();
+  fireEvent.click(addStatusButton('Active'));
+  expect(screen.getByRole('button', { name: 'Reorder In progress' }).getAttribute('aria-disabled')).toBe('true');
+  fireEvent.keyDown(statusName(), { key: 'Escape' });
+  expect(screen.getByRole('button', { name: 'Reorder In progress' }).getAttribute('aria-disabled')).toBe('false');
 });
 
 test('starts a new status with its category’s default color, and Escape cancels it', async () => {

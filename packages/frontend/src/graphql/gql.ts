@@ -50,6 +50,7 @@ type Documents = {
     "fragment StatusFields on Status { id name category color isBacklog issueCount }": typeof types.StatusFieldsFragmentDoc,
     "\n  mutation AddStatus($projectId: ID!, $category: StatusCategory!, $name: String!, $color: StatusColor) {\n    addStatus(projectId: $projectId, category: $category, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n": typeof types.AddStatusDocument,
     "\n  mutation ChangeStatus($id: ID!, $name: String, $color: StatusColor) {\n    changeStatus(id: $id, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n": typeof types.ChangeStatusDocument,
+    "\n  mutation MoveStatus($id: ID!, $below: ID) {\n    moveStatus(id: $id, below: $below) {\n      ...StatusFields\n    }\n  }\n": typeof types.MoveStatusDocument,
 };
 const documents: Documents = {
     "\n  mutation RevokeInvite($id: ID!) {\n    revokeInvite(id: $id) {\n      id\n    }\n  }\n": types.RevokeInviteDocument,
@@ -87,6 +88,7 @@ const documents: Documents = {
     "fragment StatusFields on Status { id name category color isBacklog issueCount }": types.StatusFieldsFragmentDoc,
     "\n  mutation AddStatus($projectId: ID!, $category: StatusCategory!, $name: String!, $color: StatusColor) {\n    addStatus(projectId: $projectId, category: $category, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n": types.AddStatusDocument,
     "\n  mutation ChangeStatus($id: ID!, $name: String, $color: StatusColor) {\n    changeStatus(id: $id, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n": types.ChangeStatusDocument,
+    "\n  mutation MoveStatus($id: ID!, $below: ID) {\n    moveStatus(id: $id, below: $below) {\n      ...StatusFields\n    }\n  }\n": types.MoveStatusDocument,
 };
 
 /**
@@ -229,6 +231,10 @@ export function graphql(source: "\n  mutation AddStatus($projectId: ID!, $catego
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation ChangeStatus($id: ID!, $name: String, $color: StatusColor) {\n    changeStatus(id: $id, name: $name, color: $color) {\n      ...StatusFields\n    }\n  }\n"): typeof import('./graphql').ChangeStatusDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation MoveStatus($id: ID!, $below: ID) {\n    moveStatus(id: $id, below: $below) {\n      ...StatusFields\n    }\n  }\n"): typeof import('./graphql').MoveStatusDocument;
 
 
 export function graphql(source: string) {
