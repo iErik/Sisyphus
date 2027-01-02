@@ -36,10 +36,12 @@ type Documents = {
     "\n  mutation RestoreProject($id: ID!) {\n    project: restoreProject(id: $id) {\n      ...ProjectSettingsFields\n    }\n  }\n": typeof types.RestoreProjectDocument,
     "\n  query CanEmailLinks {\n    canEmailLinks\n  }\n": typeof types.CanEmailLinksDocument,
     "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n": typeof types.InvitesDocument,
-    "\n  query Issue($id: ID!) {\n    issue(id: $id) {\n      id\n      title\n      description\n      priority\n      canDelete\n      assignee {\n        name\n        email\n      }\n      status {\n        id\n        name\n        color\n        category\n      }\n    }\n  }\n": typeof types.IssueDocument,
+    "\n  fragment IssueFields on Issue {\n    id\n    title\n    description\n    descriptionVersion\n    priority\n    canDelete\n    assignee {\n      name\n      email\n    }\n    status {\n      id\n      name\n      color\n      category\n    }\n  }\n": typeof types.IssueFieldsFragmentDoc,
+    "\n  query Issue($id: ID!) {\n    issue(id: $id) {\n      ...IssueFields\n    }\n  }\n": typeof types.IssueDocument,
+    "\n  mutation ChangeIssueDescription($id: ID!, $description: String!, $descriptionVersion: Int!) {\n    changeIssue(id: $id, description: $description, descriptionVersion: $descriptionVersion) {\n      ...IssueFields\n    }\n  }\n": typeof types.ChangeIssueDescriptionDocument,
     "\n  fragment IssuePart on IssuePart {\n    issues {\n      id\n      title\n      priority\n      canDelete\n      assignee {\n        name\n        email\n      }\n    }\n    next\n  }\n": typeof types.IssuePartFragmentDoc,
     "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          ...IssuePart\n        }\n      }\n    }\n  }\n": typeof types.ProjectIssuesDocument,
-    "\n  query MoreIssues($status: ID!, $after: String) {\n    status(id: $status) {\n      issueCount\n      issues(after: $after) {\n        ...IssuePart\n      }\n    }\n  }\n": typeof types.MoreIssuesDocument,
+    "\n  query MoreIssues($status: ID!, $after: String, $first: Int) {\n    status(id: $status) {\n      issueCount\n      issues(after: $after, first: $first) {\n        ...IssuePart\n      }\n    }\n  }\n": typeof types.MoreIssuesDocument,
     "\n  mutation DeleteIssue($id: ID!) {\n    deleteIssue(id: $id)\n  }\n": typeof types.DeleteIssueDocument,
     "\n  fragment ProjectFields on Project {\n    id\n    name\n    color\n    prefix\n    archivedAt\n    openIssueCount\n    links {\n      id\n      name\n      url\n    }\n  }\n": typeof types.ProjectFieldsFragmentDoc,
     "\n  query Projects {\n    projects(includeArchived: true) {\n      ...ProjectFields\n    }\n  }\n": typeof types.ProjectsDocument,
@@ -76,10 +78,12 @@ const documents: Documents = {
     "\n  mutation RestoreProject($id: ID!) {\n    project: restoreProject(id: $id) {\n      ...ProjectSettingsFields\n    }\n  }\n": types.RestoreProjectDocument,
     "\n  query CanEmailLinks {\n    canEmailLinks\n  }\n": types.CanEmailLinksDocument,
     "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n": types.InvitesDocument,
-    "\n  query Issue($id: ID!) {\n    issue(id: $id) {\n      id\n      title\n      description\n      priority\n      canDelete\n      assignee {\n        name\n        email\n      }\n      status {\n        id\n        name\n        color\n        category\n      }\n    }\n  }\n": types.IssueDocument,
+    "\n  fragment IssueFields on Issue {\n    id\n    title\n    description\n    descriptionVersion\n    priority\n    canDelete\n    assignee {\n      name\n      email\n    }\n    status {\n      id\n      name\n      color\n      category\n    }\n  }\n": types.IssueFieldsFragmentDoc,
+    "\n  query Issue($id: ID!) {\n    issue(id: $id) {\n      ...IssueFields\n    }\n  }\n": types.IssueDocument,
+    "\n  mutation ChangeIssueDescription($id: ID!, $description: String!, $descriptionVersion: Int!) {\n    changeIssue(id: $id, description: $description, descriptionVersion: $descriptionVersion) {\n      ...IssueFields\n    }\n  }\n": types.ChangeIssueDescriptionDocument,
     "\n  fragment IssuePart on IssuePart {\n    issues {\n      id\n      title\n      priority\n      canDelete\n      assignee {\n        name\n        email\n      }\n    }\n    next\n  }\n": types.IssuePartFragmentDoc,
     "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          ...IssuePart\n        }\n      }\n    }\n  }\n": types.ProjectIssuesDocument,
-    "\n  query MoreIssues($status: ID!, $after: String) {\n    status(id: $status) {\n      issueCount\n      issues(after: $after) {\n        ...IssuePart\n      }\n    }\n  }\n": types.MoreIssuesDocument,
+    "\n  query MoreIssues($status: ID!, $after: String, $first: Int) {\n    status(id: $status) {\n      issueCount\n      issues(after: $after, first: $first) {\n        ...IssuePart\n      }\n    }\n  }\n": types.MoreIssuesDocument,
     "\n  mutation DeleteIssue($id: ID!) {\n    deleteIssue(id: $id)\n  }\n": types.DeleteIssueDocument,
     "\n  fragment ProjectFields on Project {\n    id\n    name\n    color\n    prefix\n    archivedAt\n    openIssueCount\n    links {\n      id\n      name\n      url\n    }\n  }\n": types.ProjectFieldsFragmentDoc,
     "\n  query Projects {\n    projects(includeArchived: true) {\n      ...ProjectFields\n    }\n  }\n": types.ProjectsDocument,
@@ -182,7 +186,15 @@ export function graphql(source: "\n  query Invites {\n    invites {\n      id\n 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query Issue($id: ID!) {\n    issue(id: $id) {\n      id\n      title\n      description\n      priority\n      canDelete\n      assignee {\n        name\n        email\n      }\n      status {\n        id\n        name\n        color\n        category\n      }\n    }\n  }\n"): typeof import('./graphql').IssueDocument;
+export function graphql(source: "\n  fragment IssueFields on Issue {\n    id\n    title\n    description\n    descriptionVersion\n    priority\n    canDelete\n    assignee {\n      name\n      email\n    }\n    status {\n      id\n      name\n      color\n      category\n    }\n  }\n"): typeof import('./graphql').IssueFieldsFragmentDoc;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query Issue($id: ID!) {\n    issue(id: $id) {\n      ...IssueFields\n    }\n  }\n"): typeof import('./graphql').IssueDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ChangeIssueDescription($id: ID!, $description: String!, $descriptionVersion: Int!) {\n    changeIssue(id: $id, description: $description, descriptionVersion: $descriptionVersion) {\n      ...IssueFields\n    }\n  }\n"): typeof import('./graphql').ChangeIssueDescriptionDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -194,7 +206,7 @@ export function graphql(source: "\n  query ProjectIssues($prefix: String!) {\n  
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query MoreIssues($status: ID!, $after: String) {\n    status(id: $status) {\n      issueCount\n      issues(after: $after) {\n        ...IssuePart\n      }\n    }\n  }\n"): typeof import('./graphql').MoreIssuesDocument;
+export function graphql(source: "\n  query MoreIssues($status: ID!, $after: String, $first: Int) {\n    status(id: $status) {\n      issueCount\n      issues(after: $after, first: $first) {\n        ...IssuePart\n      }\n    }\n  }\n"): typeof import('./graphql').MoreIssuesDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

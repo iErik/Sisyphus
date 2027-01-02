@@ -189,6 +189,35 @@ test.each(['j', 'k'])('goes to the open row with %s if it’s alone in its colum
   expect(focused()).toBe('C2');
 });
 
+function MoreList({ onMore }: { onMore: (statusId: string, row: Element) => void }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  useRowKeys(listRef, onMore);
+  return (
+    <div ref={listRef}>
+      <p {...ROW_PROPS} data-more-after="todo">One</p>
+      <p {...ROW_PROPS}>Next group</p>
+    </div>
+  );
+}
+
+test('asks to load more instead of moving down from a row with more after it', () => {
+  const onMore = vi.fn();
+  render(<MoreList onMore={onMore} />);
+  const one = screen.getByText('One');
+  focus('One');
+  expect(press('j')).toBe(false);
+  expect(focused()).toBe('One');
+  expect(onMore).toHaveBeenCalledTimes(1);
+  expect(onMore.mock.calls[0]?.[0]).toBe('todo');
+  expect(onMore.mock.calls[0]?.[1]).toBe(one);
+  expect(press('ArrowDown')).toBe(false);
+  expect(onMore).toHaveBeenCalledTimes(2);
+  // Up and sideways aren't touched.
+  expect(press('k')).toBe(true);
+  expect(press('ArrowRight')).toBe(true);
+  expect(onMore).toHaveBeenCalledTimes(2);
+});
+
 test('lets issue keys through inside the large issue window, but not other windows', () => {
   const key = new KeyboardEvent('keydown', { key: '.' });
   const issueWindow = Object.assign(document.createElement('dialog'), { open: true });

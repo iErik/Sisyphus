@@ -73,8 +73,13 @@ export function ProjectPage() {
   const order = issueOrder(issues.data?.statuses ?? [], view, isCollapsed);
   const previousId = neighborOf(order, id, -1);
   const nextId = neighborOf(order, id, 1);
+  const openStatus = id === undefined ? undefined : issues.data?.statuses.find((status) => status.issues.issues.some((issue) => issue.id === id));
+  const moreAfter = openStatus && id !== undefined && order.includes(id) && openStatus.issues.next !== null && openStatus.issues.issues.at(-1)?.id === id
+    ? { statusId: openStatus.id, name: openStatus.name }
+    : undefined;
   const missing = issue.error instanceof RequestError && issue.error.code === 'NOT_FOUND';
   const openIssue = id === undefined || missing ? undefined : issue.data ?? findListed(issues.data?.statuses ?? [], id);
+  const isArchived = Boolean(project.data?.archivedAt);
   const showIssue = (target: string, expanded: boolean) => {
     void navigate({
       to: '/projects/$prefix/issue/$id',
@@ -92,10 +97,10 @@ export function ProjectPage() {
       <LoadMoreContext value={loadMore}>
       <div className="flex flex-1 flex-col gap-3">
       {project.data && <h1 tabIndex={-1} className="sr-only">{project.data.name}</h1>}
-      {isLost ? (
+      {isLost && !isExpanded ? (
         <ConnectionStrip isTrying={isTrying} onTry={tryAgain} />
       ) : (
-        <LoadStatus query={page} loading="Loading the issues…" isLoadingHidden />
+        !isLost && <LoadStatus query={page} loading="Loading the issues…" isLoadingHidden />
       )}
       {/* Without issues or their shapes, there's nothing to switch. */}
       {project.data && (page.data ?? isLoading) && <ViewSwitch view={view} onChoose={choose} />}
@@ -134,11 +139,14 @@ export function ProjectPage() {
                 issue={openIssue}
                 query={issue}
                 isLost={isLost}
+                isArchived={isArchived}
+                isActive={!isExpanded}
                 viewName={view}
                 onExpand={() => {
                   showIssue(id, true);
                 }}
                 onClose={close}
+                onUnreachable={tryAgain}
               />
             </div>
           </div>
@@ -150,19 +158,24 @@ export function ProjectPage() {
           issue={openIssue}
           query={issue}
           isLost={isLost}
+          isTrying={isTrying}
+          onTryAgain={tryAgain}
+          isArchived={isArchived}
           viewName={view}
           previousId={previousId}
           nextId={nextId}
+          moreAfter={moreAfter}
           onPrevious={() => {
             if (previousId) showIssue(previousId, true);
           }}
-          onNext={() => {
-            if (nextId) showIssue(nextId, true);
+          onNext={(target) => {
+            showIssue(target, true);
           }}
           onCollapse={() => {
             showIssue(id, false);
           }}
           onClose={close}
+          onUnreachable={tryAgain}
         />
       )}
       </div>

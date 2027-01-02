@@ -9,7 +9,7 @@ import { changeIssue } from './change-issue.ts';
 import { createIssue } from './create-issue.ts';
 import { deleteIssue } from './delete-issue.ts';
 import { issues } from './issues-tables.ts';
-import { countIssues, listIssues, PART_SIZE } from './list-issues.ts';
+import { countIssues, listIssues, MAX_PART_SIZE, PART_SIZE } from './list-issues.ts';
 import { moveIssue } from './move-issue.ts';
 
 const { database, post, ask, changeWhileWaiting } = useAccountsApp();
@@ -177,10 +177,10 @@ describe('moving an issue', () => {
 });
 
 describe('loading the issues of a status', () => {
-  const load = (after?: string | null, id = 'SIS todo') =>
+  const load = (after?: string | null, id = 'SIS todo', first?: number | null) =>
     send(
-      'query ($id: ID!, $after: String) { status(id: $id) { issueCount issues(after: $after) { next issues { id } } } }',
-      { id, after },
+      'query ($id: ID!, $after: String, $first: Int) { status(id: $id) { issueCount issues(after: $after, first: $first) { next issues { id } } } }',
+      { id, after, first },
     );
 
   test.each([1, PART_SIZE, PART_SIZE + 1, 2 * PART_SIZE + 5])('gives each of %i once, in order', async (amount) => {
@@ -198,6 +198,48 @@ describe('loading the issues of a status', () => {
     } while (after);
     expect(parts).toBe(Math.ceil(amount / PART_SIZE));
     expect(ids).toEqual(Array.from({ length: amount }, (_, index) => `SIS-${(index + 1).toString()}`));
+  });
+
+  test('uses the default when first is left out or null', async () => {
+    await createInOrder(PART_SIZE + 1);
+    for (const first of [undefined, null]) {
+      const part = (await load(undefined, 'SIS todo', first)).data?.status.issues;
+      expect(part?.issues).toHaveLength(PART_SIZE);
+      expect(part?.issues.at(-1)?.id).toBe(`SIS-${PART_SIZE.toString()}`);
+      expect(part?.next).not.toBeNull();
+    }
+  });
+
+  test('gives as many issues as first asks for, continuing in order', async () => {
+    await createInOrder(11);
+    const ids: string[] = [];
+    let after: string | null | undefined;
+    let parts = 0;
+    do {
+      parts += 1;
+      const part = (await load(after, 'SIS todo', 4)).data?.status.issues;
+      ids.push(...(part?.issues ?? []).map(({ id }) => id));
+      after = part?.next;
+    } while (after);
+    expect(parts).toBe(3);
+    expect(ids).toEqual(Array.from({ length: 11 }, (_, index) => `SIS-${(index + 1).toString()}`));
+  });
+
+  test('allows up to the largest part', async () => {
+    await createInOrder(MAX_PART_SIZE + 1);
+    const first = (await load(undefined, 'SIS todo', MAX_PART_SIZE)).data?.status.issues;
+    expect(first?.issues).toHaveLength(MAX_PART_SIZE);
+    expect(first?.issues[0]?.id).toBe('SIS-1');
+    expect(first?.issues.at(-1)?.id).toBe(`SIS-${MAX_PART_SIZE.toString()}`);
+    expect(first?.next).not.toBeNull();
+    const rest = (await load(first?.next, 'SIS todo', MAX_PART_SIZE)).data?.status.issues;
+    expect(rest?.issues.map(({ id }) => id)).toEqual([`SIS-${(MAX_PART_SIZE + 1).toString()}`]);
+    expect(rest?.next).toBeNull();
+  });
+
+  test.each([0, -1, MAX_PART_SIZE + 1])('refuses %i issues at a time', async (first) => {
+    await createInOrder(1);
+    expect(codeOf(await load(undefined, 'SIS todo', first))).toBe('INVALID_INPUT');
   });
 
   test.each<[string, () => Promise<unknown>]>([
@@ -230,6 +272,21 @@ describe('loading the issues of a status', () => {
     expect(codeOf(await load(next, 'SIS doing'))).toBe('INVALID_INPUT');
     expect(codeOf(await load('nothing'))).toBe('INVALID_INPUT');
     for (const id of ['nothing', '\0']) expect(codeOf(await load(null, id))).toBe('NOT_FOUND');
+  });
+
+  test('counts a larger first against the query cost limit', async () => {
+    await createInOrder(1);
+    const askProject = (first: number) =>
+      send(
+        'query ($first: Int) { project(prefix: "SIS") { statuses { issues(first: $first) { issues { id } } } } }',
+        { first },
+      );
+    expect(codeOf(await askProject(PART_SIZE))).toBeUndefined();
+    expect(codeOf(await askProject(MAX_PART_SIZE))).toBe('QUERY_TOO_LARGE');
+    const one = await send(
+      `query { status(id: "SIS todo") { issueCount issues(first: ${MAX_PART_SIZE.toString()}) { next issues { id title priority assignee { name email } } } } }`,
+    );
+    expect(one.errors).toBeUndefined();
   });
 
   test('gives a full board at once, within the query limits', async () => {
