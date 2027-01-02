@@ -1,7 +1,7 @@
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import { RequestError, useApi } from '../../../utils/api.ts';
-import { useDescriptionDraft, useDescriptionDrafts } from '../../../utils/description-drafts.ts';
+import { useDescriptionBaseline, useDescriptionDraft, useDescriptionDrafts } from '../../../utils/description-drafts.ts';
 import { changeIssueDescription, type KnownIssue } from '../../../utils/issue.ts';
 import { isFree } from '../../../utils/row-keys.ts';
 import { Avatar } from '../../Avatar/Avatar.tsx';
@@ -41,6 +41,7 @@ export function IssueDescription({
   const queryClient = useQueryClient();
   const drafts = useDescriptionDrafts();
   const draft = useDescriptionDraft(id);
+  const storedBaseline = useDescriptionBaseline(id);
   const [isEditing, setIsEditing] = useState(() => drafts.get(id) !== undefined);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const refocusTriggerRef = useRef(false);
@@ -51,28 +52,28 @@ export function IssueDescription({
     && issue !== undefined
     && typeof issue.description === 'string'
     && typeof issue.descriptionVersion === 'number';
-  const savedText = issue?.description ?? '';
   const serverText = issue?.description;
+  const serverVersion = typeof issue?.descriptionVersion === 'number' ? issue.descriptionVersion : undefined;
+  const baseline = draft !== undefined && serverText !== undefined && serverVersion !== undefined && draft.text === serverText
+    ? { text: serverText, version: serverVersion }
+    : storedBaseline ?? (draft !== undefined ? { text: issue?.description ?? '', version: draft.descriptionVersion } : undefined);
+  const savedText = baseline?.text ?? issue?.description ?? '';
   const initialText = draft?.text ?? savedText;
-  const baseVersion = drafts.get(id)?.descriptionVersion
-    ?? (typeof issue?.descriptionVersion === 'number' ? issue.descriptionVersion : undefined);
-  const showEditor = isActive && !isArchived && isEditing && baseVersion !== undefined;
+  const showEditor = isActive && !isArchived && isEditing && baseline !== undefined;
 
   const startEdit = () => {
     if (!isActive || isArchived || isLost) return;
     if (issue === undefined || typeof issue.description !== 'string' || typeof issue.descriptionVersion !== 'number') return;
+    drafts.setBaseline(id, { text: issue.description, version: issue.descriptionVersion });
     setIsEditing(true);
   };
-  const versionForDraft = () => drafts.get(id)?.descriptionVersion
-    ?? (typeof issue?.descriptionVersion === 'number' ? issue.descriptionVersion : undefined);
   const remember = (text: string) => {
-    const version = versionForDraft();
-    if (version === undefined) return;
-    if (issue !== undefined && text === issue.description) drafts.delete(id);
-    else drafts.set(id, { text, descriptionVersion: version });
+    if (baseline === undefined) return;
+    if (text === baseline.text) drafts.delete(id);
+    else drafts.set(id, { text, descriptionVersion: baseline.version });
   };
   const save = async (text: string) => {
-    const version = versionForDraft();
+    const version = baseline?.version;
     if (version === undefined) throw new Error('The description can’t be saved yet.');
     try {
       await changeIssueDescription(api, queryClient, id, text, version);
@@ -81,15 +82,18 @@ export function IssueDescription({
       throw error;
     }
     drafts.delete(id);
+    drafts.deleteBaseline(id);
     refocusTriggerRef.current = true;
     setIsEditing(false);
   };
   const close = () => {
+    drafts.deleteBaseline(id);
     refocusTriggerRef.current = true;
     setIsEditing(false);
   };
   const cancel = () => {
     drafts.delete(id);
+    drafts.deleteBaseline(id);
     refocusTriggerRef.current = true;
     setIsEditing(false);
   };
@@ -108,8 +112,10 @@ export function IssueDescription({
     };
   }, [showEditor]);
   useEffect(() => {
-    if (draft !== undefined && serverText !== undefined && draft.text === serverText) drafts.delete(id);
-  }, [draft, drafts, id, serverText]);
+    if (draft === undefined || serverText === undefined || serverVersion === undefined || draft.text !== serverText) return;
+    drafts.setBaseline(id, { text: serverText, version: serverVersion });
+    drafts.delete(id);
+  }, [draft, drafts, id, serverText, serverVersion]);
   useEffect(() => {
     if (showEditor || !refocusTriggerRef.current) return;
     (triggerRef.current ?? fallbackFocusRef?.current)?.focus();

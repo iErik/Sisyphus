@@ -224,6 +224,56 @@ test('closes the editor on Escape from outside while unchanged, without closing 
   expect(document.activeElement).toBe(opened.getByRole('button', { name: 'Edit description' }));
 });
 
+test('keeps the editor baseline when a refetch loads a newer description, so saving conflicts', async () => {
+  const original = 'Original\n\n[unused]: https://example.com';
+  const newer = 'Newer from elsewhere\n\n[unused]: https://example.com';
+  const edited = 'My edit\n\n[unused]: https://example.com';
+  let serverTitle = 'Push 1';
+  let serverText = original;
+  let serverVersion = 1;
+  const sent: { id: string; description: string; descriptionVersion: number }[] = [];
+  open('/projects/BLDR/issue/BLDR-1', {
+    Issue: (variables) => {
+      const id = (variables as { id: string }).id;
+      if (id !== 'BLDR-1') return answerIssue(id)(variables);
+      return Promise.resolve(Response.json({
+        data: { issue: issue(id, { title: serverTitle, description: serverText, descriptionVersion: serverVersion }) },
+      }));
+    },
+    ChangeIssueDescription: (variables) => {
+      sent.push(variables as { id: string; description: string; descriptionVersion: number });
+      return Promise.resolve(Response.json({
+        errors: [{ message: 'Someone changed this description in the meantime.', extensions: { code: 'DESCRIPTION_CHANGED' } }],
+      }));
+    },
+  });
+  const opened = within(await panel());
+  await opened.findByText('Original');
+  fireEvent.click(opened.getByRole('button', { name: 'Edit description' }));
+  const editor = await editorIn(await panel());
+  expect(editor).toHaveProperty('value', original);
+
+  serverTitle = 'Updated elsewhere';
+  serverText = newer;
+  serverVersion = 2;
+  window.dispatchEvent(new Event('visibilitychange'));
+  await opened.findByRole('heading', { name: 'Updated elsewhere' });
+  expect(editor).toHaveProperty('value', original);
+  expect(ariaDisabled(opened.getByRole('button', { name: 'Save' }))).toBe('true');
+
+  fireEvent.change(editor, { target: { value: edited } });
+  expect(ariaDisabled(opened.getByRole('button', { name: 'Save' }))).toBe('false');
+  fireEvent.click(opened.getByRole('button', { name: 'Save' }));
+  await waitFor(() => {
+    expect(sent).toEqual([{ id: 'BLDR-1', description: edited, descriptionVersion: 1 }]);
+  });
+  expect((await opened.findByRole('alert')).textContent).toContain('Someone changed this description in the meantime.');
+  expect(editor).toHaveProperty('value', edited);
+
+  fireEvent.click(opened.getByRole('button', { name: 'Cancel' }));
+  await opened.findByText('Newer from elsewhere');
+});
+
 test('clears a draft when a refetch shows the server already saved the same text', async () => {
   const committedText = 'Server has it\n\n[unused]: https://example.com';
   let committed = false;

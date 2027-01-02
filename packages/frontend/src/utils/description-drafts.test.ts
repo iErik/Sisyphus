@@ -29,3 +29,24 @@ test('keeps, replaces and deletes drafts by issue, and tells listeners only when
   expect(listener).toHaveBeenCalledTimes(4);
   expect(createDescriptionDrafts().get('BLDR-2')).toBeUndefined();
 });
+
+test('keeps and clears editing baselines by issue, and tells listeners only when something changed', () => {
+  const drafts = createDescriptionDrafts();
+  const listener = vi.fn();
+  drafts.subscribe(listener);
+  expect(drafts.getBaseline('BLDR-1')).toBeUndefined();
+
+  drafts.setBaseline('BLDR-1', { text: 'Original', version: 1 });
+  drafts.setBaseline('BLDR-1', { text: 'Original', version: 1 });
+  expect(drafts.getBaseline('BLDR-1')).toEqual({ text: 'Original', version: 1 });
+  expect(listener).toHaveBeenCalledOnce();
+
+  drafts.setBaseline('BLDR-1', { text: 'Rebased', version: 2 });
+  expect(drafts.getBaseline('BLDR-1')).toEqual({ text: 'Rebased', version: 2 });
+  expect(listener).toHaveBeenCalledTimes(2);
+
+  drafts.deleteBaseline('BLDR-1');
+  drafts.deleteBaseline('BLDR-1');
+  expect(drafts.getBaseline('BLDR-1')).toBeUndefined();
+  expect(listener).toHaveBeenCalledTimes(3);
+});

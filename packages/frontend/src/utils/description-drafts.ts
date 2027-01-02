@@ -6,9 +6,15 @@ export interface DescriptionDraft {
   descriptionVersion: number;
 }
 
-/** Unsaved description text of one session, in memory only, by issue ID. */
+export interface DescriptionBaseline {
+  text: string;
+  version: number;
+}
+
+/** Unsaved description text and editing baselines of one session, in memory only, by issue ID. */
 export class DescriptionDrafts {
   readonly #drafts = new Map<string, DescriptionDraft>();
+  readonly #baselines = new Map<string, DescriptionBaseline>();
   readonly #listeners = new Set<() => void>();
 
   get = (id: string): DescriptionDraft | undefined => this.#drafts.get(id);
@@ -22,6 +28,20 @@ export class DescriptionDrafts {
 
   delete = (id: string): void => {
     if (!this.#drafts.delete(id)) return;
+    this.#notify();
+  };
+
+  getBaseline = (id: string): DescriptionBaseline | undefined => this.#baselines.get(id);
+
+  setBaseline = (id: string, baseline: DescriptionBaseline): void => {
+    const before = this.#baselines.get(id);
+    if (before?.text === baseline.text && before.version === baseline.version) return;
+    this.#baselines.set(id, baseline);
+    this.#notify();
+  };
+
+  deleteBaseline = (id: string): void => {
+    if (!this.#baselines.delete(id)) return;
     this.#notify();
   };
 
@@ -50,4 +70,9 @@ export function useDescriptionDrafts(): DescriptionDrafts {
 export function useDescriptionDraft(id: string): DescriptionDraft | undefined {
   const drafts = useDescriptionDrafts();
   return useSyncExternalStore(drafts.subscribe, () => drafts.get(id));
+}
+
+export function useDescriptionBaseline(id: string): DescriptionBaseline | undefined {
+  const drafts = useDescriptionDrafts();
+  return useSyncExternalStore(drafts.subscribe, () => drafts.getBaseline(id));
 }
