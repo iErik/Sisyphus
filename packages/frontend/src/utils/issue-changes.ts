@@ -122,21 +122,46 @@ interface IssueQueueState {
   aborted: boolean;
   /** Per status, the snapshot baseline and delta this queue has applied to its cached count. */
   listCounts: Map<string, StatusCountTracking>;
-  /** Whether the project snapshot taken from the server included this issue as open. */
-  baselineOpenSingle: boolean;
-  baselineOpenList: boolean;
-  /** The open state at the queue's base snapshot, which confirmed changes are measured from. */
-  anchorOpenSingle: boolean;
-  anchorOpenList: boolean;
-  /** Cumulative change in each project query's open count since the queue's base snapshot. */
-  serverOpenSingle: number;
-  serverOpenList: number;
-  /** The difference applied to each project's open count from its server snapshot so far. */
-  appliedOpenSingle: number;
-  appliedOpenList: number;
   /** Whether a fresh server snapshot of each project query arrived while changes were pending. */
   projectRefreshed: boolean;
   projectsRefreshed: boolean;
+}
+
+/** The two project caches whose open-issue counts the ledger maintains. */
+type OpenKind = 'single' | 'list';
+
+interface OpenEntry {
+  /** Whether the confirmed base says the issue is open. */
+  confirmedOpen: boolean;
+  /** Whether the issue's optimistic state (confirmed plus pending changes) is open. */
+  desiredOpen: boolean;
+  /** Whether the latest project snapshot counts this issue as open. */
+  snapshotOpen: boolean;
+  /** Set when a pending change, not the confirmed state, established the snapshot's issue state. */
+  assumed: boolean;
+  /** Sequence of the latest confirmed open-state change. */
+  confirmedSeq: number;
+  /** Sequence of the confirmed change already taken to be reflected in the snapshot. */
+  snapshotSeq: number;
+  /** Changes to this issue's queue since this sequence can use later snapshot movement as evidence. */
+  sinceSeq: number;
+}
+
+/** A server snapshot's count movement not explained by confirmed changes known to predate it. */
+interface OpenMovement {
+  seq: number;
+  delta: number;
+  consumed: boolean;
+}
+
+interface OpenLedger {
+  prefix: string;
+  kind: OpenKind;
+  /** The latest raw server count, without local corrections. */
+  serverCount?: number;
+  projectId?: string;
+  entries: Map<string, OpenEntry>;
+  movements: OpenMovement[];
 }
 
 interface ChangeStore {
@@ -144,13 +169,15 @@ interface ChangeStore {
   listeners: Set<() => void>;
   queues: Map<string, IssueQueueState>;
   nextId: number;
+  nextSeq: number;
   writing: number;
   cacheUnsubscribe?: (() => void) | undefined;
   /** The last list statuses seen, so a manual write can be told apart from another change to the count. */
   listStatuses: Map<string, Map<string, StatusWithIssues>>;
-  /** The last server count of each project query, without any queued local counts. */
-  rawOpenSingle: Map<string, number>;
-  rawOpenList: Map<string, number>;
+  /** Shared open-count ledgers, so project-wide changes are never attributed to one queue. */
+  ledgers: Map<string, OpenLedger>;
+  /** When each project query's latest fetch started. */
+  fetchStarts: Map<string, number>;
 }
 
 const stores = new WeakMap<QueryClient, ChangeStore>();
@@ -162,10 +189,11 @@ function storeOf(queryClient: QueryClient): ChangeStore {
       listeners: new Set(),
       queues: new Map(),
       nextId: 0,
+      nextSeq: 0,
       writing: 0,
       listStatuses: new Map(),
-      rawOpenSingle: new Map(),
-      rawOpenList: new Map(),
+      ledgers: new Map(),
+      fetchStarts: new Map(),
     };
     stores.set(queryClient, store);
   }
@@ -273,12 +301,18 @@ function cacheKindOf(state: IssueQueueState, key: readonly unknown[]): CacheKind
 function ensureCacheSubscription(queryClient: QueryClient, store: ChangeStore): void {
   if (store.cacheUnsubscribe) return;
   store.cacheUnsubscribe = queryClient.getQueryCache().subscribe((event) => {
-    if (store.writing > 0 || event.type !== 'updated') return;
+    if (event.type !== 'updated') return;
+    if (event.action.type === 'fetch') {
+      store.fetchStarts.set(event.query.queryHash, ++store.nextSeq);
+      return;
+    }
+    if (store.writing > 0) return;
     if (event.action.type !== 'success' && event.action.type !== 'setState') return;
     // Only a finished query fetch carries data that the server confirmed. `setQueryData` writes mark
     // themselves as manual, so an optimistic write or an old cached value can't replace the base.
     const confirmed = event.action.type === 'success' && !event.action.manual;
-    handleCacheChange(queryClient, store, event.query.queryKey as readonly unknown[], confirmed);
+    const fetchSeq = confirmed ? store.fetchStarts.get(event.query.queryHash) ?? 0 : store.nextSeq;
+    handleCacheChange(queryClient, store, event.query.queryKey as readonly unknown[], confirmed, fetchSeq);
   });
 }
 
@@ -307,26 +341,239 @@ function rememberListStatuses(store: ChangeStore, prefix: string, issues: Projec
   store.listStatuses.set(prefix, new Map(issues.statuses.map((status) => [status.id, status])));
 }
 
-function projectInList(projects: readonly Project[] | undefined, state: IssueQueueState): Project | undefined {
-  if (!projects) return undefined;
-  const id = state.base.projectId;
-  return projects.find((project) => (id ? project.id === id : project.prefix === state.prefix.toUpperCase()));
+const OPEN_KINDS: readonly OpenKind[] = ['single', 'list'];
+
+const ledgerKey = (prefix: string, kind: OpenKind) => `${prefix}\0${kind}`;
+
+function ledgerFor(store: ChangeStore, prefix: string, kind: OpenKind): OpenLedger {
+  const key = ledgerKey(prefix, kind);
+  let ledger = store.ledgers.get(key);
+  if (!ledger) {
+    ledger = { prefix, kind, entries: new Map(), movements: [] };
+    store.ledgers.set(key, ledger);
+  }
+  return ledger;
 }
 
-function sumApplied(store: ChangeStore, prefix: string, field: 'appliedOpenSingle' | 'appliedOpenList'): number {
+function listedProject(projects: readonly Project[] | undefined, prefix: string, projectId?: string): Project | undefined {
+  if (!projects) return undefined;
+  return projects.find((project) => (projectId ? project.id === projectId : project.prefix === prefix.toUpperCase()));
+}
+
+function cachedOpenCount(queryClient: QueryClient, prefix: string, kind: OpenKind, projectId?: string): number | undefined {
+  if (kind === 'single') return queryClient.getQueryData<Project>([...PROJECTS_KEY, prefix])?.openIssueCount;
+  return listedProject(queryClient.getQueryData<Project[]>(PROJECTS_KEY), prefix, projectId)?.openIssueCount;
+}
+
+function entryContribution(entry: OpenEntry): number {
+  return Number(entry.desiredOpen) - Number(entry.snapshotOpen);
+}
+
+function ledgerContribution(ledger: OpenLedger): number {
   let total = 0;
-  for (const state of store.queues.values()) {
-    if (!state.aborted && state.prefix === prefix) total += state[field];
-  }
+  for (const entry of ledger.entries.values()) total += entryContribution(entry);
   return total;
 }
 
-/** Takes the current project counts, minus what active queues already added, as the server snapshot. */
-function captureRawOpenSnapshots(store: ChangeStore, queryClient: QueryClient, state: IssueQueueState): void {
-  const single = queryClient.getQueryData<Project>([...PROJECTS_KEY, state.prefix])?.openIssueCount;
-  if (single !== undefined) store.rawOpenSingle.set(state.prefix, single - sumApplied(store, state.prefix, 'appliedOpenSingle'));
-  const listed = projectInList(queryClient.getQueryData<Project[]>(PROJECTS_KEY), state);
-  if (listed) store.rawOpenList.set(state.prefix, listed.openIssueCount - sumApplied(store, state.prefix, 'appliedOpenList'));
+function hasActiveQueueForPrefix(store: ChangeStore, prefix: string): boolean {
+  for (const state of store.queues.values()) {
+    if (!state.aborted && state.prefix === prefix && (state.pending.length > 0 || state.failed !== undefined)) return true;
+  }
+  return false;
+}
+
+function forgetLedgerIfIdle(store: ChangeStore, prefix: string): void {
+  if (hasActiveQueueForPrefix(store, prefix)) return;
+  for (const kind of OPEN_KINDS) store.ledgers.delete(ledgerKey(prefix, kind));
+}
+
+/** Starts tracking a queue's issue in both project ledgers, keeping any snapshot state already known. */
+function prepareOpenTracking(queryClient: QueryClient, store: ChangeStore, state: IssueQueueState): void {
+  const open = isOpen(state.base.confirmed.status.category);
+  const seq = ++store.nextSeq;
+  for (const kind of OPEN_KINDS) {
+    const ledger = ledgerFor(store, state.prefix, kind);
+    if (state.base.projectId) ledger.projectId ??= state.base.projectId;
+    if (ledger.serverCount === undefined) {
+      const count = cachedOpenCount(queryClient, state.prefix, kind, ledger.projectId);
+      if (count !== undefined) ledger.serverCount = count;
+    }
+    const existing = ledger.entries.get(state.id);
+    if (!existing) {
+      ledger.entries.set(state.id, {
+        confirmedOpen: open,
+        desiredOpen: open,
+        snapshotOpen: open,
+        assumed: false,
+        confirmedSeq: 0,
+        snapshotSeq: 0,
+        sinceSeq: seq,
+      });
+    } else if (state.pending.length === 0) {
+      existing.confirmedOpen = open;
+      existing.sinceSeq = seq;
+    }
+  }
+}
+
+function syncOpenEntry(store: ChangeStore, state: IssueQueueState, desired: DerivedState): void {
+  const confirmedOpen = isOpen(state.base.confirmed.status.category);
+  const desiredOpen = isOpen(desired.status.category);
+  for (const kind of OPEN_KINDS) {
+    const ledger = store.ledgers.get(ledgerKey(state.prefix, kind));
+    if (!ledger) continue;
+    let entry = ledger.entries.get(state.id);
+    if (!entry) {
+      entry = {
+        confirmedOpen,
+        desiredOpen,
+        snapshotOpen: confirmedOpen,
+        assumed: false,
+        confirmedSeq: 0,
+        snapshotSeq: 0,
+        sinceSeq: store.nextSeq,
+      };
+      ledger.entries.set(state.id, entry);
+    } else {
+      entry.confirmedOpen = confirmedOpen;
+      entry.desiredOpen = desiredOpen;
+    }
+  }
+}
+
+/** Rewrites both project caches from the latest server count plus every queue's correction. */
+function writeOpenCounts(queryClient: QueryClient, store: ChangeStore, prefix: string): void {
+  for (const kind of OPEN_KINDS) {
+    const ledger = store.ledgers.get(ledgerKey(prefix, kind));
+    if (!ledger || ledger.serverCount === undefined) continue;
+    const count = Math.max(0, ledger.serverCount + ledgerContribution(ledger));
+    if (kind === 'single') {
+      const key = [...PROJECTS_KEY, prefix];
+      if (queryClient.getQueryData<Project>(key)?.openIssueCount !== count) {
+        queryClient.setQueryData<Project>(key, (old) => old && { ...old, openIssueCount: count });
+      }
+    } else {
+      const projects = queryClient.getQueryData<Project[]>(PROJECTS_KEY);
+      const listed = listedProject(projects, prefix, ledger.projectId);
+      if (listed && listed.openIssueCount !== count) {
+        queryClient.setQueryData<Project[]>(PROJECTS_KEY, (old) => old?.map((project) => (
+          listedProject([project], prefix, ledger.projectId) ? { ...project, openIssueCount: count } : project
+        )));
+      }
+    }
+  }
+}
+
+/** Applies a fresh server snapshot without guessing which pending changes it might already include. */
+function applyOpenSnapshot(store: ChangeStore, ledger: OpenLedger, count: number, fetchSeq: number): void {
+  const oldCount = ledger.serverCount;
+  let remaining = oldCount === undefined ? 0 : count - oldCount;
+  const entries = [...ledger.entries.values()];
+  for (const entry of entries) {
+    if (entry.confirmedSeq > entry.snapshotSeq && entry.confirmedSeq <= fetchSeq) {
+      const change = Number(entry.confirmedOpen) - Number(entry.snapshotOpen);
+      remaining -= change;
+      entry.snapshotOpen = entry.confirmedOpen;
+      entry.assumed = false;
+      entry.snapshotSeq = entry.confirmedSeq;
+    }
+  }
+  const uncertain = entries.filter((entry) => entry.confirmedSeq > entry.snapshotSeq && entry.confirmedSeq > fetchSeq);
+  if (uncertain.length === 1) {
+    const entry = uncertain[0];
+    if (entry && fetchSeq > entry.sinceSeq) {
+      const change = Number(entry.confirmedOpen) - Number(entry.snapshotOpen);
+      if (change !== 0 && remaining === change) {
+        remaining -= change;
+        entry.snapshotOpen = entry.confirmedOpen;
+        entry.assumed = false;
+        entry.snapshotSeq = entry.confirmedSeq;
+      }
+    }
+  }
+  if (oldCount !== undefined && remaining !== 0) {
+    const pending = entries.filter((entry) => entry.desiredOpen !== entry.confirmedOpen);
+    const entry = pending.length === 1 ? pending[0] : undefined;
+    if (entry && fetchSeq > entry.sinceSeq) {
+      const change = Number(entry.desiredOpen) - Number(entry.snapshotOpen);
+      if (change !== 0 && change === remaining) {
+        remaining -= change;
+        entry.snapshotOpen = entry.desiredOpen;
+        entry.assumed = true;
+      }
+    }
+  }
+  ledger.serverCount = count;
+  if (remaining !== 0 && fetchSeq > 0) {
+    ledger.movements.push({ seq: fetchSeq, delta: remaining, consumed: false });
+  }
+  ledger.movements = ledger.movements.filter((movement) => !movement.consumed);
+}
+
+function matchOpenMovement(ledger: OpenLedger, entry: OpenEntry, delta: number): boolean {
+  if (delta === 0) return false;
+  const eligible = ledger.movements.filter((movement) => !movement.consumed && movement.seq > entry.sinceSeq);
+  if (eligible.length === 0) return false;
+  const total = eligible.reduce((sum, movement) => sum + movement.delta, 0);
+  if (total === delta) {
+    for (const movement of eligible) movement.consumed = true;
+    return true;
+  }
+  const one = eligible.find((movement) => movement.delta === delta);
+  if (!one) return false;
+  one.consumed = true;
+  return true;
+}
+
+/** Records a confirmed open-state change in both ledgers, using snapshot evidence only for this issue. */
+function confirmOpenStatus(store: ChangeStore, state: IssueQueueState, status: IssueStatus, fromSnapshot: boolean): void {
+  const nextOpen = isOpen(status.category);
+  let seq: number | undefined;
+  for (const kind of OPEN_KINDS) {
+    const ledger = store.ledgers.get(ledgerKey(state.prefix, kind));
+    if (!ledger) continue;
+    let entry = ledger.entries.get(state.id);
+    if (!entry) {
+      entry = {
+        confirmedOpen: nextOpen,
+        desiredOpen: nextOpen,
+        snapshotOpen: nextOpen,
+        assumed: false,
+        confirmedSeq: 0,
+        snapshotSeq: 0,
+        sinceSeq: store.nextSeq,
+      };
+      ledger.entries.set(state.id, entry);
+    }
+    if (entry.confirmedOpen !== nextOpen) {
+      seq ??= ++store.nextSeq;
+      const delta = Number(nextOpen) - Number(entry.confirmedOpen);
+      entry.confirmedOpen = nextOpen;
+      entry.confirmedSeq = seq;
+      entry.assumed = false;
+      if (entry.snapshotOpen === nextOpen) {
+        entry.snapshotSeq = seq;
+      } else if (matchOpenMovement(ledger, entry, delta)) {
+        entry.snapshotOpen = nextOpen;
+        entry.snapshotSeq = seq;
+      }
+    } else if (fromSnapshot && entry.assumed) {
+      entry.snapshotOpen = nextOpen;
+      entry.assumed = false;
+      entry.snapshotSeq = entry.confirmedSeq;
+    }
+  }
+}
+
+/** A refused change never reached the server, so a snapshot assumption it caused can be undone. */
+function undoAssumedSnapshots(store: ChangeStore, state: IssueQueueState): void {
+  for (const kind of OPEN_KINDS) {
+    const entry = store.ledgers.get(ledgerKey(state.prefix, kind))?.entries.get(state.id);
+    if (!entry?.assumed) continue;
+    entry.snapshotOpen = entry.confirmedOpen;
+    entry.assumed = false;
+    entry.snapshotSeq = entry.confirmedSeq;
+  }
 }
 
 function sameStatusSnapshot(one: StatusWithIssues, other: StatusWithIssues): boolean {
@@ -364,27 +611,6 @@ function looksLikeIncrementalRemoval(previous: StatusWithIssues, status: StatusW
   return skipped;
 }
 
-/** Changes the baseline when the refreshed snapshot already carried the newly confirmed status, not when it predated it. */
-function adoptConfirmedStatus(state: IssueQueueState, previous: IssueStatus, status: IssueStatus): void {
-  if (previous.id === status.id && previous.category === status.category) return;
-  const statusOpen = isOpen(status.category);
-  if (state.projectRefreshed) {
-    if (state.serverOpenSingle === Number(statusOpen) - Number(state.anchorOpenSingle)) state.baselineOpenSingle = statusOpen;
-    state.projectRefreshed = false;
-  }
-  if (state.projectsRefreshed) {
-    if (state.serverOpenList === Number(statusOpen) - Number(state.anchorOpenList)) state.baselineOpenList = statusOpen;
-    state.projectsRefreshed = false;
-  }
-}
-
-/** Works out whether the latest refreshed snapshot includes the issue as open, keeping the last match otherwise. */
-function freshOpenBaseline(serverDelta: number, current: boolean, anchorOpen: boolean, baseOpen: boolean, desiredOpen: boolean): boolean {
-  if (serverDelta === Number(desiredOpen) - Number(anchorOpen)) return desiredOpen;
-  if (serverDelta === Number(baseOpen) - Number(anchorOpen)) return baseOpen;
-  return current;
-}
-
 function failureMatchesConfirmed(failed: QueueEntry, confirmed: BaseSnapshot['confirmed']): boolean {
   if ('status' in failed.change) return confirmed.status.id === failed.change.status;
   if ('priority' in failed.change) return confirmed.priority === failed.change.priority;
@@ -398,6 +624,7 @@ function clearFailure(store: ChangeStore, state: IssueQueueState): void {
   const key = queueKey(state.prefix, state.id);
   if (store.queues.get(key) === state && state.pending.length === 0 && !state.processing) {
     store.queues.delete(key);
+    forgetLedgerIfIdle(store, state.prefix);
     stopIdleCacheSubscription(store);
   }
 }
@@ -417,16 +644,24 @@ function syncFailureAfterConfirmedChange(store: ChangeStore, state: IssueQueueSt
   emit(store);
 }
 
-function handleCacheChange(queryClient: QueryClient, store: ChangeStore, key: readonly unknown[], confirmed: boolean): void {
+function handleCacheChange(
+  queryClient: QueryClient,
+  store: ChangeStore,
+  key: readonly unknown[],
+  confirmed: boolean,
+  fetchSeq: number,
+): void {
   const projectSnapshot = isProjectSnapshotWrite(queryClient);
   const matching: Array<{ state: IssueQueueState; kind: CacheKind }> = [];
   for (const state of store.queues.values()) {
     if (state.aborted) continue;
     const kind = cacheKindOf(state, key);
     if (!kind) continue;
-    const freshProject = projectSnapshot && (kind === 'project' || kind === 'projects');
+    const projectKind = kind === 'project' || kind === 'projects';
+    const freshProject = projectSnapshot && projectKind;
     if (state.pending.length === 0) {
-      if ((!confirmed && !freshProject) || !state.failed) continue;
+      const manualProjectWrite = state.failed !== undefined && projectKind;
+      if ((!confirmed && !freshProject && !manualProjectWrite) || !state.failed) continue;
     }
     matching.push({ state, kind });
   }
@@ -450,29 +685,44 @@ function handleCacheChange(queryClient: QueryClient, store: ChangeStore, key: re
     }
   }
 
-  const rawSingleChanges = new Map<string, number>();
-  const rawListChanges = new Map<string, number>();
+  const projectStates = new Map<string, IssueQueueState>();
+  const projectsStates = new Map<string, IssueQueueState>();
   for (const { state, kind } of matching) {
-    if (kind === 'project' && !rawSingleChanges.has(state.prefix)) {
-      const count = queryClient.getQueryData<Project>([...PROJECTS_KEY, state.prefix])?.openIssueCount;
-      if (confirmed || projectSnapshot) {
-        const previous = store.rawOpenSingle.get(state.prefix);
-        if (count !== undefined) store.rawOpenSingle.set(state.prefix, count);
-        rawSingleChanges.set(state.prefix, count !== undefined && previous !== undefined ? count - previous : 0);
-      } else {
-        if (count !== undefined) store.rawOpenSingle.set(state.prefix, count - sumApplied(store, state.prefix, 'appliedOpenSingle'));
-        rawSingleChanges.set(state.prefix, 0);
+    if (kind === 'project') projectStates.set(state.prefix, state);
+    if (kind === 'projects') projectsStates.set(state.prefix, state);
+  }
+  const applyProjectCount = (state: IssueQueueState, kind: OpenKind, count: number | undefined): void => {
+    const ledger = ledgerFor(store, state.prefix, kind);
+    if (state.base.projectId) ledger.projectId ??= state.base.projectId;
+    if (kind === 'single') {
+      const project = queryClient.getQueryData<Project>([...PROJECTS_KEY, state.prefix]);
+      if (project) ledger.projectId ??= project.id;
+    } else {
+      const project = listedProject(queryClient.getQueryData<Project[]>(PROJECTS_KEY), state.prefix, ledger.projectId ?? state.base.projectId);
+      if (project) ledger.projectId ??= project.id;
+    }
+    if (count === undefined) return;
+    if (confirmed || projectSnapshot) {
+      applyOpenSnapshot(store, ledger, count, projectSnapshot && !confirmed ? store.nextSeq : fetchSeq);
+    } else {
+      ledger.serverCount = count - ledgerContribution(ledger);
+    }
+  };
+  for (const [prefix, state] of projectStates) {
+    const project = queryClient.getQueryData<Project>([...PROJECTS_KEY, prefix]);
+    applyProjectCount(state, 'single', project?.openIssueCount);
+    if (confirmed || projectSnapshot) {
+      for (const other of matching) {
+        if (other.kind === 'project' && other.state.prefix === prefix) other.state.projectRefreshed = true;
       }
     }
-    if (kind === 'projects' && !rawListChanges.has(state.prefix)) {
-      const count = projectInList(queryClient.getQueryData<Project[]>(PROJECTS_KEY), state)?.openIssueCount;
-      if (confirmed || projectSnapshot) {
-        const previous = store.rawOpenList.get(state.prefix);
-        if (count !== undefined) store.rawOpenList.set(state.prefix, count);
-        rawListChanges.set(state.prefix, count !== undefined && previous !== undefined ? count - previous : 0);
-      } else {
-        if (count !== undefined) store.rawOpenList.set(state.prefix, count - sumApplied(store, state.prefix, 'appliedOpenList'));
-        rawListChanges.set(state.prefix, 0);
+  }
+  for (const [prefix, state] of projectsStates) {
+    const project = listedProject(queryClient.getQueryData<Project[]>(PROJECTS_KEY), prefix, state.base.projectId);
+    applyProjectCount(state, 'list', project?.openIssueCount);
+    if (confirmed || projectSnapshot) {
+      for (const other of matching) {
+        if (other.kind === 'projects' && other.state.prefix === prefix) other.state.projectsRefreshed = true;
       }
     }
   }
@@ -491,7 +741,11 @@ function handleCacheChange(queryClient: QueryClient, store: ChangeStore, key: re
             assignee: issue.assignee,
             status: issue.status,
           };
-          adoptConfirmedStatus(state, previous, issue.status);
+          confirmOpenStatus(store, state, issue.status, true);
+          if (issue.status.id !== previous.id || issue.status.category !== previous.category) {
+            state.projectRefreshed = false;
+            state.projectsRefreshed = false;
+          }
           if (issue.status.id !== previous.id && state.base.place) {
             state.base.place = { statusId: issue.status.id, index: 0 };
           }
@@ -515,7 +769,11 @@ function handleCacheChange(queryClient: QueryClient, store: ChangeStore, key: re
               assignee: location.item.assignee,
               status,
             };
-            adoptConfirmedStatus(state, previous, status);
+            confirmOpenStatus(store, state, status, true);
+            if (status.id !== previous.id || status.category !== previous.category) {
+              state.projectRefreshed = false;
+              state.projectsRefreshed = false;
+            }
             state.base.place = { statusId: location.statusId, index: location.index };
           } else {
             state.base.place = undefined;
@@ -542,45 +800,13 @@ function handleCacheChange(queryClient: QueryClient, store: ChangeStore, key: re
         state.base.hadProject = true;
         state.base.projectId ??= project.id;
       }
-      // A fresh server snapshot replaces the count we track against. A manual incremental write
-      // (such as deleting another issue or changing links) keeps the tracking and lets
-      // reconciliation apply only the difference that is still missing.
-      if (confirmed || projectSnapshot) {
-        const rawChange = rawSingleChanges.get(state.prefix) ?? 0;
-        const derived = deriveState(state.base, state.pending);
-        state.serverOpenSingle += rawChange;
-        const baseOpen = isOpen(state.base.confirmed.status.category);
-        const desiredOpen = isOpen(derived.status.category);
-        state.baselineOpenSingle = freshOpenBaseline(
-          state.serverOpenSingle,
-          state.baselineOpenSingle,
-          state.anchorOpenSingle,
-          baseOpen,
-          desiredOpen,
-        );
-        state.appliedOpenSingle = 0;
-        state.projectRefreshed = true;
-      }
     }
     if (kind === 'projects') {
       if (queryClient.getQueryData<Project[]>(PROJECTS_KEY)) state.base.hadProjects = true;
-      if (confirmed || projectSnapshot) {
-        const rawChange = rawListChanges.get(state.prefix) ?? 0;
-        const derived = deriveState(state.base, state.pending);
-        state.serverOpenList += rawChange;
-        const baseOpen = isOpen(state.base.confirmed.status.category);
-        const desiredOpen = isOpen(derived.status.category);
-        state.baselineOpenList = freshOpenBaseline(
-          state.serverOpenList,
-          state.baselineOpenList,
-          state.anchorOpenList,
-          baseOpen,
-          desiredOpen,
-        );
-        state.appliedOpenList = 0;
-        state.projectsRefreshed = true;
-      }
     }
+    // A manual project write while a change is already failed only changes the raw snapshot; don't
+    // overwrite other caches that someone refreshed by hand from the stale confirmed base.
+    if (state.pending.length === 0 && !confirmed && !projectSnapshot) continue;
     const derived = deriveState(state.base, state.pending);
     reconcileState(queryClient, store, state, derived);
     if (confirmed && state.failed && (kind === 'issue' || kind === 'list')) {
@@ -591,16 +817,7 @@ function handleCacheChange(queryClient: QueryClient, store: ChangeStore, key: re
 }
 
 const resetTrackingFromBase = (state: IssueQueueState): void => {
-  const open = isOpen(state.base.confirmed.status.category);
   state.listCounts.clear();
-  state.baselineOpenSingle = open;
-  state.baselineOpenList = open;
-  state.anchorOpenSingle = open;
-  state.anchorOpenList = open;
-  state.serverOpenSingle = 0;
-  state.serverOpenList = 0;
-  state.appliedOpenSingle = 0;
-  state.appliedOpenList = 0;
   state.projectRefreshed = false;
   state.projectsRefreshed = false;
 };
@@ -626,7 +843,8 @@ function reconcileState(
         status: desired.status,
       });
       reconcileList(queryClient, store, state, desired);
-      reconcileOpenCount(queryClient, state, desired);
+      syncOpenEntry(store, state, desired);
+      writeOpenCounts(queryClient, store, state.prefix);
     });
   } finally {
     store.writing -= 1;
@@ -686,28 +904,6 @@ function reconcileList(queryClient: QueryClient, store: ChangeStore, state: Issu
     queryClient.setQueryData<ProjectIssues>(issuesKey, (current) => current && { ...current, statuses });
   }
   rememberListStatuses(store, state.prefix, result);
-}
-
-function reconcileOpenCount(queryClient: QueryClient, state: IssueQueueState, desired: DerivedState): void {
-  const open = Number(isOpen(desired.status.category));
-  const singleDelta = open - Number(state.baselineOpenSingle) - state.appliedOpenSingle;
-  const projectKey = [...PROJECTS_KEY, state.prefix];
-  if (singleDelta !== 0 && queryClient.getQueryData<Project>(projectKey)) {
-    queryClient.setQueryData<Project>(projectKey, (old) => old && {
-      ...old,
-      openIssueCount: Math.max(0, old.openIssueCount + singleDelta),
-    });
-  }
-  state.appliedOpenSingle += singleDelta;
-  const listDelta = open - Number(state.baselineOpenList) - state.appliedOpenList;
-  if (listDelta !== 0 && queryClient.getQueryData<Project[]>(PROJECTS_KEY)) {
-    queryClient.setQueryData<Project[]>(PROJECTS_KEY, (old) => old?.map((project) => (
-      (state.base.projectId ? project.id === state.base.projectId : project.prefix === state.prefix.toUpperCase())
-        ? { ...project, openIssueCount: Math.max(0, project.openIssueCount + listDelta) }
-        : project
-    )));
-  }
-  state.appliedOpenList += listDelta;
 }
 
 function makeEntry(entry: Omit<QueueEntry, 'token' | 'resolve' | 'promise'>, token: number): QueueEntry {
@@ -775,14 +971,6 @@ export function changeIssue(
       processing: false,
       aborted: false,
       listCounts: new Map(),
-      baselineOpenSingle: isOpen(base.confirmed.status.category),
-      baselineOpenList: isOpen(base.confirmed.status.category),
-      anchorOpenSingle: isOpen(base.confirmed.status.category),
-      anchorOpenList: isOpen(base.confirmed.status.category),
-      serverOpenSingle: 0,
-      serverOpenList: 0,
-      appliedOpenSingle: 0,
-      appliedOpenList: 0,
       projectRefreshed: false,
       projectsRefreshed: false,
     };
@@ -798,7 +986,7 @@ export function changeIssue(
   }
   if (newBase) {
     rememberListStatuses(store, prefix, queryClient.getQueryData<ProjectIssues>(issuesKeyFor(prefix)));
-    captureRawOpenSnapshots(store, queryClient, state);
+    prepareOpenTracking(queryClient, store, state);
   }
   if (state.failed && propertyOf(state.failed.change) === propertyOf(change)) {
     state.failed = undefined;
@@ -839,6 +1027,7 @@ async function processQueue(queryClient: QueryClient, state: IssueQueueState): P
         const projectRefreshed = state.projectRefreshed;
         const projectsRefreshed = state.projectsRefreshed;
         state.pending.shift();
+        if (!(error instanceof RequestError && error.failure === 'unreachable')) undoAssumedSnapshots(store, state);
         const next = deriveState(state.base, state.pending);
         reconcileState(queryClient, store, state, next);
         showFailure(store, state, entry, error, next);
@@ -877,7 +1066,11 @@ async function processQueue(queryClient: QueryClient, state: IssueQueueState): P
           assignee: saved.assignee,
           status: savedIssueStatus,
         };
-        adoptConfirmedStatus(state, previousConfirmed.status, savedIssueStatus);
+        confirmOpenStatus(store, state, savedIssueStatus, false);
+        if (savedIssueStatus.id !== previousConfirmed.status.id || savedIssueStatus.category !== previousConfirmed.status.category) {
+          state.projectRefreshed = false;
+          state.projectsRefreshed = false;
+        }
         const next = deriveState(state.base, state.pending);
         reconcileState(queryClient, store, state, next);
       } finally {
@@ -891,6 +1084,7 @@ async function processQueue(queryClient: QueryClient, state: IssueQueueState): P
     if (!state.aborted) {
       if (store.queues.get(queueKey(state.prefix, state.id)) === state && state.pending.length === 0 && !state.failed) {
         store.queues.delete(queueKey(state.prefix, state.id));
+        forgetLedgerIfIdle(store, state.prefix);
       }
       stopIdleCacheSubscription(store);
     }
@@ -910,6 +1104,7 @@ function showFailure(store: ChangeStore, state: IssueQueueState, entry: QueueEnt
       oldState.failed = undefined;
       if (store.queues.get(queueKey(oldState.prefix, oldState.id)) === oldState && oldState.pending.length === 0 && !oldState.processing) {
         store.queues.delete(queueKey(oldState.prefix, oldState.id));
+        forgetLedgerIfIdle(store, oldState.prefix);
       }
     }
   }
@@ -988,7 +1183,7 @@ export function retryFailedIssueChange(queryClient: QueryClient, prefix: string,
   }
   if (newBase) {
     rememberListStatuses(store, prefix, queryClient.getQueryData<ProjectIssues>(issuesKeyFor(prefix)));
-    captureRawOpenSnapshots(store, queryClient, state);
+    prepareOpenTracking(queryClient, store, state);
   }
   const entry = makeEntry({ change: failed.change, status: failed.status, assignee: failed.assignee }, nextToken(store));
   const current = deriveState(state.base, state.pending);
@@ -1014,7 +1209,10 @@ export function dismissFailedIssueChange(queryClient: QueryClient, prefix: strin
   if (!state) return;
   state.failed = undefined;
   const key = queueKey(prefix, issueId);
-  if (store.queues.get(key) === state && state.pending.length === 0 && !state.processing) store.queues.delete(key);
+  if (store.queues.get(key) === state && state.pending.length === 0 && !state.processing) {
+    store.queues.delete(key);
+    forgetLedgerIfIdle(store, prefix);
+  }
   stopIdleCacheSubscription(store);
 }
 
@@ -1031,6 +1229,8 @@ export function clearIssueChanges(queryClient: QueryClient): void {
     state.pending.length = 0;
   }
   store.queues.clear();
+  store.ledgers.clear();
+  store.fetchStarts.clear();
   store.cacheUnsubscribe?.();
   store.cacheUnsubscribe = undefined;
   if (hadAny) emit(store);

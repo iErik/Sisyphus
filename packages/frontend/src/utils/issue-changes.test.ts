@@ -1269,3 +1269,84 @@ test.each(['settings', 'links'] as const)('keeps the optimistic open count when 
   await refetch(queryClient, PROJECTS_KEY, [savedProject]);
   expect(openCounts(queryClient)).toEqual([1, 1]);
 });
+
+test('keeps both close deltas when a two-issue project refreshes after the first saves and the second is refused', async () => {
+  const queryClient = setUp();
+  queryClient.setQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-2'), { ...fullIssue(), id: 'BLDR-2', title: 'Push 2' });
+  const first = Promise.withResolvers<unknown>();
+  const second = Promise.withResolvers<unknown>();
+  const { api } = mockApi([first.promise, second.promise]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+
+  const one = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses });
+  const two = changeIssue(queryClient, api, 'BLDR', 'BLDR-2', { status: 'done' }, { statuses });
+  expect(openCounts(queryClient)).toEqual([0, 0]);
+
+  first.resolve({ changeIssue: savedStatus('done', 'DONE') });
+  expect(await one).toBe(true);
+  expect(openCounts(queryClient)).toEqual([0, 0]);
+
+  // The server saved the first issue and still counts the second as open.
+  const refreshedProject = { ...project(), openIssueCount: 1 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], refreshedProject);
+  await refetch(queryClient, PROJECTS_KEY, [refreshedProject]);
+  expect(openCounts(queryClient)).toEqual([0, 0]);
+
+  second.reject(new RequestError('refused', 'No.', { code: 'NOT_ALLOWED' }));
+  expect(await two).toBe(false);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], refreshedProject);
+  await refetch(queryClient, PROJECTS_KEY, [refreshedProject]);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  // A confirmed issue snapshot still showing it open leaves the count settled.
+  await refetch(queryClient, issueKeyFor('BLDR', 'BLDR-2'), { ...fullIssue(), id: 'BLDR-2', title: 'Push 2' });
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+});
+
+test('keeps a refused change from drifting after an unrelated server count change moved by the same amount', async () => {
+  const queryClient = setUp();
+  const held = Promise.withResolvers<unknown>();
+  const { api } = mockApi([held.promise]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+  const result = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses });
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  // Another issue closed on the server while this issue was still open there.
+  const movedProject = { ...project(), openIssueCount: 1 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], movedProject);
+  await refetch(queryClient, PROJECTS_KEY, [movedProject]);
+
+  held.reject(new RequestError('refused', 'No.', { code: 'NOT_ALLOWED' }));
+  expect(await result).toBe(false);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], movedProject);
+  await refetch(queryClient, PROJECTS_KEY, [movedProject]);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  await refetch(queryClient, issueKeyFor('BLDR', 'BLDR-1'), fullIssue());
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+});
+
+test('restores the pending close delta when a confirmed issue snapshot shows the issue still open', async () => {
+  const queryClient = setUp();
+  const held = Promise.withResolvers<unknown>();
+  const { api } = mockApi([held.promise]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+  const result = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses });
+
+  // An unrelated issue closed, so the new server count is one lower without this change.
+  const movedProject = { ...project(), openIssueCount: 1 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], movedProject);
+  await refetch(queryClient, PROJECTS_KEY, [movedProject]);
+
+  // The issue query confirms this issue is still open, so its pending close still applies to the new count.
+  await refetch(queryClient, issueKeyFor('BLDR', 'BLDR-1'), fullIssue());
+  expect(openCounts(queryClient)).toEqual([0, 0]);
+
+  held.reject(new RequestError('refused', 'No.', { code: 'NOT_ALLOWED' }));
+  expect(await result).toBe(false);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+});
