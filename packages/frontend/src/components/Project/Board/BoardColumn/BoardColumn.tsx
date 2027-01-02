@@ -36,13 +36,14 @@ export function BoardColumn({ status, prefix, tabStop }: BoardColumnProps) {
       >
         {hasIssues && (
           <ul ref={listRef} aria-labelledby={id} className="grid gap-2">
-            {status.issues.issues.map((issue) => (
+            {status.issues.issues.map((issue, index) => (
               <IssueCard
                 key={issue.id}
                 issue={issue}
                 status={status}
                 prefix={prefix}
                 isTabStop={issue.id === tabStop}
+                moreAfter={status.issues.next !== null && index === status.issues.issues.length - 1 ? status.id : undefined}
               />
             ))}
           </ul>

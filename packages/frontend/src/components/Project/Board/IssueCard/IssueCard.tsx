@@ -13,10 +13,12 @@ interface IssueCardProps {
   prefix: string;
   /** Whether Tab moves the focus here. The arrow keys, J and K always do. */
   isTabStop: boolean;
+  /** The status to load more of when this is its last loaded issue. */
+  moreAfter?: string | undefined;
 }
 
 /** One issue on the board, which opens it in the panel. Active cards and the open one glow in the color of their status. */
-export function IssueCard({ issue, status: { category, color }, prefix, isTabStop }: IssueCardProps) {
+export function IssueCard({ issue, status: { category, color }, prefix, isTabStop, moreAfter }: IssueCardProps) {
   const { id, title, priority, assignee } = issue;
   const { openAtPointer } = useIssueMenu();
   return (
@@ -30,6 +32,7 @@ export function IssueCard({ issue, status: { category, color }, prefix, isTabSto
         resetScroll={false}
         tabIndex={isTabStop ? 0 : -1}
         data-active={category === 'ACTIVE' || undefined}
+        data-more-after={moreAfter}
         onContextMenu={(event) => {
           openAtPointer(issue, event);
         }}

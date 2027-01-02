@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { groupsOf, type StatusWithIssues } from '../../../utils/issues.ts';
+import { groupsOf, useLoadMoreAtEnd, type StatusWithIssues } from '../../../utils/issues.ts';
 import { showFocused, useRowKeys, useTabStop } from '../../../utils/row-keys.ts';
 import { FadedEdges } from '../FadedEdges/FadedEdges.tsx';
 import { NoIssues } from '../NoIssues/NoIssues.tsx';
@@ -31,7 +31,7 @@ export function IssueList({
   const groups = groupsOf(statuses);
   const tilesRef = useRef<HTMLUListElement>(null);
   const groupsRef = useRef<HTMLDivElement>(null);
-  useRowKeys(groupsRef);
+  useRowKeys(groupsRef, useLoadMoreAtEnd());
   const shown = groups.flatMap((status) => (isCollapsed(status) ? [] : status.issues.issues.map((issue) => issue.id)));
   const { tabStop, onFocus } = useTabStop(shown, openId);
   const goTo = (status: StatusWithIssues) => {

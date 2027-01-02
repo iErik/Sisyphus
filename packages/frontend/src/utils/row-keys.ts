@@ -1,4 +1,4 @@
-import { useEffect, useState, type FocusEvent, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useState, type FocusEvent, type RefObject } from 'react';
 
 type Step = 'up' | 'down' | 'left' | 'right';
 const STEPS: Partial<Record<string, Step>> = {
@@ -45,8 +45,15 @@ export function showFocused({ target }: FocusEvent<HTMLElement>): void {
  * on the page. From outside of them, it starts at the open row, or at the first. If the open one has no
  * neighbor in that direction, it gets the focus itself, so that the keys always lead in. The first or last row
  * leaves the arrow keys to the browser, which scrolls the page. Left and right only work inside a column.
+ * A row marked with `data-more-after` loads more of its status on the way down instead.
  */
-export function useRowKeys(listRef: RefObject<HTMLElement | null>): void {
+export function useRowKeys(
+  listRef: RefObject<HTMLElement | null>,
+  onMore?: (statusId: string, row: Element) => void,
+): void {
+  const askForMore = useEffectEvent((statusId: string, row: Element) => {
+    onMore?.(statusId, row);
+  });
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const step = STEPS[event.key.toLowerCase()];
@@ -56,6 +63,14 @@ export function useRowKeys(listRef: RefObject<HTMLElement | null>): void {
       const list = listRef.current;
       if (!list) return;
       const from = list.contains(focused) ? (focused.closest('[data-row]') ?? focused) : undefined;
+      if (step === 'down' && from) {
+        const statusId = from.getAttribute('data-more-after');
+        if (statusId) {
+          event.preventDefault();
+          askForMore(statusId, from);
+          return;
+        }
+      }
       const row = step === 'left' || step === 'right' ? findBeside(list, from, step) : findNext(list, from, step);
       if (!row) return;
       event.preventDefault();

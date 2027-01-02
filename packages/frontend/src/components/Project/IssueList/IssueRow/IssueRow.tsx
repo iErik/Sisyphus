@@ -13,10 +13,12 @@ interface IssueRowProps {
   prefix: string;
   /** Whether Tab moves the focus here. The arrow keys, J and K always do. */
   isTabStop: boolean;
+  /** The status to load more of when this is its last loaded issue. */
+  moreAfter?: string | undefined;
 }
 
 /** One issue in the list, which opens it in the panel. */
-export function IssueRow({ issue, status, prefix, isTabStop }: IssueRowProps) {
+export function IssueRow({ issue, status, prefix, isTabStop, moreAfter }: IssueRowProps) {
   const { id, title, priority, assignee } = issue;
   const { openAtPointer } = useIssueMenu();
   return (
@@ -29,6 +31,7 @@ export function IssueRow({ issue, status, prefix, isTabStop }: IssueRowProps) {
         activeOptions={{ includeSearch: false }}
         resetScroll={false}
         tabIndex={isTabStop ? 0 : -1}
+        data-more-after={moreAfter}
         onContextMenu={(event) => {
           openAtPointer(issue, event);
         }}
