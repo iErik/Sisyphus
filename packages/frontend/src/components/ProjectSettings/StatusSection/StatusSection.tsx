@@ -6,10 +6,12 @@ import { flushSync } from 'react-dom';
 import type { StatusCategory, StatusColor } from '../../../graphql/graphql.ts';
 import { RequestError, useApi } from '../../../utils/api.ts';
 import { PROJECTS_KEY, type ProjectSettings } from '../../../utils/projects.ts';
-import { addStatusToCache, AddStatus, changeStatusInCache, ChangeStatus, DEFAULT_STATUS_COLORS, nameStatusColor, STATUS_CATEGORIES, STATUS_CATEGORY_NAMES, STATUS_COLORS, type Status } from '../../../utils/statuses.ts';
+import { addStatusToCache, AddStatus, changeStatusInCache, ChangeStatus, DEFAULT_STATUS_COLORS, MoveStatus, nameStatusColor, reorderStatusesInCache, STATUS_CATEGORIES, STATUS_CATEGORY_NAMES, STATUS_COLORS, type Status } from '../../../utils/statuses.ts';
 import { Button } from '../../Button/Button.tsx';
+import { DragSortHandle, DragSortItem, DragSortList } from '../../DragSort/DragSort.tsx';
 import { FieldNote } from '../../FieldNote/FieldNote.tsx';
 import { Icon } from '../../Icon/Icon.tsx';
+import { Notice } from '../../Notice/Notice.tsx';
 import { PageSection } from '../../PageSection/PageSection.tsx';
 import { Tooltip } from '../../Tooltip/Tooltip.tsx';
 
@@ -21,6 +23,7 @@ const TILE_COLORS: Record<StatusColor, string> = { GRAY: 'bg-tile-status-gray', 
 type NewEditing = { kind: 'add'; category: StatusCategory } | { kind: 'rename' | 'color'; status: Status };
 type Editing = NewEditing & { id: number };
 type SaveDetails = { kind: 'add'; category: StatusCategory; name: string; color: StatusColor } | { kind: 'change'; id: string; name?: string; color?: StatusColor };
+type MoveDetails = { id: string; below: string | null; previous: Status[] };
 
 /** The statuses of a project, grouped by category. Each change saves on its own. */
 export function StatusSection({ project, canChange }: { project: ProjectSettings; canChange: boolean }) {
@@ -32,13 +35,16 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
   const editorRef = useRef<HTMLLIElement>(null);
   const addRefs = useRef(new Map<StatusCategory, HTMLButtonElement>());
   const actionRefs = useRef(new Map<string, HTMLButtonElement>());
+  const orderBeforeLift = useRef<Status[] | undefined>(undefined);
   const [editing, setEditing] = useState<Editing>();
   const saveKey = ['save-status', project.id];
+  const moveKey = ['move-status', project.id];
   const isSaving = useIsMutating({ mutationKey: saveKey }) > 0;
+  const isMoving = useIsMutating({ mutationKey: moveKey }) > 0;
   const isFull = project.statuses.length >= STATUS_LIMITS.perProject;
 
   const reloadIfStale = (error: Error) => {
-    const stale = ['NOT_FOUND', 'TOO_MANY_STATUSES', 'PROJECT_ARCHIVED', 'NOT_ALLOWED', 'STATUS_NAME_IN_USE'];
+    const stale = ['NOT_FOUND', 'PLACE_GONE', 'TOO_MANY_STATUSES', 'PROJECT_ARCHIVED', 'NOT_ALLOWED', 'STATUS_NAME_IN_USE'];
     if (error instanceof RequestError && stale.includes(error.code ?? '')) void queryClient.invalidateQueries({ queryKey: [...PROJECTS_KEY, project.prefix] });
   };
 
@@ -66,22 +72,117 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
     onError: reloadIfStale,
   });
 
+  const move = useMutation({
+    mutationKey: moveKey,
+    mutationFn: async ({ id, below }: MoveDetails) => {
+      await api.query(MoveStatus, { id, below });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [...PROJECTS_KEY, project.prefix] });
+    },
+    onError: (error, { previous }) => {
+      reorderStatusesInCache(queryClient, project.prefix, previous);
+      reloadIfStale(error);
+    },
+  });
+
   const openEditor = (next: NewEditing) => {
-    if (queryClient.isMutating({ mutationKey: saveKey }) > 0) return;
+    if (queryClient.isMutating({ mutationKey: saveKey }) > 0 || queryClient.isMutating({ mutationKey: moveKey }) > 0) return;
     save.reset();
     editingId.current += 1;
     setEditing({ ...next, id: editingId.current });
   };
 
-  const cannotAdd = isFull || isSaving;
+  const cannotAdd = isFull || isSaving || isMoving;
+  const cannotMove = editing !== undefined || isSaving || isMoving;
   const editingRow = editing && editing.kind !== 'add' ? editing : undefined;
+
+  const moveInCategory = (category: StatusCategory, nextMovable: Status[], moved: Status, below: string | null) => {
+    if (cannotMove) return;
+    const previous = orderBeforeLift.current ?? project.statuses;
+    orderBeforeLift.current = undefined;
+    const backlog = category === 'NOT_STARTED' ? project.statuses.filter((status) => status.isBacklog) : [];
+    const categoryOrder = category === 'NOT_STARTED' ? [...backlog, ...nextMovable] : nextMovable;
+    const next = mergeCategoryOrder(project.statuses, category, categoryOrder);
+    move.reset();
+    reorderStatusesInCache(queryClient, project.prefix, next);
+    move.mutate({ id: moved.id, below, previous });
+  };
+  const cancelMove = () => {
+    const previous = orderBeforeLift.current;
+    orderBeforeLift.current = undefined;
+    if (!previous) return;
+    const unchanged = project.statuses.length === previous.length && project.statuses.every((status, index) => status.id === previous[index]?.id);
+    if (!unchanged) reorderStatusesInCache(queryClient, project.prefix, previous);
+  };
+
+  const rowContent = (status: Status) => (
+    <>
+      <StatusSwatch color={status.color} />
+      <span className="min-w-0 flex-1 truncate">{status.name}</span>
+      <span className="shrink-0 text-[13px]/[18.2px] text-muted">{formatIssueCount(status.issueCount)}</span>
+      {canChange && (
+        <DropdownMenu.Root modal={false}>
+          <DropdownMenu.Trigger ref={(button) => { if (button) actionRefs.current.set(status.id, button); else actionRefs.current.delete(status.id); }} aria-label={`Actions for ${status.name}`} className="grid size-8 shrink-0 place-items-center rounded-full text-muted outline-primary hover:bg-plain-button-hovered focus-visible:outline-2 data-[state=open]:bg-plain-button-hovered"><Icon name="more" /></DropdownMenu.Trigger>
+          <DropdownMenu.Content align="end" alignOffset={4} className="z-10 grid w-44 gap-0.5 rounded-3xl glass-menu p-2 outline-none">
+            <DropdownMenu.Item disabled={isSaving || isMoving} className={ITEM_LOOK} onSelect={() => { openEditor({ kind: 'rename', status }); }}>Rename</DropdownMenu.Item>
+            <DropdownMenu.Item disabled={isSaving || isMoving} className={ITEM_LOOK} onSelect={() => { openEditor({ kind: 'color', status }); }}>Change color</DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
+      )}
+    </>
+  );
+
+  const renderRow = (status: Status, draggable: boolean) => {
+    if (canChange && editingRow?.status.id === status.id) {
+      return (
+        <li key={status.id} ref={editorRef} className="px-2.5 py-1.5">
+          <StatusForm key={editingRow.id} editing={editingRow} statuses={project.statuses} save={save} saveKey={saveKey} onClose={closeEditor} />
+        </li>
+      );
+    }
+    if (!canChange) return <li key={status.id} className="flex h-12 items-center gap-2.5 rounded-2xl px-2.5">{rowContent(status)}</li>;
+    if (!draggable) {
+      return (
+        <li key={status.id} className="flex h-12 items-center gap-2.5 rounded-2xl px-2.5">
+          <span aria-hidden="true" className="size-8 shrink-0" />
+          {rowContent(status)}
+        </li>
+      );
+    }
+    return (
+      <DragSortItem key={status.id} id={status.id} disabled={cannotMove}>
+        {({ setNodeRef, style, isDragging, handle }) => (
+          <li ref={setNodeRef} style={style} className={`flex h-12 items-center gap-2.5 rounded-2xl px-2.5 ${isDragging ? 'relative z-10 bg-card shadow-menu' : ''}`}>
+            <DragSortHandle {...handle} label={status.name} disabled={cannotMove} />
+            {rowContent(status)}
+          </li>
+        )}
+      </DragSortItem>
+    );
+  };
+
   return (
     <PageSection title="Statuses" titleRef={headingRef} description="The board shows statuses in this order." contents="rows">
       <span id={limitId} className="sr-only">{LIMIT_NOTE}</span>
       <div className="grid gap-3.5">
         {STATUS_CATEGORIES.map((category) => {
-          const statuses = project.statuses.filter((status) => status.category === category);
+          const categoryStatuses = project.statuses.filter((status) => status.category === category);
+          const backlog = category === 'NOT_STARTED' ? categoryStatuses.filter((status) => status.isBacklog) : [];
+          const movable = category === 'NOT_STARTED' ? categoryStatuses.filter((status) => !status.isBacklog) : categoryStatuses;
           const addHere = editing?.kind === 'add' && editing.category === category;
+          const addRow = canChange && addHere ? (
+            <li ref={editorRef} className="px-2.5 py-1.5">
+              <StatusForm key={editing.id} editing={editing} statuses={project.statuses} save={save} saveKey={saveKey} onClose={closeEditor} />
+            </li>
+          ) : null;
+          const list = (
+            <ul className="grid gap-0.5">
+              {backlog.map((status) => renderRow(status, false))}
+              {movable.map((status) => renderRow(status, canChange && movable.length > 0))}
+              {addRow}
+            </ul>
+          );
           return (
             <div key={category} className="grid gap-0.5">
               <div className="flex min-h-8 items-center justify-between gap-3 px-2.5">
@@ -92,39 +193,38 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
                   </Tooltip>
                 )}
               </div>
-              <ul className="grid gap-0.5">
-                {statuses.map((status) => editingRow?.status.id === status.id ? (
-                  <li key={status.id} ref={editorRef} className="px-2.5 py-1.5">
-                    <StatusForm key={editingRow.id} editing={editingRow} statuses={project.statuses} save={save} saveKey={saveKey} onClose={closeEditor} />
-                  </li>
-                ) : (
-                  <li key={status.id} className="flex h-12 items-center gap-2.5 rounded-2xl px-2.5">
-                    <StatusSwatch color={status.color} />
-                    <span className="min-w-0 flex-1 truncate">{status.name}</span>
-                    <span className="shrink-0 text-[13px]/[18.2px] text-muted">{formatIssueCount(status.issueCount)}</span>
-                    {canChange && (
-                      <DropdownMenu.Root modal={false}>
-                        <DropdownMenu.Trigger ref={(button) => { if (button) actionRefs.current.set(status.id, button); else actionRefs.current.delete(status.id); }} aria-label={`Actions for ${status.name}`} className="grid size-8 shrink-0 place-items-center rounded-full text-muted outline-primary hover:bg-plain-button-hovered focus-visible:outline-2 data-[state=open]:bg-plain-button-hovered"><Icon name="more" /></DropdownMenu.Trigger>
-                        <DropdownMenu.Content align="end" alignOffset={4} className="z-10 grid w-44 gap-0.5 rounded-3xl glass-menu p-2 outline-none">
-                          <DropdownMenu.Item disabled={isSaving} className={ITEM_LOOK} onSelect={() => { openEditor({ kind: 'rename', status }); }}>Rename</DropdownMenu.Item>
-                          <DropdownMenu.Item disabled={isSaving} className={ITEM_LOOK} onSelect={() => { openEditor({ kind: 'color', status }); }}>Change color</DropdownMenu.Item>
-                        </DropdownMenu.Content>
-                      </DropdownMenu.Root>
-                    )}
-                  </li>
-                ))}
-                {canChange && addHere && (
-                  <li ref={editorRef} className="px-2.5 py-1.5">
-                    <StatusForm key={editing.id} editing={editing} statuses={project.statuses} save={save} saveKey={saveKey} onClose={closeEditor} />
-                  </li>
-                )}
-              </ul>
+              {canChange && movable.length > 0 ? (
+                <DragSortList
+                  items={movable}
+                  labelOf={(status) => status.name}
+                  kind="status"
+                  onMove={(next, moved, below) => { moveInCategory(category, next, moved, below); }}
+                  onDragStart={() => { orderBeforeLift.current = project.statuses; }}
+                  onDragCancel={cancelMove}
+                >
+                  {() => list}
+                </DragSortList>
+              ) : list}
             </div>
           );
         })}
       </div>
+      {move.error && <div className="mt-3"><Notice kind="error" message={move.error.message} /></div>}
     </PageSection>
   );
+}
+
+/** Replaces the slots of one category in the global status order with its new order. */
+function mergeCategoryOrder(all: Status[], category: StatusCategory, ordered: Status[]): Status[] {
+  const next = [...all];
+  const slots: number[] = [];
+  all.forEach((status, index) => { if (status.category === category) slots.push(index); });
+  if (slots.length !== ordered.length) return next;
+  slots.forEach((slot, index) => {
+    const status = ordered[index];
+    if (status) next[slot] = status;
+  });
+  return next;
 }
 
 function StatusForm({ editing, statuses, save, saveKey, onClose }: { editing: Editing; statuses: Status[]; save: UseMutationResult<void, Error, SaveDetails>; saveKey: string[]; onClose: () => void }) {
