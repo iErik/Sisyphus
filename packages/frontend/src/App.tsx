@@ -5,6 +5,7 @@ import { TooltipGroup } from './components/Tooltip/Tooltip.tsx';
 import { createAppRouter } from './router.tsx';
 import { createApi, ApiContext, useApi } from './utils/api.ts';
 import { createDescriptionDrafts, DescriptionDraftsContext } from './utils/description-drafts.ts';
+import { clearIssueChanges } from './utils/issue-changes.ts';
 import { listenToOtherTabs } from './utils/other-tabs.ts';
 import { createQueryClient } from './utils/query-client.ts';
 import { guardSession } from './utils/session-guard.ts';
@@ -53,6 +54,7 @@ function Pages({ lastSession, onNewVisit }: PagesProps) {
   const [descriptionDrafts] = useState(createDescriptionDrafts);
   const [api] = useState(() =>
     guardSession(serverApi, queryClient, () => {
+      clearIssueChanges(queryClient);
       onNewVisit('ended');
     }),
   );
@@ -62,6 +64,7 @@ function Pages({ lastSession, onNewVisit }: PagesProps) {
       queryClient,
       lastSession,
       onSignOut: () => {
+        clearIssueChanges(queryClient);
         onNewVisit('signed-out');
       },
     }),
@@ -78,10 +81,15 @@ function Pages({ lastSession, onNewVisit }: PagesProps) {
         }
         // Without an account here, this tab starts again where it is: it was at sign-in, or still
         // waiting to hear who is signed in, and that answer can be out of date.
+        clearIssueChanges(queryClient);
         onNewVisit(session?.account ? 'signed-out' : lastSession);
       }),
     [api, queryClient, lastSession, onNewVisit],
   );
+  // A page that goes away (including one replaced for another visit) must stop its queue at once.
+  useEffect(() => () => {
+    clearIssueChanges(queryClient);
+  }, [queryClient]);
   return (
     <ApiContext value={api}>
       <QueryClientProvider client={queryClient}>
