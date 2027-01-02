@@ -23,8 +23,9 @@ export const issues = (...numbers: number[]): ListedIssue[] =>
   }));
 
 /** One part of a status, as the server gives it. `next` is where the following part starts. */
-export function partOf({ issues: all, ...status }: FakeStatus, after?: MoreIssuesQueryVariables['after']) {
-  const end = Number(after ?? 0) + PART_SIZE;
-  const part = { issues: all.slice(end - PART_SIZE, end), next: end < all.length ? String(end) : null };
+export function partOf({ issues: all, ...status }: FakeStatus, after?: MoreIssuesQueryVariables['after'], first = PART_SIZE) {
+  const start = Number(after ?? 0);
+  const end = start + first;
+  const part = { issues: all.slice(start, end), next: end < all.length ? String(end) : null };
   return { ...status, issueCount: all.length, issues: part };
 }

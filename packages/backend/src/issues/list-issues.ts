@@ -9,6 +9,8 @@ import type { Issue } from './issues.ts';
 
 /** How many issues of a status clients get at once. */
 export const PART_SIZE = 50;
+/** The most issues a status gives in one part. */
+export const MAX_PART_SIZE = 500;
 
 export interface IssuePart {
   issues: Issue[];
@@ -32,7 +34,12 @@ export async function listIssues(
   asker: Account | undefined,
   statusIds: string[],
   after?: string | null,
+  first?: number | null,
 ): Promise<(IssuePart | ExpectedError)[]> {
+  const partSize = first ?? PART_SIZE;
+  if (!Number.isInteger(partSize) || partSize < 1 || partSize > MAX_PART_SIZE) {
+    throw new ExpectedError('INVALID_INPUT', `The number of issues must be from 1 to ${MAX_PART_SIZE.toString()}.`);
+  }
   const visible = visibleProjects(asker);
   const end = after == null ? undefined : readEnd(after);
   const part = database
@@ -48,7 +55,7 @@ export async function listIssues(
     )
     .orderBy(asc(issues.position))
     // One more, to see whether any follow.
-    .limit(PART_SIZE + 1)
+    .limit(partSize + 1)
     .as('part');
   // A single query, so that the issues always belong to the version of the order next to them.
   const rows = await database
@@ -68,8 +75,8 @@ export async function listIssues(
     const found = own.flatMap(({ part: issue, project }) =>
       issue ? [{ ...issue, prefix: project.prefix, isArchived: project.archivedAt !== null }] : [],
     );
-    const shown = found.slice(0, PART_SIZE);
-    const last = found.length > PART_SIZE ? shown.at(-1) : undefined;
+    const shown = found.slice(0, partSize);
+    const last = found.length > partSize ? shown.at(-1) : undefined;
     const next = last ? writeEnd({ statusId, orderVersion, position: last.position }) : null;
     return { issues: shown, next };
   });

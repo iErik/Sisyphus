@@ -69,3 +69,55 @@ test('keeps what someone is reading in place while more issues load', async ({ p
   await expect.poll(y).toBe(before);
   await expectAccessible(page);
 });
+
+test('keeps what someone is reading in place when a refresh adds issues above, without browser anchoring', async ({ page }) => {
+  await seed(page, 60);
+  await page.goto('/projects/BLDR');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  const list = page.getByRole('list', { name: 'Backlog' });
+  const rows = list.getByRole('listitem');
+  const scroller = list.locator('xpath=ancestor::section/..');
+  // WebKit and Tauri can't be relied on for scroll anchoring, so prove the app's own path.
+  expect(await scroller.evaluate((element) => getComputedStyle(element).overflowAnchor)).toBe('none');
+  await expect(rows).toHaveCount(50);
+  await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await expect(rows).toHaveCount(60);
+  await scroller.evaluate((element) => { element.scrollTop = 400; });
+  const anchor = await scroller.evaluate((element) => {
+    const top = element.getBoundingClientRect().top;
+    const row = [...element.querySelectorAll<HTMLElement>('[data-row]')].find((item) => {
+      const box = item.getBoundingClientRect();
+      return box.top >= top && box.bottom <= element.getBoundingClientRect().bottom;
+    });
+    return row ? { id: row.id, y: row.getBoundingClientRect().top } : undefined;
+  });
+  if (!anchor) throw new Error('No visible issue');
+  const y = async () => Math.round((await page.locator(`#${anchor.id}`).boundingBox())?.y ?? -1);
+  await createIssue(page, 'BLDR', 'Newest');
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText('Newest', { exact: true })).toBeAttached();
+  await expect.poll(y).toBe(Math.round(anchor.y));
+
+  await page.getByRole('button', { name: 'Board', exact: true }).click();
+  const column = page.getByRole('region', { name: /^Backlog/ });
+  const cards = column.getByRole('listitem');
+  const columnScroller = column.getByRole('group');
+  expect(await columnScroller.evaluate((element) => getComputedStyle(element).overflowAnchor)).toBe('none');
+  await expect(cards).toHaveCount(60);
+  await columnScroller.evaluate((element) => { element.scrollTop = 400; });
+  const cardAnchor = await columnScroller.evaluate((element) => {
+    const top = element.getBoundingClientRect().top;
+    const card = [...element.querySelectorAll<HTMLElement>('[data-row]')].find((item) => {
+      const box = item.getBoundingClientRect();
+      return box.top >= top && box.bottom <= element.getBoundingClientRect().bottom;
+    });
+    return card ? { id: card.id, y: card.getBoundingClientRect().top } : undefined;
+  });
+  if (!cardAnchor) throw new Error('No visible card');
+  const cardY = async () => Math.round((await page.locator(`#${cardAnchor.id}`).boundingBox())?.y ?? -1);
+  await createIssue(page, 'BLDR', 'Newest again');
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText('Newest again', { exact: true })).toBeAttached();
+  await expect.poll(cardY).toBe(Math.round(cardAnchor.y));
+  await expectAccessible(page);
+});

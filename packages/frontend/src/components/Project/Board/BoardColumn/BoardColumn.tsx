@@ -1,6 +1,7 @@
 import { useId, useRef } from 'react';
 import type { StatusWithIssues } from '../../../../utils/issues.ts';
 import { COLUMN_PROPS } from '../../../../utils/row-keys.ts';
+import { useScrollAnchor } from '../../../../utils/scroll-anchor.ts';
 import { LoadMore } from '../../LoadMore/LoadMore.tsx';
 import { StatusTile } from '../../StatusTile/StatusTile.tsx';
 import { IssueCard } from '../IssueCard/IssueCard.tsx';
@@ -17,6 +18,7 @@ export function BoardColumn({ status, prefix, tabStop }: BoardColumnProps) {
   const id = useId();
   const cardsRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  useScrollAnchor(cardsRef, status.issues);
   const hasIssues = status.issues.issues.length > 0;
   return (
     <section {...COLUMN_PROPS} aria-labelledby={id} className="flex h-full w-67.25 shrink-0 flex-col">
@@ -32,7 +34,7 @@ export function BoardColumn({ status, prefix, tabStop }: BoardColumnProps) {
         role="group"
         aria-labelledby={id}
         tabIndex={-1}
-        className="-mx-1.5 mt-0.5 min-h-0 flex-1 scroll-p-1.5 overflow-y-auto rounded-[22px] p-1.5 -outline-offset-2 outline-primary scrollbar-quiet focus-visible:outline-2"
+        className="-mx-1.5 mt-0.5 min-h-0 flex-1 scroll-p-1.5 overflow-y-auto rounded-[22px] p-1.5 [overflow-anchor:none] -outline-offset-2 outline-primary scrollbar-quiet focus-visible:outline-2"
       >
         {hasIssues && (
           <ul ref={listRef} aria-labelledby={id} className="grid gap-2">

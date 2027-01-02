@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { groupsOf, type StatusWithIssues } from '../../../utils/issues.ts';
 import { showFocused, useRowKeys, useTabStop } from '../../../utils/row-keys.ts';
+import { useScrollAnchor } from '../../../utils/scroll-anchor.ts';
 import { FadedEdges } from '../FadedEdges/FadedEdges.tsx';
 import { NoIssues } from '../NoIssues/NoIssues.tsx';
 import { StatusTile } from '../StatusTile/StatusTile.tsx';
@@ -32,6 +33,7 @@ export function IssueList({
   const tilesRef = useRef<HTMLUListElement>(null);
   const groupsRef = useRef<HTMLDivElement>(null);
   useRowKeys(groupsRef);
+  useScrollAnchor(groupsRef, statuses);
   const shown = groups.flatMap((status) => (isCollapsed(status) ? [] : status.issues.issues.map((issue) => issue.id)));
   const { tabStop, onFocus } = useTabStop(shown, openId);
   const goTo = (status: StatusWithIssues) => {
@@ -82,7 +84,7 @@ export function IssueList({
             onFocus(event);
             showFocused(event);
           }}
-          className="glass-list absolute inset-0 isolate scroll-pt-11 scroll-pb-3 overflow-y-auto rounded-[28px] px-2.5 pb-3 scrollbar-quiet"
+          className="glass-list absolute inset-0 isolate scroll-pt-11 scroll-pb-3 overflow-y-auto rounded-[28px] px-2.5 pb-3 [overflow-anchor:none] scrollbar-quiet"
         >
           {groups.map((status) => (
             <IssueGroup

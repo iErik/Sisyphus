@@ -41,10 +41,10 @@ const ProjectIssues = graphql(`
 `);
 
 const MoreIssues = graphql(`
-  query MoreIssues($status: ID!, $after: String) {
+  query MoreIssues($status: ID!, $after: String, $first: Int) {
     status(id: $status) {
       issueCount
-      issues(after: $after) {
+      issues(after: $after, first: $first) {
         ...IssuePart
       }
     }
@@ -58,6 +58,8 @@ export type ListedIssue = StatusWithIssues['issues']['issues'][number];
 
 /** How often to start over while the order keeps changing. */
 const MAX_TRIES = 3;
+/** How many issues a refresh asks for at a time. */
+export const REFRESH_PART_SIZE = 500;
 const keyFor = (prefix: string) => [...PROJECTS_KEY, prefix, 'issues'];
 
 /**
@@ -74,7 +76,7 @@ export function issuesQuery(api: Api, prefix: string) {
       const before = client.getQueryData<ProjectIssues>(queryKey)?.statuses ?? [];
       const statuses = project.statuses.map((status) => {
         const loaded = before.find(({ id }) => id === status.id)?.issues.issues.length ?? 0;
-        return loadUntil(api, status, loaded, signal);
+        return loadUntil(api, status, loaded, { first: REFRESH_PART_SIZE, signal });
       });
       return { ...project, statuses: await Promise.all(statuses) };
     },
@@ -173,21 +175,23 @@ export function useLoadMoreController(prefix: string): LoadMoreControl {
 
 /**
  * Loads more of a status until it has at least this many issues, or all of them. Starts over if their
- * order changed meanwhile, because one could then be missing or show up twice.
+ * order changed meanwhile, because one could then be missing or show up twice. A refresh asks for large
+ * parts, capped to what is still missing, so that it keeps exactly as many as were loaded.
  */
 async function loadUntil(
   api: Api,
   status: StatusWithIssues,
   wanted: number,
-  signal?: AbortSignal,
+  { first: chunkSize, signal }: { first?: number; signal?: AbortSignal } = {},
 ): Promise<StatusWithIssues> {
   let { issueCount } = status;
   let { issues, next } = status.issues;
   let tries = 1;
   while (next !== null && issues.length < wanted) {
+    const first = chunkSize === undefined ? undefined : Math.min(chunkSize, wanted - issues.length);
     try {
       const after: string = next;
-      const more = await loadPart(after);
+      const more = await loadPart(after, first);
       issues = [...issues, ...more.issues.issues];
       ({ issueCount } = more);
       ({ next } = more.issues);
@@ -195,15 +199,15 @@ async function loadUntil(
       const isChanged = error instanceof RequestError && error.code === 'ORDER_CHANGED';
       if (!isChanged || tries === MAX_TRIES) throw error;
       tries += 1;
-      const start = await loadPart(null);
+      const start = await loadPart(null, chunkSize === undefined ? undefined : Math.min(chunkSize, wanted));
       ({ issueCount } = start);
       ({ issues, next } = start.issues);
     }
   }
   return { ...status, issueCount, issues: { issues, next } };
 
-  async function loadPart(after: string | null) {
-    return (await api.query(MoreIssues, { status: status.id, after }, signal)).status;
+  async function loadPart(after: string | null, first: number | undefined) {
+    return (await api.query(MoreIssues, { status: status.id, after, first }, signal)).status;
   }
 }
 
