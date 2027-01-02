@@ -48,7 +48,7 @@ test('opens an issue next to the list, and leaves the focus there', async () => 
   opened.getByRole('heading', { name: 'Push 1' });
   await opened.findByText('About Push 1');
   const properties = opened.getAllByRole('listitem').map((item) => item.textContent.trim());
-  expect(properties).toEqual(['To do', 'High priority', 'AAda']);
+  expect(properties).toEqual(['To do', 'High', 'AAda']);
   expect(address()).toBe('/projects/BLDR/issue/BLDR-1');
   expect(document.activeElement).toBe(link);
   expect(link.ariaCurrent).toBe('page');
@@ -107,7 +107,7 @@ test('shows at once what is known, or why the list failed, while the issue loads
   open('/projects/BLDR/issue/BLDR-1', { Issue: never });
   const opened = within(await panel());
   await opened.findByRole('heading', { name: 'Push 1' });
-  opened.getByText('High priority');
+  opened.getByRole('button', { name: 'Change priority: High priority' });
   expect(opened.getByRole('status').textContent).toBe('Loading the issue…');
   expect(document.querySelector('.animate-appear-late')).not.toBeNull();
   cleanup();
@@ -208,7 +208,7 @@ test.each(['Escape', 'the back button'])('expands with a replace step, and goes 
   await opened.findByText('About Push 1');
   expect((await row(1)).ariaCurrent).toBe('page');
   expect(opened.getAllByRole('term').map((item) => item.textContent)).toEqual(['Status', 'Priority', 'Assignee']);
-  opened.getByText('High priority');
+  opened.getByRole('button', { name: 'Change priority: High priority' });
   expect(address()).toBe('/projects/BLDR/issue/BLDR-1?expanded=true');
   if (way === 'Escape') pressEscape((await windowFor()) as HTMLDialogElement);
   else fireEvent.click(opened.getByRole('button', { name: 'Back to panel' }));
@@ -289,7 +289,7 @@ test('shows the loading and missing states in the large window', async () => {
   open('/projects/BLDR/issue/BLDR-1?expanded=true', { Issue: never });
   const opened = within(await windowFor('BLDR-1'));
   await opened.findByRole('heading', { name: 'Push 1' });
-  opened.getByText('High priority');
+  opened.getByRole('button', { name: 'Change priority: High priority' });
   expect(opened.getByText('Loading the issue…').getAttribute('role')).toBe('status');
   opened.getByText('Issue BLDR-1: Push 1');
   expect(document.querySelector('.animate-appear-late')).not.toBeNull();

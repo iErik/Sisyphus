@@ -18,7 +18,6 @@ type Documents = {
     "\n  mutation RevokeInvite($id: ID!) {\n    revokeInvite(id: $id) {\n      id\n    }\n  }\n": typeof types.RevokeInviteDocument,
     "\n  mutation CreateInvite($role: Role!, $expiresAt: DateTime!, $note: String!) {\n    createInvite(role: $role, expiresAt: $expiresAt, note: $note) {\n      link\n      invite {\n        id\n        note\n        role\n        expiresAt\n      }\n    }\n  }\n": typeof types.CreateInviteDocument,
     "\n  mutation EmailInvite($token: String!, $email: String!) {\n    emailInvite(token: $token, email: $email) {\n      id\n    }\n  }\n": typeof types.EmailInviteDocument,
-    "\n  query Accounts {\n    accounts {\n      name\n      email\n      role\n    }\n  }\n": typeof types.AccountsDocument,
     "\n  mutation CreateResetLink($email: String!) {\n    createResetLink(email: $email) {\n      link\n      resetLink {\n        id\n        email\n        expiresAt\n      }\n    }\n  }\n": typeof types.CreateResetLinkDocument,
     "\n  mutation RevokeResetLink($id: ID!) {\n    revokeResetLink(id: $id) {\n      id\n    }\n  }\n": typeof types.RevokeResetLinkDocument,
     "\n  mutation EmailResetLink($token: String!) {\n    emailResetLink(token: $token) {\n      id\n    }\n  }\n": typeof types.EmailResetLinkDocument,
@@ -32,11 +31,13 @@ type Documents = {
     "\n  mutation ChangeMyEmail($email: String!, $currentPassword: String!) {\n    changeMyEmail(email: $email, currentPassword: $currentPassword) {\n      name\n      email\n    }\n  }\n": typeof types.ChangeMyEmailDocument,
     "\n  mutation ChangeMyPassword($newPassword: String!, $currentPassword: String!) {\n    changeMyPassword(newPassword: $newPassword, currentPassword: $currentPassword) {\n      email\n    }\n  }\n": typeof types.ChangeMyPasswordDocument,
     "\n  mutation ChangeMyName($name: String!) {\n    changeMyName(name: $name) {\n      name\n      email\n    }\n  }\n": typeof types.ChangeMyNameDocument,
+    "\n  query Accounts {\n    accounts {\n      name\n      email\n      role\n    }\n  }\n": typeof types.AccountsDocument,
     "\n  mutation ArchiveProject($id: ID!) {\n    project: archiveProject(id: $id) {\n      ...ProjectSettingsFields\n    }\n  }\n": typeof types.ArchiveProjectDocument,
     "\n  mutation RestoreProject($id: ID!) {\n    project: restoreProject(id: $id) {\n      ...ProjectSettingsFields\n    }\n  }\n": typeof types.RestoreProjectDocument,
     "\n  query CanEmailLinks {\n    canEmailLinks\n  }\n": typeof types.CanEmailLinksDocument,
     "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n": typeof types.InvitesDocument,
-    "\n  query Issue($id: ID!) {\n    issue(id: $id) {\n      id\n      title\n      description\n      priority\n      assignee {\n        name\n        email\n      }\n      status {\n        name\n        color\n        category\n      }\n    }\n  }\n": typeof types.IssueDocument,
+    "\n  mutation ChangeIssue($id: ID!, $status: ID, $priority: Priority, $assignee: String) {\n    changeIssue(id: $id, status: $status, priority: $priority, assignee: $assignee) {\n      id\n      title\n      priority\n      assignee {\n        name\n        email\n      }\n      status {\n        id\n        name\n        color\n        category\n      }\n    }\n  }\n": typeof types.ChangeIssueDocument,
+    "\n  query Issue($id: ID!) {\n    issue(id: $id) {\n      id\n      title\n      description\n      priority\n      assignee {\n        name\n        email\n      }\n      status {\n        id\n        name\n        color\n        category\n      }\n    }\n  }\n": typeof types.IssueDocument,
     "\n  fragment IssuePart on IssuePart {\n    issues {\n      id\n      title\n      priority\n      assignee {\n        name\n        email\n      }\n    }\n    next\n  }\n": typeof types.IssuePartFragmentDoc,
     "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          ...IssuePart\n        }\n      }\n    }\n  }\n": typeof types.ProjectIssuesDocument,
     "\n  query MoreIssues($status: ID!, $after: String) {\n    status(id: $status) {\n      issueCount\n      issues(after: $after) {\n        ...IssuePart\n      }\n    }\n  }\n": typeof types.MoreIssuesDocument,
@@ -57,7 +58,6 @@ const documents: Documents = {
     "\n  mutation RevokeInvite($id: ID!) {\n    revokeInvite(id: $id) {\n      id\n    }\n  }\n": types.RevokeInviteDocument,
     "\n  mutation CreateInvite($role: Role!, $expiresAt: DateTime!, $note: String!) {\n    createInvite(role: $role, expiresAt: $expiresAt, note: $note) {\n      link\n      invite {\n        id\n        note\n        role\n        expiresAt\n      }\n    }\n  }\n": types.CreateInviteDocument,
     "\n  mutation EmailInvite($token: String!, $email: String!) {\n    emailInvite(token: $token, email: $email) {\n      id\n    }\n  }\n": types.EmailInviteDocument,
-    "\n  query Accounts {\n    accounts {\n      name\n      email\n      role\n    }\n  }\n": types.AccountsDocument,
     "\n  mutation CreateResetLink($email: String!) {\n    createResetLink(email: $email) {\n      link\n      resetLink {\n        id\n        email\n        expiresAt\n      }\n    }\n  }\n": types.CreateResetLinkDocument,
     "\n  mutation RevokeResetLink($id: ID!) {\n    revokeResetLink(id: $id) {\n      id\n    }\n  }\n": types.RevokeResetLinkDocument,
     "\n  mutation EmailResetLink($token: String!) {\n    emailResetLink(token: $token) {\n      id\n    }\n  }\n": types.EmailResetLinkDocument,
@@ -71,11 +71,13 @@ const documents: Documents = {
     "\n  mutation ChangeMyEmail($email: String!, $currentPassword: String!) {\n    changeMyEmail(email: $email, currentPassword: $currentPassword) {\n      name\n      email\n    }\n  }\n": types.ChangeMyEmailDocument,
     "\n  mutation ChangeMyPassword($newPassword: String!, $currentPassword: String!) {\n    changeMyPassword(newPassword: $newPassword, currentPassword: $currentPassword) {\n      email\n    }\n  }\n": types.ChangeMyPasswordDocument,
     "\n  mutation ChangeMyName($name: String!) {\n    changeMyName(name: $name) {\n      name\n      email\n    }\n  }\n": types.ChangeMyNameDocument,
+    "\n  query Accounts {\n    accounts {\n      name\n      email\n      role\n    }\n  }\n": types.AccountsDocument,
     "\n  mutation ArchiveProject($id: ID!) {\n    project: archiveProject(id: $id) {\n      ...ProjectSettingsFields\n    }\n  }\n": types.ArchiveProjectDocument,
     "\n  mutation RestoreProject($id: ID!) {\n    project: restoreProject(id: $id) {\n      ...ProjectSettingsFields\n    }\n  }\n": types.RestoreProjectDocument,
     "\n  query CanEmailLinks {\n    canEmailLinks\n  }\n": types.CanEmailLinksDocument,
     "\n  query Invites {\n    invites {\n      id\n      note\n      role\n      expiresAt\n    }\n  }\n": types.InvitesDocument,
-    "\n  query Issue($id: ID!) {\n    issue(id: $id) {\n      id\n      title\n      description\n      priority\n      assignee {\n        name\n        email\n      }\n      status {\n        name\n        color\n        category\n      }\n    }\n  }\n": types.IssueDocument,
+    "\n  mutation ChangeIssue($id: ID!, $status: ID, $priority: Priority, $assignee: String) {\n    changeIssue(id: $id, status: $status, priority: $priority, assignee: $assignee) {\n      id\n      title\n      priority\n      assignee {\n        name\n        email\n      }\n      status {\n        id\n        name\n        color\n        category\n      }\n    }\n  }\n": types.ChangeIssueDocument,
+    "\n  query Issue($id: ID!) {\n    issue(id: $id) {\n      id\n      title\n      description\n      priority\n      assignee {\n        name\n        email\n      }\n      status {\n        id\n        name\n        color\n        category\n      }\n    }\n  }\n": types.IssueDocument,
     "\n  fragment IssuePart on IssuePart {\n    issues {\n      id\n      title\n      priority\n      assignee {\n        name\n        email\n      }\n    }\n    next\n  }\n": types.IssuePartFragmentDoc,
     "\n  query ProjectIssues($prefix: String!) {\n    project(prefix: $prefix) {\n      id\n      statuses {\n        id\n        name\n        category\n        color\n        issueCount\n        issues {\n          ...IssuePart\n        }\n      }\n    }\n  }\n": types.ProjectIssuesDocument,
     "\n  query MoreIssues($status: ID!, $after: String) {\n    status(id: $status) {\n      issueCount\n      issues(after: $after) {\n        ...IssuePart\n      }\n    }\n  }\n": types.MoreIssuesDocument,
@@ -105,10 +107,6 @@ export function graphql(source: "\n  mutation CreateInvite($role: Role!, $expire
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation EmailInvite($token: String!, $email: String!) {\n    emailInvite(token: $token, email: $email) {\n      id\n    }\n  }\n"): typeof import('./graphql').EmailInviteDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  query Accounts {\n    accounts {\n      name\n      email\n      role\n    }\n  }\n"): typeof import('./graphql').AccountsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -164,6 +162,10 @@ export function graphql(source: "\n  mutation ChangeMyName($name: String!) {\n  
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
+export function graphql(source: "\n  query Accounts {\n    accounts {\n      name\n      email\n      role\n    }\n  }\n"): typeof import('./graphql').AccountsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
 export function graphql(source: "\n  mutation ArchiveProject($id: ID!) {\n    project: archiveProject(id: $id) {\n      ...ProjectSettingsFields\n    }\n  }\n"): typeof import('./graphql').ArchiveProjectDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -180,7 +182,11 @@ export function graphql(source: "\n  query Invites {\n    invites {\n      id\n 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query Issue($id: ID!) {\n    issue(id: $id) {\n      id\n      title\n      description\n      priority\n      assignee {\n        name\n        email\n      }\n      status {\n        name\n        color\n        category\n      }\n    }\n  }\n"): typeof import('./graphql').IssueDocument;
+export function graphql(source: "\n  mutation ChangeIssue($id: ID!, $status: ID, $priority: Priority, $assignee: String) {\n    changeIssue(id: $id, status: $status, priority: $priority, assignee: $assignee) {\n      id\n      title\n      priority\n      assignee {\n        name\n        email\n      }\n      status {\n        id\n        name\n        color\n        category\n      }\n    }\n  }\n"): typeof import('./graphql').ChangeIssueDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query Issue($id: ID!) {\n    issue(id: $id) {\n      id\n      title\n      description\n      priority\n      assignee {\n        name\n        email\n      }\n      status {\n        id\n        name\n        color\n        category\n      }\n    }\n  }\n"): typeof import('./graphql').IssueDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

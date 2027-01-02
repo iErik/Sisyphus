@@ -2,19 +2,24 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
 import { RequestError } from '../../../utils/api.ts';
 import type { KnownIssue } from '../../../utils/issue.ts';
+import type { StatusWithIssues } from '../../../utils/issues.ts';
 import { isFree, SCROLL_PROPS } from '../../../utils/row-keys.ts';
 import { GLOWS } from '../../../utils/status-glows.ts';
 import { Icon } from '../../Icon/Icon.tsx';
-import { IssueDescription, IssueProperties, MissingIssue } from '../IssueDetails/IssueDetails.tsx';
+import { IssueDescription, MissingIssue } from '../IssueDetails/IssueDetails.tsx';
 import { IssueMoreButton } from '../IssueMenu/IssueMenu.tsx';
+import { IssueProperties } from '../IssueProperties/IssueProperties.tsx';
 
 interface IssuePanelProps {
   id: string;
+  prefix: string;
   /** What is known already, which can be more than `query` has. */
   issue: KnownIssue | undefined;
   query: UseQueryResult;
+  statuses: StatusWithIssues[];
   /** Whether the server can't be reached, which the page says. */
   isLost: boolean;
+  isArchived: boolean;
   /** What it's next to, such as “list”. */
   viewName: string;
   onExpand: () => void;
@@ -22,7 +27,7 @@ interface IssuePanelProps {
 }
 
 /** One issue, next to any view. Escape closes it, wherever the focus is. */
-export function IssuePanel({ id, issue, query, isLost, viewName, onExpand, onClose }: IssuePanelProps) {
+export function IssuePanel({ id, prefix, issue, query, statuses, isLost, isArchived, viewName, onExpand, onClose }: IssuePanelProps) {
   const isMissing = query.error instanceof RequestError && query.error.code === 'NOT_FOUND';
   const shown = isMissing ? undefined : issue;
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
@@ -76,7 +81,15 @@ export function IssuePanel({ id, issue, query, isLost, viewName, onExpand, onClo
             aria-label="Details"
             className="min-h-0 flex-1 overflow-y-auto rounded-b-[28px] px-6 pb-6 -outline-offset-2 outline-primary scrollbar-quiet focus-visible:outline-2"
           >
-            {shown && <IssueProperties issue={shown} />}
+            {shown && (
+              <IssueProperties
+                issue={shown}
+                prefix={prefix}
+                statuses={statuses}
+                isArchived={isArchived}
+                isLost={isLost}
+              />
+            )}
             <IssueDescription issue={shown} query={query} isLost={isLost} />
           </div>
         </>

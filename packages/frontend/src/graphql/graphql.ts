@@ -68,11 +68,6 @@ export type EmailInviteMutationVariables = Exact<{
 
 export type EmailInviteMutation = { emailInvite: { id: string } };
 
-export type AccountsQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type AccountsQuery = { accounts: Array<{ name: string, email: string, role: Role }> };
-
 export type CreateResetLinkMutationVariables = Exact<{
   email: string;
 }>;
@@ -178,6 +173,11 @@ export type ChangeMyNameMutationVariables = Exact<{
 
 export type ChangeMyNameMutation = { changeMyName: { name: string, email: string } };
 
+export type AccountsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AccountsQuery = { accounts: Array<{ name: string, email: string, role: Role }> };
+
 export type ArchiveProjectMutationVariables = Exact<{
   id: string | number;
 }>;
@@ -202,12 +202,22 @@ export type InvitesQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type InvitesQuery = { invites: Array<{ id: string, note: string | null, role: Role, expiresAt: string }> };
 
+export type ChangeIssueMutationVariables = Exact<{
+  id: string | number;
+  status?: string | number | null | undefined;
+  priority?: Priority | null | undefined;
+  assignee?: string | null | undefined;
+}>;
+
+
+export type ChangeIssueMutation = { changeIssue: { id: string, title: string, priority: Priority, assignee: { name: string, email: string } | null, status: { id: string, name: string, color: StatusColor, category: StatusCategory } } };
+
 export type IssueQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type IssueQuery = { issue: { id: string, title: string, description: string, priority: Priority, assignee: { name: string, email: string } | null, status: { name: string, color: StatusColor, category: StatusCategory } } };
+export type IssueQuery = { issue: { id: string, title: string, description: string, priority: Priority, assignee: { name: string, email: string } | null, status: { id: string, name: string, color: StatusColor, category: StatusCategory } } };
 
 export type IssuePartFragment = { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, assignee: { name: string, email: string } | null }> };
 
@@ -411,15 +421,6 @@ export const EmailInviteDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<EmailInviteMutation, EmailInviteMutationVariables>;
-export const AccountsDocument = new TypedDocumentString(`
-    query Accounts {
-  accounts {
-    name
-    email
-    role
-  }
-}
-    `) as unknown as TypedDocumentString<AccountsQuery, AccountsQueryVariables>;
 export const CreateResetLinkDocument = new TypedDocumentString(`
     mutation CreateResetLink($email: String!) {
   createResetLink(email: $email) {
@@ -571,6 +572,15 @@ export const ChangeMyNameDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<ChangeMyNameMutation, ChangeMyNameMutationVariables>;
+export const AccountsDocument = new TypedDocumentString(`
+    query Accounts {
+  accounts {
+    name
+    email
+    role
+  }
+}
+    `) as unknown as TypedDocumentString<AccountsQuery, AccountsQueryVariables>;
 export const ArchiveProjectDocument = new TypedDocumentString(`
     mutation ArchiveProject($id: ID!) {
   project: archiveProject(id: $id) {
@@ -656,6 +666,25 @@ export const InvitesDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<InvitesQuery, InvitesQueryVariables>;
+export const ChangeIssueDocument = new TypedDocumentString(`
+    mutation ChangeIssue($id: ID!, $status: ID, $priority: Priority, $assignee: String) {
+  changeIssue(id: $id, status: $status, priority: $priority, assignee: $assignee) {
+    id
+    title
+    priority
+    assignee {
+      name
+      email
+    }
+    status {
+      id
+      name
+      color
+      category
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<ChangeIssueMutation, ChangeIssueMutationVariables>;
 export const IssueDocument = new TypedDocumentString(`
     query Issue($id: ID!) {
   issue(id: $id) {
@@ -668,6 +697,7 @@ export const IssueDocument = new TypedDocumentString(`
       email
     }
     status {
+      id
       name
       color
       category

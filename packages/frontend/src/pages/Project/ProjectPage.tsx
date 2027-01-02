@@ -53,6 +53,7 @@ export function ProjectPage() {
   const order = issueOrder(issues.data?.statuses ?? [], view, isCollapsed);
   const previousId = neighborOf(order, id, -1);
   const nextId = neighborOf(order, id, 1);
+  const isArchived = Boolean(project.data?.archivedAt);
   const missing = issue.error instanceof RequestError && issue.error.code === 'NOT_FOUND';
   const openIssue = id === undefined || missing ? undefined : issue.data ?? findListed(issues.data?.statuses ?? [], id);
   const showIssue = (target: string, expanded: boolean) => {
@@ -111,9 +112,12 @@ export function ProjectPage() {
               <IssuePanel
                 key={id}
                 id={id}
+                prefix={prefix}
                 issue={openIssue}
                 query={issue}
+                statuses={issues.data?.statuses ?? []}
                 isLost={isLost}
+                isArchived={isArchived}
                 viewName={view}
                 onExpand={() => {
                   showIssue(id, true);
@@ -127,9 +131,12 @@ export function ProjectPage() {
       {isExpanded && (
         <LargeWindow
           id={id}
+          prefix={prefix}
           issue={openIssue}
           query={issue}
+          statuses={issues.data?.statuses ?? []}
           isLost={isLost}
+          isArchived={isArchived}
           viewName={view}
           previousId={previousId}
           nextId={nextId}

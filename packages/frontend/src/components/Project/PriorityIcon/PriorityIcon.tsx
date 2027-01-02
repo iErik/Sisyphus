@@ -1,7 +1,8 @@
 import type { Priority } from '../../../graphql/graphql.ts';
 
 const LEVELS = { LOW: 1, MEDIUM: 2, HIGH: 3 };
-const NAMES: Record<Priority, string> = {
+/** What screen readers call each priority. */
+export const PRIORITY_NAMES: Record<Priority, string> = {
   NONE: 'No priority',
   LOW: 'Low priority',
   MEDIUM: 'Medium priority',
@@ -12,7 +13,7 @@ const NAMES: Record<Priority, string> = {
 /** How urgent an issue is. Only screen readers say it, unless `isNamed` shows the name too. */
 export function PriorityIcon({ priority, isNamed = false }: { priority: Priority; isNamed?: boolean }) {
   const icon = (
-    <svg role="img" aria-label={NAMES[priority]} aria-hidden={isNamed} viewBox="0 0 14 14" className="size-3.5 shrink-0">
+    <svg role="img" aria-label={PRIORITY_NAMES[priority]} aria-hidden={isNamed} viewBox="0 0 14 14" className="size-3.5 shrink-0">
       {priority === 'URGENT' && (
         <>
           <rect width="14" height="14" rx="4" className="fill-urgent" />
@@ -42,5 +43,5 @@ export function PriorityIcon({ priority, isNamed = false }: { priority: Priority
         ))}
     </svg>
   );
-  return isNamed ? <>{icon} {NAMES[priority]}</> : icon;
+  return isNamed ? <>{icon} {PRIORITY_NAMES[priority]}</> : icon;
 }

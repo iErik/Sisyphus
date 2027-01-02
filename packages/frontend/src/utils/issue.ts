@@ -18,6 +18,7 @@ const OneIssue = graphql(`
         email
       }
       status {
+        id
         name
         color
         category
@@ -26,9 +27,12 @@ const OneIssue = graphql(`
   }
 `);
 
-type Issue = IssueQuery['issue'];
+export type Issue = IssueQuery['issue'];
 /** An issue without its description while only the list or the board knows it. */
 export type KnownIssue = Omit<Issue, 'description'> & Partial<Issue>;
+
+/** Where one issue's full details live in the cache. */
+export const issueKeyFor = (prefix: string, id: string) => [...PROJECTS_KEY, prefix, 'issue', id];
 
 /** The parts of an issue's ID, in capitals, or nothing if no issue can have it. */
 export function readIssueId(text: string) {
@@ -41,7 +45,7 @@ export function readIssueId(text: string) {
 export function useIssue(prefix: string, id = '') {
   const api = useApi();
   return useQuery({
-    queryKey: [...PROJECTS_KEY, prefix, 'issue', id],
+    queryKey: issueKeyFor(prefix, id),
     enabled: id !== '',
     queryFn: async ({ signal }) => {
       // The server would say the same, but it may be unreachable.

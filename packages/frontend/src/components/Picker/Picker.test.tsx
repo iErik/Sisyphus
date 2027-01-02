@@ -171,6 +171,17 @@ test('searches people by detail and keywords, and shows what tells two people ap
   expect(onChoose).toHaveBeenCalledWith('ada@other.example');
 });
 
+test('can give an option a fuller name for screen readers', () => {
+  open({
+    options: [{ value: 'high', label: 'High', accessibleName: 'High priority' }],
+    value: 'high',
+    label: 'Change priority',
+    subject: 'priority',
+  });
+  const option = screen.getByRole('option', { name: 'High priority' });
+  expect(option.textContent).toBe('High');
+});
+
 test('shows an option’s icon without adding it to its accessible name', () => {
   const options = [
     { value: 'alpha', label: 'Alpha', icon: <span aria-hidden="true">◆</span> },

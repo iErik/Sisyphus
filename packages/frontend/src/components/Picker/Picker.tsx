@@ -13,6 +13,8 @@ export interface PickerOption<Value extends string | null = string> {
   icon?: ReactNode;
   /** Other text that a search matches, such as an email. */
   keywords?: readonly string[] | undefined;
+  /** What screen readers say instead of the visible label, if that says less, such as “High priority”. */
+  accessibleName?: string | undefined;
 }
 
 interface PickerProps<Value extends string | null> {
@@ -170,6 +172,7 @@ export function Picker<Value extends string | null>({
                       id={`${listId}-${index.toString()}`}
                       type="button"
                       role="option"
+                      aria-label={option.accessibleName}
                       tabIndex={-1}
                       aria-selected={isSelected}
                       onPointerMove={() => {

@@ -1,33 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
-import { graphql } from '../../../graphql/index.ts';
+import { accountsQuery } from '../../../utils/accounts.ts';
 import { useApi } from '../../../utils/api.ts';
 import { formatHoursLeft } from '../../../utils/dates.ts';
 import { findResetLink, resetLinksQuery } from '../../../utils/reset-links.ts';
 import { ROLE_NAMES } from '../../../utils/role-names.ts';
-import { ACCOUNTS_KEY, type Account } from '../../../utils/session.ts';
+import type { Account } from '../../../utils/session.ts';
 import { useEveryMinute } from '../../../utils/use-every-minute.ts';
 import { Avatar } from '../../Avatar/Avatar.tsx';
 import { LoadStatus } from '../../LoadStatus/LoadStatus.tsx';
 import { PageSection } from '../../PageSection/PageSection.tsx';
 import { PersonMenu } from '../PersonMenu/PersonMenu.tsx';
 
-const Accounts = graphql(`
-  query Accounts {
-    accounts {
-      name
-      email
-      role
-    }
-  }
-`);
-
 /** Everyone with an account. Admins also manage reset links here. `you` is whoever is signed in. */
 export function PeopleList({ you }: { you: Account }) {
   const api = useApi();
-  const people = useQuery({
-    queryKey: ACCOUNTS_KEY,
-    queryFn: ({ signal }) => api.query(Accounts, {}, signal),
-  });
+  const people = useQuery(accountsQuery(api));
   const isAdmin = you.role === 'admin';
   const resetLinks = useQuery({ ...resetLinksQuery(api), enabled: isAdmin });
   // Keeps the hours right, and hides a link once it has expired.
