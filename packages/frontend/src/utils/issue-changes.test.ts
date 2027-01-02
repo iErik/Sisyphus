@@ -7,7 +7,7 @@ import type { Api } from './api.ts';
 import { RequestError } from './api.ts';
 import { changeIssueDescription, issueKeyFor, type Issue } from './issue.ts';
 import { applyIssueChange, changeIssue, clearIssueChanges, retryFailedIssueChange, useFailedIssueChange } from './issue-changes.ts';
-import { issuesKeyFor, type ProjectIssues } from './issues.ts';
+import { issuesKeyFor, removeIssueFromCache, type ProjectIssues } from './issues.ts';
 import { PROJECTS_KEY, type Project } from './projects.ts';
 import { endSession, refreshSession, startSession } from './session.ts';
 
@@ -260,10 +260,10 @@ test('keeps a pending change through a refetch and writes the saved value on suc
   const result = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses });
   expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.status.id).toBe('done');
 
-  queryClient.setQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'), fullIssue());
-  queryClient.setQueryData<ProjectIssues>(issuesKeyFor('BLDR'), beforeIssues);
-  queryClient.setQueryData<Project>([...PROJECTS_KEY, 'BLDR'], project());
-  queryClient.setQueryData<Project[]>(PROJECTS_KEY, [project()]);
+  await refetch(queryClient, issueKeyFor('BLDR', 'BLDR-1'), fullIssue());
+  await refetch(queryClient, issuesKeyFor('BLDR'), beforeIssues);
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], project());
+  await refetch(queryClient, PROJECTS_KEY, [project()]);
   expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.status.id).toBe('done');
   expect(queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses.map((one) => [one.id, one.issueCount, one.issues.issues.map((issue) => issue.id)])).toEqual([
     ['todo', 1, ['BLDR-2']],
@@ -278,6 +278,10 @@ test('keeps a pending change through a refetch and writes the saved value on suc
     ['todo', 1, ['BLDR-2']],
     ['done', 2, ['BLDR-1', 'BLDR-3']],
   ]);
+  // The server now counts the saved change; its refetch settles the count.
+  const savedProject = { ...project(), openIssueCount: 1 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], savedProject);
+  await refetch(queryClient, PROJECTS_KEY, [savedProject]);
   expect(queryClient.getQueryData<Project>([...PROJECTS_KEY, 'BLDR'])?.openIssueCount).toBe(1);
   expect(queryClient.getQueryData<Project[]>(PROJECTS_KEY)?.[0]?.openIssueCount).toBe(1);
 });
@@ -339,10 +343,10 @@ test('rolls back without drifting counts when a refetch replaced the cache while
   const { api } = mockApi([held.promise]);
   const statuses = beforeIssues?.statuses ?? [];
   const result = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses });
-  queryClient.setQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'), fullIssue());
-  queryClient.setQueryData<ProjectIssues>(issuesKeyFor('BLDR'), beforeIssues);
-  queryClient.setQueryData<Project>([...PROJECTS_KEY, 'BLDR'], project());
-  queryClient.setQueryData<Project[]>(PROJECTS_KEY, [project()]);
+  await refetch(queryClient, issueKeyFor('BLDR', 'BLDR-1'), fullIssue());
+  await refetch(queryClient, issuesKeyFor('BLDR'), beforeIssues);
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], project());
+  await refetch(queryClient, PROJECTS_KEY, [project()]);
   expect(queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses.map((one) => one.issueCount)).toEqual([1, 2]);
 
   held.reject(new RequestError('refused', 'The project is archived.', { code: 'PROJECT_ARCHIVED' }));
@@ -868,4 +872,162 @@ test.each(['saved', 'refused'] as const)('an abandoned queue stops sending and w
     priority: 'NONE',
   });
   expect(notice.result.current).toBeUndefined();
+});
+
+const openCounts = (queryClient: QueryClient) => [
+  queryClient.getQueryData<Project>([...PROJECTS_KEY, 'BLDR'])?.openIssueCount,
+  queryClient.getQueryData<Project[]>(PROJECTS_KEY)?.[0]?.openIssueCount,
+];
+
+test('settles the open count when a project refresh arrives before the saved status answer', async () => {
+  const queryClient = setUp();
+  const held = Promise.withResolvers<unknown>();
+  const { api } = mockApi([held.promise]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+  const result = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses });
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  // The server had already applied the change when these project queries answered.
+  const refreshedProject = { ...project(), openIssueCount: 1 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], refreshedProject);
+  await refetch(queryClient, PROJECTS_KEY, [refreshedProject]);
+
+  held.resolve({ changeIssue: savedStatus('done', 'DONE') });
+  expect(await result).toBe(true);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+  expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.status.id).toBe('done');
+});
+
+test('settles the open count when project queries refresh after the saved status answer', async () => {
+  const queryClient = setUp();
+  const held = Promise.withResolvers<unknown>();
+  const { api } = mockApi([held.promise]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+  const result = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses });
+
+  held.resolve({ changeIssue: savedStatus('done', 'DONE') });
+  expect(await result).toBe(true);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  const refreshedProject = { ...project(), openIssueCount: 1 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], refreshedProject);
+  await refetch(queryClient, PROJECTS_KEY, [refreshedProject]);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+});
+
+test('adopts a changed status in a priority response and adjusts the open counts once', async () => {
+  const queryClient = setUp();
+  const held = Promise.withResolvers<unknown>();
+  const { api } = mockApi([held.promise]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+  const result = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { priority: 'HIGH' }, { statuses });
+  expect(openCounts(queryClient)).toEqual([2, 2]);
+
+  // A refresh that already saw the server's new closed status arrives while the change is pending.
+  const refreshedProject = { ...project(), openIssueCount: 1 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], refreshedProject);
+  await refetch(queryClient, PROJECTS_KEY, [refreshedProject]);
+
+  held.resolve({ changeIssue: { ...savedStatus('done', 'DONE'), priority: 'HIGH' } });
+  expect(await result).toBe(true);
+  expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))).toMatchObject({
+    priority: 'HIGH',
+    status: { id: 'done' },
+  });
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+});
+
+test('adjusts open counts when a priority response changes the status without a prior refresh', async () => {
+  const queryClient = setUp();
+  const held = Promise.withResolvers<unknown>();
+  const { api } = mockApi([held.promise]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+  const result = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { priority: 'HIGH' }, { statuses });
+
+  held.resolve({ changeIssue: { ...savedStatus('done', 'DONE'), priority: 'HIGH' } });
+  expect(await result).toBe(true);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+});
+
+test('clears the failure notice when a refetch confirms the server saved the failed change', async () => {
+  const queryClient = setUp();
+  const { api } = mockApi([() => Promise.reject(new RequestError('unreachable', 'Can’t reach the server.'))]);
+  const notice = watchNotice(queryClient);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses })).toBe(false);
+  await waitFor(() => {
+    expect(notice.result.current?.title).toBe('BLDR-1 is back in To do');
+  });
+
+  const moved = { ...fullIssue(), status: { id: 'done', name: 'Done', color: gray, category: 'DONE' as const } };
+  await refetch(queryClient, issueKeyFor('BLDR', 'BLDR-1'), moved);
+  await waitFor(() => {
+    expect(notice.result.current).toBeUndefined();
+  });
+  expect(retryFailedIssueChange(queryClient, 'BLDR', 'BLDR-1')).toBeUndefined();
+  expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.status.id).toBe('done');
+});
+
+test('updates the failure notice title when a refetch carries another person’s value', async () => {
+  const queryClient = setUp();
+  const { api } = mockApi([() => Promise.reject(new RequestError('refused', 'No.', { code: 'NOT_ALLOWED' }))]);
+  const notice = watchNotice(queryClient);
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { priority: 'HIGH' })).toBe(false);
+  await waitFor(() => {
+    expect(notice.result.current?.title).toBe('BLDR-1’s priority is back to No priority');
+  });
+  const noticeId = notice.result.current?.id;
+
+  await refetch(queryClient, issueKeyFor('BLDR', 'BLDR-1'), { ...fullIssue(), priority: 'LOW' });
+  await waitFor(() => {
+    expect(notice.result.current).toMatchObject({
+      id: noticeId,
+      title: 'BLDR-1’s priority is back to Low',
+      reason: 'No.',
+    });
+  });
+  expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.priority).toBe('LOW');
+  expect(retryFailedIssueChange(queryClient, 'BLDR', 'BLDR-1')).toBeDefined();
+});
+
+test('keeps open-count tracking when deleting another issue while a status change is pending', async () => {
+  const queryClient = setUp();
+  queryClient.setQueryData<ProjectIssues>(issuesKeyFor('BLDR'), {
+    id: 'p1',
+    statuses: [
+      status('todo', 'To do', 'NOT_STARTED', 3, [1, 2, 4]),
+      status('done', 'Done', 'DONE', 1, [3]),
+    ],
+  });
+  const three = { ...project(), openIssueCount: 3 };
+  queryClient.setQueryData<Project>([...PROJECTS_KEY, 'BLDR'], three);
+  queryClient.setQueryData<Project[]>(PROJECTS_KEY, [three]);
+  const held = Promise.withResolvers<unknown>();
+  const { api } = mockApi([held.promise]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+  const pending = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses });
+  expect(openCounts(queryClient)).toEqual([2, 2]);
+
+  // Deleting another open issue decrements the optimistic count by one more, not by two.
+  removeIssueFromCache(queryClient, 'BLDR', { id: 'BLDR-2', statusId: 'todo', isOpen: true });
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  // A delayed project refetch that cannot answer must not bring the count out of step either.
+  const delayed = Promise.withResolvers<Project>();
+  const refresh = queryClient.query({
+    queryKey: [...PROJECTS_KEY, 'BLDR'],
+    queryFn: () => delayed.promise,
+    staleTime: -1,
+  }).catch(() => undefined);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  // The pending change never reached the server; rolling it back restores its open issue.
+  held.reject(new RequestError('unreachable', 'Can’t reach the server.'));
+  expect(await pending).toBe(false);
+  delayed.reject(new Error('unreachable'));
+  await refresh;
+  expect(openCounts(queryClient)).toEqual([2, 2]);
 });

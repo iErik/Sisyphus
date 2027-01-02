@@ -256,7 +256,7 @@ function ensureCacheSubscription(queryClient: QueryClient, store: ChangeStore): 
 }
 
 function stopIdleCacheSubscription(store: ChangeStore): void {
-  const isActive = [...store.queues.values()].some((state) => !state.aborted && state.pending.length > 0);
+  const isActive = [...store.queues.values()].some((state) => !state.aborted && (state.pending.length > 0 || state.failed !== undefined));
   if (isActive) return;
   store.cacheUnsubscribe?.();
   store.cacheUnsubscribe = undefined;
@@ -275,15 +275,56 @@ function findLocation(issues: ProjectIssues, id: string) {
 /** Keeps open-count tracking aligned when the server snapshot we compare against is a newer confirmed status. */
 function adoptConfirmedStatus(state: IssueQueueState, previous: IssueStatus, status: IssueStatus): void {
   if (previous.id === status.id && previous.category === status.category) return;
-  if (state.projectRefreshed) state.baselineOpenSingle = isOpen(status.category);
-  if (state.projectsRefreshed) state.baselineOpenList = isOpen(status.category);
+  if (state.projectRefreshed) {
+    state.baselineOpenSingle = isOpen(status.category);
+    state.projectRefreshed = false;
+  }
+  if (state.projectsRefreshed) {
+    state.baselineOpenList = isOpen(status.category);
+    state.projectsRefreshed = false;
+  }
+}
+
+function failureMatchesConfirmed(failed: QueueEntry, confirmed: BaseSnapshot['confirmed']): boolean {
+  if ('status' in failed.change) return confirmed.status.id === failed.change.status;
+  if ('priority' in failed.change) return confirmed.priority === failed.change.priority;
+  const target = failed.change.assignee;
+  return target === null ? confirmed.assignee === null : confirmed.assignee?.email === target;
+}
+
+function clearFailure(store: ChangeStore, state: IssueQueueState): void {
+  state.failed = undefined;
+  clearNoticeFor(store, state.prefix, state.id);
+  const key = queueKey(state.prefix, state.id);
+  if (store.queues.get(key) === state && state.pending.length === 0 && !state.processing) {
+    store.queues.delete(key);
+    stopIdleCacheSubscription(store);
+  }
+}
+
+function syncFailureAfterConfirmedChange(store: ChangeStore, state: IssueQueueState, derived: DerivedState): void {
+  const failed = state.failed;
+  if (!failed) return;
+  if (failureMatchesConfirmed(failed, state.base.confirmed)) {
+    clearFailure(store, state);
+    return;
+  }
+  const notice = store.notice;
+  if (notice?.prefix !== state.prefix || notice.issueId !== state.id) return;
+  const title = failureTitle(state.id, failed.change, derived);
+  if (notice.title === title) return;
+  store.notice = { ...notice, title };
+  emit(store);
 }
 
 function handleCacheChange(queryClient: QueryClient, store: ChangeStore, key: readonly unknown[], confirmed: boolean): void {
   for (const state of store.queues.values()) {
-    if (state.aborted || state.pending.length === 0) continue;
+    if (state.aborted) continue;
     const kind = cacheKindOf(state, key);
     if (!kind) continue;
+    if (state.pending.length === 0) {
+      if (!confirmed || !state.failed || (kind !== 'issue' && kind !== 'list')) continue;
+    }
     if (kind === 'issue') {
       const issue = queryClient.getQueryData<Issue>(issueKeyFor(state.prefix, state.id));
       if (issue) {
@@ -333,7 +374,8 @@ function handleCacheChange(queryClient: QueryClient, store: ChangeStore, key: re
           } else if (!location) {
             state.base.place = undefined;
           }
-          state.countedStatusId = state.base.confirmed.status.id;
+          // Keep the attribution the cached counts already use. An incremental manual write (such
+          // as deleting another issue or loading more rows) doesn't undo this queue's count change.
         }
       }
     }
@@ -343,17 +385,28 @@ function handleCacheChange(queryClient: QueryClient, store: ChangeStore, key: re
         state.base.hadProject = true;
         state.base.projectId ??= project.id;
       }
-      state.baselineOpenSingle = isOpen(state.base.confirmed.status.category);
-      state.appliedOpenSingle = 0;
-      if (confirmed) state.projectRefreshed = true;
+      // Only a server-confirmed fetch can replace the snapshot we track against. A manual write
+      // (such as deleting another issue) already changed the current count, so keep the tracking
+      // and let reconciliation apply only the difference that is still missing.
+      if (confirmed) {
+        state.baselineOpenSingle = isOpen(state.base.confirmed.status.category);
+        state.appliedOpenSingle = 0;
+        state.projectRefreshed = true;
+      }
     }
     if (kind === 'projects') {
       if (queryClient.getQueryData<Project[]>(PROJECTS_KEY)) state.base.hadProjects = true;
-      state.baselineOpenList = isOpen(state.base.confirmed.status.category);
-      state.appliedOpenList = 0;
-      if (confirmed) state.projectsRefreshed = true;
+      if (confirmed) {
+        state.baselineOpenList = isOpen(state.base.confirmed.status.category);
+        state.appliedOpenList = 0;
+        state.projectsRefreshed = true;
+      }
     }
-    reconcileState(queryClient, store, state, deriveState(state.base, state.pending));
+    const derived = deriveState(state.base, state.pending);
+    reconcileState(queryClient, store, state, derived);
+    if (confirmed && state.failed && (kind === 'issue' || kind === 'list')) {
+      syncFailureAfterConfirmedChange(store, state, deriveState(state.base, state.pending));
+    }
   }
 }
 
@@ -599,6 +652,8 @@ async function processQueue(queryClient: QueryClient, state: IssueQueueState): P
       const previousConfirmed = state.base.confirmed;
       const savedIssueStatus = savedStatus(saved, previousConfirmed.status);
       const confirmedOpenChanged = isOpen(savedIssueStatus.category) !== isOpen(previousConfirmed.status.category);
+      const projectRefreshed = state.projectRefreshed;
+      const projectsRefreshed = state.projectsRefreshed;
       store.writing += 1;
       try {
         const issueKey = issueKeyFor(state.prefix, state.id);
@@ -618,13 +673,14 @@ async function processQueue(queryClient: QueryClient, state: IssueQueueState): P
           assignee: saved.assignee,
           status: savedIssueStatus,
         };
+        adoptConfirmedStatus(state, previousConfirmed.status, savedIssueStatus);
         const next = deriveState(state.base, state.pending);
         reconcileState(queryClient, store, state, next);
       } finally {
         store.writing -= 1;
       }
       entry.resolve(true);
-      invalidateMissing(queryClient, state, confirmedOpenChanged);
+      invalidateMissing(queryClient, state, confirmedOpenChanged, { project: projectRefreshed, projects: projectsRefreshed });
     }
   } finally {
     state.processing = false;
@@ -681,17 +737,22 @@ function cancelBeforeWrite(queryClient: QueryClient, state: IssueQueueState, ent
   }
 }
 
-function invalidateMissing(queryClient: QueryClient, state: IssueQueueState, confirmedOpenChanged: boolean): void {
+function invalidateMissing(
+  queryClient: QueryClient,
+  state: IssueQueueState,
+  confirmedOpenChanged: boolean,
+  refreshed: { project: boolean; projects: boolean } = { project: false, projects: false },
+): void {
   const issueKey = issueKeyFor(state.prefix, state.id);
   const issuesKey = issuesKeyFor(state.prefix);
   const projectKey = [...PROJECTS_KEY, state.prefix];
   if (!state.base.hadIssue || !queryClient.getQueryData(issueKey)) void queryClient.invalidateQueries({ queryKey: issueKey, exact: true });
   if (!state.base.hadIssues || !queryClient.getQueryData(issuesKey)) void queryClient.invalidateQueries({ queryKey: issuesKey, exact: true });
   if (confirmedOpenChanged) {
-    if (!state.base.hadProject || !queryClient.getQueryData(projectKey)) {
+    if (refreshed.project || !state.base.hadProject || !queryClient.getQueryData(projectKey)) {
       void queryClient.invalidateQueries({ queryKey: projectKey, exact: true });
     }
-    if (!state.base.hadProjects || !queryClient.getQueryData(PROJECTS_KEY)) {
+    if (refreshed.projects || !state.base.hadProjects || !queryClient.getQueryData(PROJECTS_KEY)) {
       void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY, exact: true });
     }
   }
