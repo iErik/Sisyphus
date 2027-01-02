@@ -1,5 +1,5 @@
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import { RequestError, useApi } from '../../../utils/api.ts';
 import { useDescriptionDraft, useDescriptionDrafts } from '../../../utils/description-drafts.ts';
 import { changeIssueDescription, type KnownIssue } from '../../../utils/issue.ts';
@@ -21,6 +21,8 @@ interface IssuePartProps {
   isArchived?: boolean;
   /** Whether this surface is the one showing the editor, such as the panel behind the large window. */
   isActive?: boolean;
+  /** Where the focus goes after closing the editor when the Edit/Add trigger is not shown. */
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
   onUnreachable?: () => void;
 }
 
@@ -32,6 +34,7 @@ export function IssueDescription({
   isLost,
   isArchived = false,
   isActive = true,
+  fallbackFocusRef,
   onUnreachable,
 }: IssuePartProps) {
   const api = useApi();
@@ -50,6 +53,7 @@ export function IssueDescription({
     && typeof issue.description === 'string'
     && typeof issue.descriptionVersion === 'number';
   const savedText = issue?.description ?? '';
+  const serverText = issue?.description;
   const initialText = draft?.text ?? start?.text ?? savedText;
   const baseVersion = drafts.get(id)?.descriptionVersion
     ?? start?.version
@@ -96,7 +100,7 @@ export function IssueDescription({
     setStart(undefined);
     setIsEditing(false);
   };
-  const hasUnsavedText = draft !== undefined;
+  const hasUnsavedText = draft !== undefined && draft.text !== savedText;
   const onEscape = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== 'Escape' || !showEditor || !isFree(event, { allowIssueWindow: true })) return;
     event.preventDefault();
@@ -111,8 +115,11 @@ export function IssueDescription({
     };
   }, [showEditor]);
   useEffect(() => {
+    if (draft !== undefined && serverText !== undefined && draft.text === serverText) drafts.delete(id);
+  }, [draft, drafts, id, serverText]);
+  useEffect(() => {
     if (showEditor || !refocusTriggerRef.current) return;
-    triggerRef.current?.focus();
+    (triggerRef.current ?? fallbackFocusRef?.current)?.focus();
     // The saved issue arrives from the query cache a moment later, which can swap Edit and Add.
     const timer = window.setTimeout(() => {
       refocusTriggerRef.current = false;

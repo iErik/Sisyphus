@@ -224,6 +224,52 @@ test('closes the editor on Escape from outside while unchanged, without closing 
   expect(document.activeElement).toBe(opened.getByRole('button', { name: 'Edit description' }));
 });
 
+test('clears a draft when a refetch shows the server already saved the same text', async () => {
+  const committedText = 'Server has it\n\n[unused]: https://example.com';
+  let committed = false;
+  open('/projects/BLDR/issue/BLDR-1', {
+    Issue: (variables) => {
+      const id = (variables as { id: string }).id;
+      if (committed && id === 'BLDR-1') {
+        return Promise.resolve(Response.json({ data: { issue: issue(id, { description: committedText, descriptionVersion: 2 }) } }));
+      }
+      return answerIssue(id)(variables);
+    },
+    ChangeIssueDescription: () => {
+      committed = true;
+      return Promise.reject(new TypeError('Failed to fetch'));
+    },
+  });
+  const opened = within(await panel());
+  await opened.findByText('Text');
+  fireEvent.click(opened.getByRole('button', { name: 'Edit description' }));
+  const editor = await editorIn(await panel());
+  fireEvent.change(editor, { target: { value: committedText } });
+  fireEvent.click(opened.getByRole('button', { name: 'Save' }));
+
+  const save = await opened.findByRole('button', { name: 'Save' });
+  await waitFor(() => {
+    expect(ariaDisabled(save)).toBe('true');
+  });
+  await waitFor(() => {
+    expect(opened.queryByRole('alert')).toBeNull();
+  });
+  expect(editor).toHaveProperty('value', committedText);
+
+  const expand = opened.getByRole('button', { name: 'Expand issue' });
+  expand.focus();
+  fireEvent.keyDown(expand, { key: 'Escape' });
+  expect(opened.queryByRole('group', { name: 'Edit description' })).toBeNull();
+  expect(screen.getByRole('region', { name: 'Issue BLDR-1' })).toBeDefined();
+
+  fireEvent.click(await row(2));
+  await panel('BLDR-2');
+  fireEvent.click(await row(1));
+  const back = within(await panel('BLDR-1'));
+  await back.findByText('Server has it');
+  expect(back.queryByRole('group', { name: 'Edit description' })).toBeNull();
+});
+
 test('returns focus to Add a description when the editor saves an emptied description', async () => {
   open('/projects/BLDR/issue/BLDR-1', {
     ChangeIssueDescription: () => Promise.resolve(saved('', 2)),
@@ -367,6 +413,64 @@ test('closes the large window editor on Escape from outside while unchanged, wit
   expect(screen.getByRole('dialog', { name: 'Issue BLDR-1' })).toBeDefined();
   expect(opened.queryByRole('group', { name: 'Edit description' })).toBeNull();
   expect(document.activeElement).toBe(opened.getByRole('button', { name: 'Edit description' }));
+});
+
+test('focuses the panel details when the editor closes and the trigger is not shown', async () => {
+  let offline = false;
+  const answers: Answers = {
+    Issue: (variables) => {
+      if (offline) return Promise.reject(new TypeError('Failed to fetch'));
+      return answerIssue((variables as { id: string }).id)(variables);
+    },
+    ChangeIssueDescription: () => {
+      offline = true;
+      return Promise.reject(new TypeError('Failed to fetch'));
+    },
+  };
+  open('/projects/BLDR/issue/BLDR-1', answers);
+  const opened = within(await panel());
+  await opened.findByText('Text');
+  fireEvent.click(opened.getByRole('button', { name: 'Edit description' }));
+  const editor = await editorIn(await panel());
+  fireEvent.change(editor, { target: { value: 'Offline' } });
+  fireEvent.click(opened.getByRole('button', { name: 'Save' }));
+  await screen.findByRole('button', { name: 'Try again' });
+  expect(opened.queryByRole('button', { name: 'Edit description' })).toBeNull();
+  fireEvent.click(opened.getByRole('button', { name: 'Cancel' }));
+  const details = opened.getByRole('group', { name: 'Details' });
+  await waitFor(() => {
+    expect(document.activeElement).toBe(details);
+  });
+  expect(screen.getByRole('region', { name: 'Issue BLDR-1' })).toBeDefined();
+});
+
+test('focuses the large window details when the editor closes and the trigger is not shown', async () => {
+  let offline = false;
+  const answers: Answers = {
+    Issue: (variables) => {
+      if (offline) return Promise.reject(new TypeError('Failed to fetch'));
+      return answerIssue((variables as { id: string }).id)(variables);
+    },
+    ChangeIssueDescription: () => {
+      offline = true;
+      return Promise.reject(new TypeError('Failed to fetch'));
+    },
+  };
+  open('/projects/BLDR/issue/BLDR-1?expanded=true', answers);
+  const opened = within(await windowFor());
+  await opened.findByText('Text');
+  fireEvent.click(opened.getByRole('button', { name: 'Edit description' }));
+  const editor = await editorIn(await windowFor());
+  fireEvent.change(editor, { target: { value: 'Offline' } });
+  fireEvent.click(opened.getByRole('button', { name: 'Save' }));
+  await opened.findByRole('button', { name: 'Try again' });
+  expect(opened.queryByRole('button', { name: 'Edit description' })).toBeNull();
+  fireEvent.click(opened.getByRole('button', { name: 'Cancel' }));
+  const details = opened.getByRole('group', { name: 'Details' });
+  await waitFor(() => {
+    expect(document.activeElement).toBe(details);
+  });
+  expect(screen.getByRole('dialog', { name: 'Issue BLDR-1' })).toBeDefined();
 });
 
 test('keeps the connection strip visible and usable inside the large window when saving is unreachable', async () => {

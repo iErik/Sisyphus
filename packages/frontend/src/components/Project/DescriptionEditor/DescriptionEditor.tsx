@@ -156,7 +156,7 @@ export function DescriptionEditor({ initialText, savedText = initialText, isDisa
             </>
           )}
           <FieldNote id={problemId} help={undefined} error={problem} />
-          {error && <Notice kind="error" message={error} />}
+          {error && isChanged && <Notice kind="error" message={error} />}
           {actions}
         </div>
       )}

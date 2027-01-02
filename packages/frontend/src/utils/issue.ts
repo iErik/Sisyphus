@@ -78,7 +78,11 @@ export async function changeIssueDescription(
 ): Promise<Issue> {
   const { changeIssue } = await api.query(ChangeIssueDescription, { id, description, descriptionVersion });
   const parsed = readIssueId(changeIssue.id);
-  if (parsed) queryClient.setQueryData(issueKey(parsed.prefix, changeIssue.id), changeIssue);
+  if (parsed) {
+    const key = issueKey(parsed.prefix, changeIssue.id);
+    await queryClient.cancelQueries({ queryKey: key });
+    queryClient.setQueryData(key, changeIssue);
+  }
   return changeIssue;
 }
 

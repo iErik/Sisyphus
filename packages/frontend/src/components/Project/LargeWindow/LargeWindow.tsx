@@ -53,6 +53,7 @@ export function LargeWindow({
   onUnreachable,
 }: LargeWindowProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const detailsRef = useRef<HTMLDivElement>(null);
   const { setIssueWindow } = useIssueMenu();
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -112,6 +113,7 @@ export function LargeWindow({
         ) : (
           <div
             key={id}
+            ref={detailsRef}
             {...SCROLL_PROPS}
             role="group"
             aria-label="Details"
@@ -125,6 +127,7 @@ export function LargeWindow({
                   query={query}
                   isLost={isLost}
                   isArchived={isArchived}
+                  fallbackFocusRef={detailsRef}
                   onUnreachable={onUnreachable}
                 />
               </div>

@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useEffect, useEffectEvent } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { RequestError } from '../../../utils/api.ts';
 import type { KnownIssue } from '../../../utils/issue.ts';
 import { isFree, SCROLL_PROPS } from '../../../utils/row-keys.ts';
@@ -29,6 +29,7 @@ interface IssuePanelProps {
 export function IssuePanel({ id, issue, query, isLost, isArchived, isActive, viewName, onExpand, onClose, onUnreachable }: IssuePanelProps) {
   const isMissing = query.error instanceof RequestError && query.error.code === 'NOT_FOUND';
   const shown = isMissing ? undefined : issue;
+  const detailsRef = useRef<HTMLDivElement>(null);
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === 'Escape' && isFree(event)) onClose();
   });
@@ -75,6 +76,7 @@ export function IssuePanel({ id, issue, query, isLost, isArchived, isActive, vie
             <h2 className="px-6 pt-5 pb-5.5 text-[27px]/[31px] font-medium tracking-[-0.02em] wrap-anywhere">{shown.title}</h2>
           )}
           <div
+            ref={detailsRef}
             {...SCROLL_PROPS}
             role="group"
             aria-label="Details"
@@ -89,6 +91,7 @@ export function IssuePanel({ id, issue, query, isLost, isArchived, isActive, vie
               isLost={isLost}
               isArchived={isArchived}
               isActive={isActive}
+              fallbackFocusRef={detailsRef}
               onUnreachable={onUnreachable}
             />
           </div>
