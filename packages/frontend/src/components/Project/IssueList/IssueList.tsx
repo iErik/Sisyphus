@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { groupsOf, useLoadMoreAtEnd, type StatusWithIssues } from '../../../utils/issues.ts';
 import { showFocused, useRowKeys, useTabStop } from '../../../utils/row-keys.ts';
+import { useScrollAnchor } from '../../../utils/scroll-anchor.ts';
 import { FadedEdges } from '../FadedEdges/FadedEdges.tsx';
 import { NoIssues } from '../NoIssues/NoIssues.tsx';
 import { StatusTile } from '../StatusTile/StatusTile.tsx';
@@ -32,6 +33,7 @@ export function IssueList({
   const tilesRef = useRef<HTMLUListElement>(null);
   const groupsRef = useRef<HTMLDivElement>(null);
   useRowKeys(groupsRef, useLoadMoreAtEnd());
+  const setGroupsRef = useScrollAnchor(groupsRef, statuses);
   const shown = groups.flatMap((status) => (isCollapsed(status) ? [] : status.issues.issues.map((issue) => issue.id)));
   const { tabStop, onFocus } = useTabStop(shown, openId);
   const goTo = (status: StatusWithIssues) => {
@@ -77,12 +79,12 @@ export function IssueList({
       <div className="relative min-h-80 flex-1">
         {/* Apart from the space that it fills, so that a long list never makes the page longer. */}
         <div
-          ref={groupsRef}
+          ref={setGroupsRef}
           onFocus={(event) => {
             onFocus(event);
             showFocused(event);
           }}
-          className="glass-list absolute inset-0 isolate scroll-pt-11 scroll-pb-3 overflow-y-auto rounded-[28px] px-2.5 pb-3 scrollbar-quiet"
+          className="glass-list absolute inset-0 isolate scroll-pt-11 scroll-pb-3 overflow-y-auto rounded-[28px] px-2.5 pb-3 [overflow-anchor:none] scrollbar-quiet"
         >
           {groups.map((status) => (
             <IssueGroup

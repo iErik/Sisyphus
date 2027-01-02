@@ -221,6 +221,7 @@ export type ProjectIssuesQuery = { project: { id: string, statuses: Array<{ id: 
 export type MoreIssuesQueryVariables = Exact<{
   status: string | number;
   after?: string | null | undefined;
+  first?: number | null | undefined;
 }>;
 
 
@@ -704,10 +705,10 @@ export const ProjectIssuesDocument = new TypedDocumentString(`
   next
 }`) as unknown as TypedDocumentString<ProjectIssuesQuery, ProjectIssuesQueryVariables>;
 export const MoreIssuesDocument = new TypedDocumentString(`
-    query MoreIssues($status: ID!, $after: String) {
+    query MoreIssues($status: ID!, $after: String, $first: Int) {
   status(id: $status) {
     issueCount
-    issues(after: $after) {
+    issues(after: $after, first: $first) {
       ...IssuePart
     }
   }

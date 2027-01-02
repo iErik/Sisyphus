@@ -510,11 +510,14 @@ type Status {
   issueCount: Int!
 
   """
-  Its first 50 issues, or the ones that follow `after`. Fails with `ORDER_CHANGED` if the order changed since `after`. Then load them from the start again.
+  Its first 50 issues by default, or as many as `first` asks for (up to 500), or the ones that follow `after`. Fails with `ORDER_CHANGED` if the order changed since `after`. Then load them from the start again.
   """
   issues(
     """The `next` of the part before."""
     after: String
+
+    """How many issues to get, from 1 to 500. Defaults to 50."""
+    first: Int = 50
   ): IssuePart!
   name: String!
 }
