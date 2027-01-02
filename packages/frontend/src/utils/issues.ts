@@ -5,6 +5,7 @@ import type { ProjectIssuesQuery } from '../graphql/graphql.ts';
 import { graphql } from '../graphql/index.ts';
 import { RequestError, useApi, type Api } from './api.ts';
 import { PROJECTS_KEY } from './projects.ts';
+import { focusRow } from './row-keys.ts';
 
 // What the list and the board show of each issue. The queries below use it by its name.
 graphql(`
@@ -83,15 +84,20 @@ export function issuesQuery(api: Api, prefix: string) {
   });
 }
 
-/** How many issues a status had before a load and after it. */
-export interface LoadedMore { before: number; after: number }
+/** How many issues a status had before a load and after it, and which issue came first. */
+export interface LoadedMore { before: number; after: number; firstNewId: string | undefined }
+export interface LoadFailed { error: Error }
+export type LoadMoreResult = LoadedMore | LoadFailed;
 export interface LoadMoreState { isLoading: boolean; error: Error | null }
 /** Loads the next issues of each status, and tells how each load is going. */
 export interface LoadMoreControl {
   stateOf: (statusId: string) => LoadMoreState;
   /** Loads the next issues of a status once, however often someone asks. Missing when there is nothing to load. */
-  load: (statusId: string) => Promise<LoadedMore | undefined>;
+  load: (statusId: string) => Promise<LoadMoreResult | undefined>;
   clearError: (statusId: string) => void;
+  /** While true, no new load starts. A load already on its way finishes as usual. */
+  setPaused: (paused: boolean) => void;
+  isPaused: boolean;
 }
 const NOT_LOADING: LoadMoreState = { isLoading: false, error: null };
 export const LoadMoreContext = createContext<LoadMoreControl | undefined>(undefined);
@@ -108,7 +114,14 @@ export function useLoadMoreController(prefix: string): LoadMoreControl {
   const queryKey = useMemo(() => keyFor(prefix), [prefix]);
   const [statusStates, setStatusStates] = useState<{ prefix: string; statuses: Record<string, LoadMoreState> }>({ prefix, statuses: {} });
   if (statusStates.prefix !== prefix) setStatusStates({ prefix, statuses: {} });
-  const inFlight = useRef(new Map<string, Map<string, Promise<LoadedMore | undefined>>>());
+  const [pauseState, setPauseState] = useState({ prefix, paused: false });
+  if (pauseState.prefix !== prefix) setPauseState({ prefix, paused: false });
+  const isPaused = pauseState.prefix === prefix && pauseState.paused;
+  const pausedRef = useRef(isPaused);
+  useLayoutEffect(() => {
+    pausedRef.current = isPaused;
+  }, [isPaused]);
+  const inFlight = useRef(new Map<string, Map<string, Promise<LoadMoreResult | undefined>>>());
   useLayoutEffect(() => {
     const pendingInPrefix = inFlight.current.get(prefix);
     if (!pendingInPrefix?.size) return;
@@ -127,14 +140,15 @@ export function useLoadMoreController(prefix: string): LoadMoreControl {
   }, [prefix]);
 
   const load = useCallback(
-    (statusId: string): Promise<LoadedMore | undefined> => {
+    (statusId: string): Promise<LoadMoreResult | undefined> => {
+      if (pausedRef.current) return Promise.resolve(undefined);
       const pending = inFlight.current.get(prefix)?.get(statusId);
       if (pending) { update(statusId, { isLoading: true }); return pending; }
       const first = find(statusId);
       if (!first || first.issues.next === null) return Promise.resolve(undefined);
       const before = first.issues.issues.length;
       update(statusId, { isLoading: true });
-      const run = (async () => {
+      const run = (async (): Promise<LoadMoreResult | undefined> => {
         try {
           let status = find(statusId);
           let longer = status;
@@ -148,29 +162,53 @@ export function useLoadMoreController(prefix: string): LoadMoreControl {
           }
           if (!longer) return undefined;
           const added = longer;
+          const firstNewId = added.issues.issues[before]?.id;
           queryClient.setQueryData<ProjectIssues>(queryKey, (old) => old && { ...old, statuses: old.statuses.map((one) => (one.id === statusId ? added : one)) });
           update(statusId, { error: null });
           // A refresh that is still on its way would only bring back the shorter one, so it starts again.
           if (queryClient.isFetching({ queryKey }) > 0) void queryClient.invalidateQueries({ queryKey });
           await new Promise<void>((resolve) => { notifyManager.schedule(resolve); });
-          return { before, after: added.issues.issues.length };
+          return { before, after: added.issues.issues.length, firstNewId };
         } catch (error) {
-          update(statusId, { error: error instanceof Error ? error : new Error(String(error)) });
-          return undefined;
+          const failure = error instanceof Error ? error : new Error(String(error));
+          update(statusId, { error: failure });
+          return { error: failure };
         } finally {
           const flightsInPrefix = inFlight.current.get(prefix); flightsInPrefix?.delete(statusId); if (!flightsInPrefix?.size) inFlight.current.delete(prefix);
           update(statusId, { isLoading: false });
         }
       })();
-      const flights = inFlight.current.get(prefix) ?? new Map<string, Promise<LoadedMore | undefined>>();
+      const flights = inFlight.current.get(prefix) ?? new Map<string, Promise<LoadMoreResult | undefined>>();
       inFlight.current.set(prefix, flights); flights.set(statusId, run);
       return run;
     },
     [api, find, prefix, queryClient, queryKey, update],
   );
   const clearError = useCallback((statusId: string) => { update(statusId, { error: null }); }, [update]);
+  const setPaused = useCallback((paused: boolean) => {
+    pausedRef.current = paused;
+    setPauseState({ prefix, paused });
+  }, [prefix]);
   const stateOf = useCallback((statusId: string) => (statusStates.prefix === prefix ? (statusStates.statuses[statusId] ?? NOT_LOADING) : NOT_LOADING), [statusStates, prefix]);
-  return useMemo(() => ({ stateOf, load, clearError }), [stateOf, load, clearError]);
+  return useMemo(() => ({ stateOf, load, clearError, setPaused, isPaused }), [stateOf, load, clearError, setPaused, isPaused]);
+}
+
+/** Loads more at the last loaded row of a status, then moves the focus to its first new issue if the focus stayed. */
+export function useLoadMoreAtEnd(): (statusId: string, row: Element) => void {
+  const { stateOf, load } = useLoadMore();
+  return useCallback(
+    (statusId: string, row: Element) => {
+      if (stateOf(statusId).error) return;
+      const focused = row.ownerDocument.activeElement;
+      void load(statusId).then((result) => {
+        if (!result || 'error' in result || result.firstNewId === undefined) return;
+        if (row.ownerDocument.activeElement !== focused || !row.isConnected) return;
+        const target = row.ownerDocument.getElementById(result.firstNewId);
+        if (target?.matches('[data-row]') && row.ownerDocument.contains(target)) focusRow(target);
+      });
+    },
+    [load, stateOf],
+  );
 }
 
 /**

@@ -1,5 +1,5 @@
-// Keeps the outline and glow of a card in view, as the column's own padding does vertically.
-const MARGIN = 4;
+// Keeps the outline and glow of a card in view, clear of the 40px faded edge, as the column's padding does vertically.
+const MARGIN = 44;
 
 /**
  * How much to add to a horizontal scroller's `scrollLeft` so that the whole card is in view.

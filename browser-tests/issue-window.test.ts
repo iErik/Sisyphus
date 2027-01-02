@@ -146,10 +146,11 @@ test('opens the panel from the board and slides the columns only when it would c
   const openedPanel = panel(page);
   await expect(openedPanel.getByRole('heading', { name: 'Done issue' })).toBeVisible();
   await expect.poll(scrollLeft).toBeGreaterThan(before);
+  await expect(page.locator('[data-faded="right"]')).toBeVisible();
   await expect
     .poll(async () => {
       const [card, around, side] = await Promise.all([boxOf(last), boxOf(board), boxOf(openedPanel)]);
-      return card.x >= around.x && card.right <= around.right && card.right <= side.x;
+      return card.x >= around.x + 44 && card.right <= around.right - 44 && card.right <= side.x;
     })
     .toBe(true);
   await expectAccessible(page);
@@ -183,7 +184,7 @@ test('keeps an open card in view when it loads later and when the window narrows
     await expect
       .poll(async () => {
         const [box, around, side] = await Promise.all([boxOf(card), boxOf(board), boxOf(openedPanel)]);
-        return box.x >= around.x && box.right <= around.right && box.right <= side.x;
+        return box.x >= around.x + 44 && box.right <= around.right - 44 && box.right <= side.x;
       })
       .toBe(true);
   };

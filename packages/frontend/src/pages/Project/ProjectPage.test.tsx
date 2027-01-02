@@ -560,6 +560,67 @@ test('moves between the issues with the keyboard, past collapsed groups', async 
   expect(seen).toEqual(ids(3, 1, 2, 5, 2));
 });
 
+test('loads more with J or Down on the last loaded issue before the next group', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
+  const backlog = status('Backlog', 'NOT_STARTED', issues(9));
+  const late = Promise.withResolvers<object>();
+  const { asked } = await openList([todo, backlog], [late.promise]);
+  const last = within(screen.getByRole('list', { name: 'To do' })).getByRole('link', { name: /BLDR-3/ });
+  last.focus();
+  expect(fireEvent.keyDown(last, { key: 'j' })).toBe(false);
+  fireEvent.keyDown(last, { key: 'ArrowDown' });
+  await waitFor(() => { expect(asked).toHaveLength(1); });
+  expect(document.activeElement).toBe(last);
+  late.resolve({ data: { status: partOf(todo, '3') } });
+  const firstNew = await screen.findByRole('link', { name: /BLDR-4/ });
+  await waitFor(() => { expect(document.activeElement).toBe(firstNew); });
+  expect(asked).toEqual(['3']);
+});
+
+test('does not take the focus when it moved while a keyboard load was on its way', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
+  const late = Promise.withResolvers<object>();
+  const { asked } = await openList([todo], [late.promise]);
+  const last = within(screen.getByRole('list', { name: 'To do' })).getByRole('link', { name: /BLDR-3/ });
+  last.focus();
+  fireEvent.keyDown(last, { key: 'j' });
+  await waitFor(() => { expect(asked).toHaveLength(1); });
+  const heading = group('To do');
+  heading.focus();
+  late.resolve({ data: { status: partOf(todo, '3') } });
+  await screen.findByText('Push 4');
+  await waitForLoadToFinish();
+  expect(document.activeElement).toBe(heading);
+});
+
+test('keeps the focus when a keyboard load fails, and does not retry the error', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
+  const { asked } = await openList([todo], [refusal('INTERNAL_SERVER_ERROR')]);
+  const last = within(screen.getByRole('list', { name: 'To do' })).getByRole('link', { name: /BLDR-3/ });
+  last.focus();
+  fireEvent.keyDown(last, { key: 'j' });
+  await screen.findByRole('alert');
+  expect(document.activeElement).toBe(last);
+  expect(asked).toEqual(['3']);
+  fireEvent.keyDown(last, { key: 'j' });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(asked).toEqual(['3']);
+  expect(document.activeElement).toBe(last);
+});
+
+test('loads more with Down at the end of a board column, and stays in the column', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
+  const doing = status('Doing', 'ACTIVE', issues(9));
+  await openBoard([todo, doing]);
+  answerMoreIssues(fetchMock, [{ data: { status: partOf(todo, '3') } }]);
+  const board = screen.getByRole('region', { name: 'Board' });
+  const last = within(board).getByRole('link', { name: /BLDR-3/ });
+  last.focus();
+  expect(fireEvent.keyDown(last, { key: 'j' })).toBe(false);
+  const firstNew = await within(board).findByRole('link', { name: /BLDR-4/ });
+  await waitFor(() => { expect(document.activeElement).toBe(firstNew); });
+});
+
 test('keeps the strip when someone opens another project, until the server answers', async () => {
   const other = project('Homelab', 'LAB');
   answerProjects(fetchMock, [BOULDER, other], [status('To do', 'NOT_STARTED', issues(1))]);

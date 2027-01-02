@@ -53,6 +53,10 @@ export function ProjectPage() {
   const order = issueOrder(issues.data?.statuses ?? [], view, isCollapsed);
   const previousId = neighborOf(order, id, -1);
   const nextId = neighborOf(order, id, 1);
+  const openStatus = id === undefined ? undefined : issues.data?.statuses.find((status) => status.issues.issues.some((issue) => issue.id === id));
+  const moreAfter = openStatus && id !== undefined && order.includes(id) && openStatus.issues.next !== null && openStatus.issues.issues.at(-1)?.id === id
+    ? { statusId: openStatus.id, name: openStatus.name }
+    : undefined;
   const missing = issue.error instanceof RequestError && issue.error.code === 'NOT_FOUND';
   const openIssue = id === undefined || missing ? undefined : issue.data ?? findListed(issues.data?.statuses ?? [], id);
   const showIssue = (target: string, expanded: boolean) => {
@@ -133,11 +137,12 @@ export function ProjectPage() {
           viewName={view}
           previousId={previousId}
           nextId={nextId}
+          moreAfter={moreAfter}
           onPrevious={() => {
             if (previousId) showIssue(previousId, true);
           }}
-          onNext={() => {
-            if (nextId) showIssue(nextId, true);
+          onNext={(target) => {
+            showIssue(target, true);
           }}
           onCollapse={() => {
             showIssue(id, false);

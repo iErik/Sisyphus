@@ -113,7 +113,7 @@ test('keeps an open card in view when more issues load after the panel opened', 
   });
   loadMore('Done');
   await screen.findByRole('link', { name: /BLDR-4/ });
-  expect(board.scrollLeft).toBe(54);
+  expect(board.scrollLeft).toBe(94);
 });
 
 test.each(['?expanded=true', '?a=b'])('keeps the open card active with %s', async (query) => {
