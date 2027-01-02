@@ -73,13 +73,13 @@ export function ProjectPage() {
   const order = issueOrder(issues.data?.statuses ?? [], view, isCollapsed);
   const previousId = neighborOf(order, id, -1);
   const nextId = neighborOf(order, id, 1);
+  const isArchived = project.data ? Boolean(project.data.archivedAt) : undefined;
   const openStatus = id === undefined ? undefined : issues.data?.statuses.find((status) => status.issues.issues.some((issue) => issue.id === id));
   const moreAfter = openStatus && id !== undefined && order.includes(id) && openStatus.issues.next !== null && openStatus.issues.issues.at(-1)?.id === id
     ? { statusId: openStatus.id, name: openStatus.name }
     : undefined;
   const missing = issue.error instanceof RequestError && issue.error.code === 'NOT_FOUND';
   const openIssue = id === undefined || missing ? undefined : issue.data ?? findListed(issues.data?.statuses ?? [], id);
-  const isArchived = Boolean(project.data?.archivedAt);
   const showIssue = (target: string, expanded: boolean) => {
     void navigate({
       to: '/projects/$prefix/issue/$id',
@@ -136,8 +136,10 @@ export function ProjectPage() {
               <IssuePanel
                 key={id}
                 id={id}
+                prefix={prefix}
                 issue={openIssue}
                 query={issue}
+                statuses={issues.data?.statuses ?? []}
                 isLost={isLost}
                 isArchived={isArchived}
                 isActive={!isExpanded}
@@ -155,8 +157,10 @@ export function ProjectPage() {
       {isExpanded && (
         <LargeWindow
           id={id}
+          prefix={prefix}
           issue={openIssue}
           query={issue}
+          statuses={issues.data?.statuses ?? []}
           isLost={isLost}
           isTrying={isTrying}
           onTryAgain={tryAgain}

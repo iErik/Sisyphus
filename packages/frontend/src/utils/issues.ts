@@ -59,7 +59,7 @@ export const DeleteIssue = graphql(`
   }
 `);
 
-type ProjectIssues = ProjectIssuesQuery['project'];
+export type ProjectIssues = ProjectIssuesQuery['project'];
 /** A status with its first issues, or as many as someone loaded. */
 export type StatusWithIssues = ProjectIssues['statuses'][number];
 export type ListedIssue = StatusWithIssues['issues']['issues'][number];
@@ -68,7 +68,9 @@ export type ListedIssue = StatusWithIssues['issues']['issues'][number];
 const MAX_TRIES = 3;
 /** How many issues a refresh asks for at a time. */
 export const REFRESH_PART_SIZE = 500;
-const keyFor = (prefix: string) => [...PROJECTS_KEY, prefix, 'issues'];
+/** Where the statuses of a project and their loaded issues live in the cache. */
+export const issuesKeyFor = (prefix: string) => [...PROJECTS_KEY, prefix, 'issues'];
+const keyFor = issuesKeyFor;
 
 /**
  * The statuses of a project in the board's order, with their issues. After more were loaded, a refresh loads

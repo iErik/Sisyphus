@@ -43,11 +43,12 @@ const ChangeIssueDescription = graphql(`
   }
 `);
 
-type Issue = IssueQuery['issue'];
+export type Issue = IssueQuery['issue'];
 /** An issue without its description while only the list or the board knows it. */
 export type KnownIssue = Omit<Issue, 'description' | 'descriptionVersion'> & Partial<Issue>;
 
-const issueKey = (prefix: string, id: string) => [...PROJECTS_KEY, prefix, 'issue', id];
+/** Where one issue's full details live in the cache. */
+export const issueKeyFor = (prefix: string, id: string) => [...PROJECTS_KEY, prefix, 'issue', id];
 
 /** The parts of an issue's ID, in capitals, or nothing if no issue can have it. */
 export function readIssueId(text: string) {
@@ -60,7 +61,7 @@ export function readIssueId(text: string) {
 export function useIssue(prefix: string, id = '') {
   const api = useApi();
   return useQuery({
-    queryKey: issueKey(prefix, id),
+    queryKey: issueKeyFor(prefix, id),
     enabled: id !== '',
     queryFn: async ({ signal }) => {
       // The server would say the same, but it may be unreachable.
@@ -81,7 +82,7 @@ export async function changeIssueDescription(
   const { changeIssue } = await api.query(ChangeIssueDescription, { id, description, descriptionVersion });
   const parsed = readIssueId(changeIssue.id);
   if (parsed) {
-    const key = issueKey(parsed.prefix, changeIssue.id);
+    const key = issueKeyFor(parsed.prefix, changeIssue.id);
     await queryClient.cancelQueries({ queryKey: key });
     queryClient.setQueryData(key, changeIssue);
   }

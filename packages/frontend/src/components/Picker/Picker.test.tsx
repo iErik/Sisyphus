@@ -171,6 +171,34 @@ test('searches people by detail and keywords, and shows what tells two people ap
   expect(onChoose).toHaveBeenCalledWith('ada@other.example');
 });
 
+test('can give an option a fuller name for screen readers', () => {
+  open({
+    options: [{ value: 'high', label: 'High', accessibleName: 'High priority' }],
+    value: 'high',
+    label: 'Change priority',
+    subject: 'priority',
+  });
+  const option = screen.getByRole('option', { name: 'High priority' });
+  expect(option.textContent).toBe('High');
+});
+
+test('searches a fuller accessible name as well as the visible label', () => {
+  open({
+    options: [
+      { value: 'urgent', label: 'Urgent', accessibleName: 'Urgent' },
+      { value: 'high', label: 'High', accessibleName: 'High priority' },
+      { value: 'medium', label: 'Medium', accessibleName: 'Medium priority' },
+      { value: 'low', label: 'Low', accessibleName: 'Low priority' },
+      { value: 'none', label: 'No priority', accessibleName: 'No priority' },
+    ],
+    value: 'high',
+    label: 'Change priority',
+    subject: 'priority',
+  });
+  fireEvent.change(field('Change priority'), { target: { value: 'priority' } });
+  expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['High', 'Medium', 'Low', 'No priority']);
+});
+
 test('shows an option’s icon without adding it to its accessible name', () => {
   const options = [
     { value: 'alpha', label: 'Alpha', icon: <span aria-hidden="true">◆</span> },

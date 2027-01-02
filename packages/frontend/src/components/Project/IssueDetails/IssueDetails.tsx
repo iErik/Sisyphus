@@ -4,14 +4,11 @@ import { RequestError, useApi } from '../../../utils/api.ts';
 import { useDescriptionBaseline, useDescriptionDraft, useDescriptionDrafts } from '../../../utils/description-drafts.ts';
 import { changeIssueDescription, type KnownIssue } from '../../../utils/issue.ts';
 import { isFree } from '../../../utils/row-keys.ts';
-import { Avatar } from '../../Avatar/Avatar.tsx';
 import { Button } from '../../Button/Button.tsx';
 import { Icon } from '../../Icon/Icon.tsx';
 import { LoadStatus } from '../../LoadStatus/LoadStatus.tsx';
 import { DescriptionEditor } from '../DescriptionEditor/DescriptionEditor.tsx';
 import { Markdown } from '../Markdown/Markdown.tsx';
-import { PriorityIcon } from '../PriorityIcon/PriorityIcon.tsx';
-import { StatusDot } from '../StatusDot/StatusDot.tsx';
 
 interface IssuePartProps {
   id: string;
@@ -184,54 +181,6 @@ export function IssueDescription({
         </>
       )}
     </>
-  );
-}
-
-interface IssuePropertiesProps {
-  issue: KnownIssue;
-  /** The panel shows them as a row, and the large window as a sidebar with labels. */
-  layout?: 'panel' | 'window';
-}
-
-/** The status, priority and assignee of an issue, which are plain text until their pickers exist. */
-export function IssueProperties({ issue: { status, priority, assignee }, layout = 'panel' }: IssuePropertiesProps) {
-  const statusValue = (
-    <>
-      <StatusDot color={status.color} />
-      <span className="truncate">{status.name}</span>
-    </>
-  );
-  const priorityValue = <PriorityIcon priority={priority} isNamed />;
-  const assigneeValue = (
-    <>
-      {assignee && <Avatar account={assignee} size={22} />}
-      <span className={assignee ? 'truncate' : 'text-muted'}>{assignee?.name ?? 'No assignee'}</span>
-    </>
-  );
-  if (layout === 'window') {
-    return (
-      <dl aria-label="Properties" className="grid gap-5 text-xs">
-        <div>
-          <dt className="mb-2 text-muted">Status</dt>
-          <dd className="flex min-w-0 items-center gap-2.25">{statusValue}</dd>
-        </div>
-        <div>
-          <dt className="mb-2 text-muted">Priority</dt>
-          <dd className="flex min-w-0 items-center gap-2.25">{priorityValue}</dd>
-        </div>
-        <div>
-          <dt className="mb-2 text-muted">Assignee</dt>
-          <dd className="flex min-w-0 items-center gap-2.25">{assigneeValue}</dd>
-        </div>
-      </dl>
-    );
-  }
-  return (
-    <ul aria-label="Properties" className="mb-5 grid grid-cols-2 gap-x-2 gap-y-3 text-xs *:flex *:min-w-0 *:items-center *:gap-2.25">
-      <li>{statusValue}</li>
-      <li>{priorityValue}</li>
-      <li>{assigneeValue}</li>
-    </ul>
   );
 }
 

@@ -2,24 +2,28 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { RequestError } from '../../../utils/api.ts';
 import type { KnownIssue } from '../../../utils/issue.ts';
-import { useLoadMore } from '../../../utils/issues.ts';
+import { useLoadMore, type StatusWithIssues } from '../../../utils/issues.ts';
 import { ISSUE_WINDOW_PROPS, SCROLL_PROPS } from '../../../utils/row-keys.ts';
 import { GLOWS } from '../../../utils/status-glows.ts';
 import { Icon } from '../../Icon/Icon.tsx';
 import { ConnectionStrip } from '../ConnectionStrip/ConnectionStrip.tsx';
-import { IssueDescription, IssueProperties, MissingIssue } from '../IssueDetails/IssueDetails.tsx';
+import { IssueDescription, MissingIssue } from '../IssueDetails/IssueDetails.tsx';
 import { IssueMoreButton, useIssueMenu } from '../IssueMenu/IssueMenu.tsx';
+import { IssueProperties } from '../IssueProperties/IssueProperties.tsx';
 
 interface LargeWindowProps {
   id: string;
+  prefix: string;
   /** What is known already, which can be more than `query` has. */
   issue: KnownIssue | undefined;
   query: UseQueryResult;
+  statuses: StatusWithIssues[];
   /** Whether the server can't be reached, which the page says inside the window. */
   isLost: boolean;
   isTrying: boolean;
   onTryAgain: () => void;
-  isArchived: boolean;
+  /** Undefined until the project is known. */
+  isArchived: boolean | undefined;
   /** What it's over, such as “list”. */
   viewName: string;
   previousId: string | undefined;
@@ -40,8 +44,10 @@ interface LargeWindowProps {
  */
 export function LargeWindow({
   id,
+  prefix,
   issue,
   query,
+  statuses,
   isLost,
   isTrying,
   onTryAgain,
@@ -193,7 +199,14 @@ export function LargeWindow({
               </div>
               {shown && (
                 <aside className="min-w-0">
-                  <IssueProperties issue={shown} layout="window" />
+                  <IssueProperties
+                    issue={shown}
+                    prefix={prefix}
+                    statuses={statuses}
+                    layout="window"
+                    isArchived={isArchived}
+                    isLost={isLost}
+                  />
                 </aside>
               )}
             </div>
