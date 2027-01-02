@@ -84,6 +84,8 @@ export function DescriptionEditor({ initialText, savedText = initialText, isDisa
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Portaled menus and popovers bubble through React's tree without being in this element's DOM.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     if (event.nativeEvent.isComposing) return;
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -110,14 +112,14 @@ export function DescriptionEditor({ initialText, savedText = initialText, isDisa
   const describedBy = problem ? `${noteId} ${problemId}` : noteId;
 
   return (
-    <div role="group" aria-label="Edit description" className="grid gap-3" onKeyDownCapture={onKeyDown}>
+    <div role="group" aria-label="Edit description" className="grid min-w-0 grid-cols-1 gap-3" onKeyDownCapture={onKeyDown}>
       {loaded === 'loading' && (
-        <div className="field-box grid gap-3 rounded-[22px] p-4">
+        <div className="field-box grid grid-cols-1 gap-3 rounded-[22px] p-4">
           <p role="status" className="text-muted">Loading the editor…</p>
         </div>
       )}
       {loaded === 'failed' && (
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-3">
           <Notice kind="error" message="The editor couldn’t be loaded." />
           <div className="flex gap-2">
             <Button look="secondary" onClick={() => { setLoaded('loading'); setAttempt((current) => current + 1); }}>
@@ -128,7 +130,7 @@ export function DescriptionEditor({ initialText, savedText = initialText, isDisa
         </div>
       )}
       {typeof loaded === 'object' && (
-        <div className={`field-box grid gap-4 rounded-[22px] ${loaded.rich ? 'p-0' : 'p-4'}`}>
+        <div className={`field-box grid min-w-0 grid-cols-1 gap-4 rounded-[22px] ${loaded.rich ? 'p-0' : 'p-4'}`}>
           {loaded.rich ? (
             <loaded.module.MilkdownDescription
               text={startingText}
@@ -151,11 +153,11 @@ export function DescriptionEditor({ initialText, savedText = initialText, isDisa
                 readOnly={isLocked}
                 value={text}
                 onChange={(event) => { change(event.target.value); }}
-                className="min-h-48 w-full resize-y bg-transparent px-0 py-0 text-[14.5px]/[1.55] font-medium wrap-anywhere outline-none scrollbar-quiet"
+                className="min-h-48 w-full min-w-0 resize-y bg-transparent px-0 py-0 text-[14.5px]/[1.55] font-medium wrap-anywhere outline-none scrollbar-quiet"
               />
             </>
           )}
-          <div className={loaded.rich ? 'grid gap-4 px-4 pb-4' : 'contents'}>
+          <div className={loaded.rich ? 'grid min-w-0 grid-cols-1 gap-4 px-4 pb-4' : 'contents'}>
             <FieldNote id={problemId} help={undefined} error={problem} />
             {error && isChanged && <Notice kind="error" message={error} />}
             {actions}

@@ -10,7 +10,7 @@ const STEPS: Partial<Record<string, Step>> = {
   arrowright: 'right',
 };
 
-const FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+const FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="toolbar"]';
 const DIALOGS_AND_MENUS = '[role="dialog"], [role="menu"]';
 const MENUS_AND_WINDOWS = `dialog[open], ${DIALOGS_AND_MENUS}`;
 
@@ -126,7 +126,7 @@ export function useTabStop(shown: string[], openId: string | undefined) {
 }
 
 /**
- * Whether a key isn't meant for something else, such as a field, a menu or a shortcut of the browser.
+ * Whether a key isn't meant for something else, such as a field, the formatting toolbar, a menu or a shortcut of the browser.
  * With `allowIssueWindow`, the large window of an issue doesn't count as a window that blocks keys.
  */
 export function isFree(event: KeyboardEvent, { allowIssueWindow = false } = {}): boolean {

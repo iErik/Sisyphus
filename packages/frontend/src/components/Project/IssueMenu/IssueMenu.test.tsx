@@ -93,7 +93,7 @@ test('the keys act on the open issue when no row has the focus', async () => {
   await screen.findByText('Link copied');
   expect(writeText).toHaveBeenLastCalledWith(LINK);
 });
-test('the keys do nothing while typing or while the menu is open', async () => {
+test('the keys do nothing while typing, in a toolbar or while the menu is open', async () => {
   open('/projects/BLDR/issue/BLDR-1');
   await screen.findByRole('heading', { name: 'Push 1' });
   const writeText = copyWithClipboard();
@@ -102,6 +102,17 @@ test('the keys do nothing while typing or while the menu is open', async () => {
   field.focus();
   press('i', field);
   field.remove();
+  const toolbar = document.createElement('div');
+  toolbar.setAttribute('role', 'toolbar');
+  const bold = Object.assign(document.createElement('button'), { textContent: 'Bold', type: 'button' });
+  toolbar.append(bold);
+  document.body.append(toolbar);
+  bold.focus();
+  press('u', bold);
+  press('.', bold);
+  expect(writeText).not.toHaveBeenCalled();
+  expect(screen.queryByRole('menu')).toBeNull();
+  toolbar.remove();
   const { menu } = await menuFromMore();
   press('u', menu);
   expect(writeText).not.toHaveBeenCalled();

@@ -4,6 +4,7 @@ import { clipboard } from '@milkdown/kit/plugin/clipboard';
 import { history } from '@milkdown/kit/plugin/history';
 import { listener, listenerConfigCtx, listenerCtx } from '@milkdown/kit/plugin/listener';
 import {
+  codeBlockSchema,
   commonmark,
   createCodeBlockCommand,
   imageSchema,
@@ -21,7 +22,7 @@ import {
   wrapInHeadingCommand,
 } from '@milkdown/kit/preset/commonmark';
 import { getGfmFormat, gfm, tableCellSchema, tableHeaderSchema, taskCheckboxPlugin, toggleStrikethroughCommand, toggleTaskListCommand, type GfmFormat } from '@milkdown/kit/preset/gfm';
-import type { Node as ProseNode } from '@milkdown/kit/prose/model';
+import type { DOMOutputSpec, Node as ProseNode } from '@milkdown/kit/prose/model';
 import { AllSelection, Selection, TextSelection } from '@milkdown/kit/prose/state';
 import { callCommand } from '@milkdown/kit/utils';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
@@ -108,6 +109,23 @@ const cellSchema = (tag: 'td' | 'th', schema: typeof tableCellSchema | typeof ta
 const safeTableCell = cellSchema('td', tableCellSchema);
 const safeTableHeader = cellSchema('th', tableHeaderSchema);
 
+/** A long line scrolls sideways, so the code block takes the keyboard focus like it does in the read view. */
+const safeCodeBlock = codeBlockSchema.extendSchema((previous) => (ctx) => {
+  const base = previous(ctx);
+  if (!base.toDOM) return base;
+  const baseToDOM = base.toDOM;
+  return {
+    ...base,
+    toDOM(node): DOMOutputSpec {
+      const spec = baseToDOM(node);
+      if (!Array.isArray(spec) || spec[0] !== 'pre') return spec;
+      const [, attributes, ...children] = spec as readonly [string, ...unknown[]];
+      const attrs = typeof attributes === 'object' && attributes !== null ? { ...(attributes as Record<string, unknown>) } : {};
+      return ['pre', { ...attrs, tabIndex: 0, role: 'group', 'aria-label': 'Code' }, ...children];
+    },
+  };
+});
+
 const CONTENT_LOOK = [
   'min-h-48 outline-none [&_.ProseMirror]:outline-none',
   '[&_>_*+*]:mt-3 [&_p]:leading-[1.55]',
@@ -115,7 +133,7 @@ const CONTENT_LOOK = [
   '[&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-1 [&_ul_ul]:list-[circle]',
   "[&_li[data-item-type='task']]:relative [&_li[data-item-type='task']]:list-none [&_li[data-item-type='task']]:pl-7 [&_.milkdown-task-checkbox]:absolute [&_.milkdown-task-checkbox]:top-1.5 [&_.milkdown-task-checkbox]:left-0 [&_.milkdown-task-checkbox]:size-4 [&_.milkdown-task-checkbox]:accent-check",
   '[&_blockquote]:border-l-2 [&_blockquote]:border-quote-line [&_blockquote]:pl-3.5 [&_blockquote]:text-muted',
-  '[&_pre]:overflow-x-auto [&_pre]:rounded-[14px] [&_pre]:border [&_pre]:border-line [&_pre]:bg-field [&_pre]:p-3.5 [&_code]:font-mono [&_code]:text-code',
+  '[&_pre]:overflow-x-auto [&_pre]:rounded-[14px] [&_pre]:border [&_pre]:border-line [&_pre]:bg-field [&_pre]:p-3.5 [&_pre]:outline-offset-2 [&_pre]:outline-primary [&_pre]:focus-visible:outline-2 [&_pre]:scrollbar-quiet [&_code]:font-mono [&_code]:text-code',
   '[&_a]:text-primary [&_a]:underline [&_a]:underline-offset-3',
   '[&_table]:my-2 [&_table]:w-full [&_table]:text-left [&_td]:border [&_td]:border-line [&_td]:p-2 [&_th]:border [&_th]:border-line [&_th]:p-2',
 ].join(' ');
@@ -142,7 +160,7 @@ function createDescriptionEditor(root: HTMLElement, text: string, callbacks: Cal
   let initialDoc: ProseNode | undefined;
   return Editor.make()
     .use(commonmark).use(gfm).use(taskCheckboxPlugin).use(history).use(clipboard).use(listener)
-    .use([...safeImage, ...safeLink, ...safeTableCell, ...safeTableHeader])
+    .use([...safeCodeBlock, ...safeImage, ...safeLink, ...safeTableCell, ...safeTableHeader])
     .config((ctx) => {
       ctx.set(rootCtx, root);
       ctx.set(defaultValueCtx, text);
@@ -302,8 +320,8 @@ export function MilkdownDescription({ text, isDisabled, isInvalid, describedBy, 
   };
 
   return (
-    <div className="grid">
-      <div className="border-b border-line">
+    <div className="grid min-w-0 grid-cols-1">
+      <div className="min-w-0 border-b border-line">
         <FormattingBar
           format={format}
           isDisabled={isDisabled}
@@ -314,7 +332,7 @@ export function MilkdownDescription({ text, isDisabled, isInvalid, describedBy, 
           onRemoveLink={removeLink}
         />
       </div>
-      <div ref={rootRef} className={`${CONTENT_LOOK} px-4 pt-4`} />
+      <div ref={rootRef} className={`${CONTENT_LOOK} min-w-0 px-4 pt-4`} />
     </div>
   );
 }

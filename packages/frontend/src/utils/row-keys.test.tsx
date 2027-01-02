@@ -93,6 +93,7 @@ test.each([
   ['a field', <input key="1" data-testid="other" />],
   ['a text area', <textarea key="1" data-testid="other" />],
   ['an editor', <div key="1" contentEditable suppressContentEditableWarning tabIndex={0} data-testid="other" />],
+  ['a toolbar', <div key="1" role="toolbar"><button type="button" data-testid="other">Bold</button></div>],
   ['something that uses the keys', <div key="1" tabIndex={0} data-testid="other" onKeyDown={(event) => { event.preventDefault(); }} />],
 ])('ignores the keys in %s', (_, other) => {
   render(<List>{other}</List>);

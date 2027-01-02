@@ -256,7 +256,7 @@ test('chooses a heading from the bar, and smaller headings keep their level when
   selectAllIn(editor);
   const heading = await screen.findByRole('button', { name: 'Heading' });
   fireEvent.pointerDown(heading, { button: 0, pointerType: 'mouse' });
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Heading 2' }));
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Heading 2' }));
   await waitFor(() => { expect(editor.querySelector('h2')?.textContent).toBe('Big'); });
   await waitFor(() => { expect(heading.getAttribute('aria-pressed')).toBe('true'); });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -313,4 +313,114 @@ test('the formatting bar has a toolbar with named toggle buttons', async () => {
     'Heading', 'Bold', 'Italic', 'Strikethrough', 'Code', 'Link',
     'Bulleted list', 'Numbered list', 'Checklist', 'Quote', 'Code block',
   ]);
+});
+
+test('shows headings as a radio group with paragraph or the current small heading checked', async () => {
+  const plain = await show('Plain');
+  const heading = await screen.findByRole('button', { name: 'Heading' });
+  fireEvent.pointerDown(heading, { button: 0, pointerType: 'mouse' });
+  expect((await screen.findByRole('menuitemradio', { name: 'Paragraph' })).getAttribute('aria-checked')).toBe('true');
+  expect(screen.getByRole('menuitemradio', { name: 'Heading 1' }).getAttribute('aria-checked')).toBe('false');
+  plain.view.unmount();
+
+  for (const level of [4, 5, 6]) {
+    const number = String(level);
+    const smaller = await show(`${'#'.repeat(level)} Small`);
+    await waitFor(() => { expect(smaller.editor.querySelector(`h${number}`)).not.toBeNull(); });
+    const trigger = await screen.findByRole('button', { name: 'Heading' });
+    expect(trigger.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    const current = await screen.findByRole('menuitemradio', { name: `Heading ${number}` });
+    expect(current.getAttribute('aria-checked')).toBe('true');
+    expect(current.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('menuitemradio', { name: 'Paragraph' }).getAttribute('aria-checked')).toBe('false');
+    smaller.view.unmount();
+  }
+});
+
+test('does not mark Paragraph current in a code block', async () => {
+  const { editor } = await show('Code');
+  selectAllIn(editor);
+  fireEvent.click(await screen.findByRole('button', { name: 'Code block' }));
+  await waitFor(() => { expect(editor.querySelector('pre')).not.toBeNull(); });
+  const heading = screen.getByRole('button', { name: 'Heading' });
+  expect(heading.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.pointerDown(heading, { button: 0, pointerType: 'mouse' });
+  expect((await screen.findByRole('menuitemradio', { name: 'Paragraph' })).getAttribute('aria-checked')).toBe('false');
+  expect(screen.getByRole('menuitemradio', { name: 'Heading 1' }).getAttribute('aria-checked')).toBe('false');
+});
+
+test('Escape in the heading menu or link popover leaves the unchanged editor open, and link keys ignore IME composition', async () => {
+  const { editor, onClose } = await show('Example');
+  fireEvent.click(await screen.findByRole('button', { name: 'Link' }));
+  const field = await screen.findByLabelText('Link address');
+  expect(fireEvent.keyDown(field, { key: 'Escape', isComposing: true })).toBe(true);
+  expect(screen.getByLabelText('Link address')).toBe(field);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(field, { key: 'Enter', isComposing: true })).toBe(false);
+  fireEvent.keyDown(field, { key: 'Escape' });
+  await waitFor(() => { expect(screen.queryByLabelText('Link address')).toBeNull(); });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(editor.isConnected).toBe(true);
+
+  const heading = screen.getByRole('button', { name: 'Heading' });
+  fireEvent.pointerDown(heading, { button: 0, pointerType: 'mouse' });
+  const choice = await screen.findByRole('menuitemradio', { name: 'Heading 2' });
+  fireEvent.keyDown(choice, { key: 'Escape' });
+  await waitFor(() => { expect(screen.queryByRole('menuitemradio', { name: 'Heading 2' })).toBeNull(); });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(editor.isConnected).toBe(true);
+});
+
+test('Ctrl+Enter in the portaled link field does not save the description', async () => {
+  const { editor, onSave, onClose } = await show('Example');
+  selectAllIn(editor);
+  paste(editor, '', 'Changed');
+  await waitFor(() => { expect(busy()).toBe('false'); });
+  fireEvent.click(await screen.findByRole('button', { name: 'Link' }));
+  const field = await screen.findByLabelText('Link address');
+  fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+  expect(onSave).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test('closes an open heading menu and link popover when editing becomes disabled', async () => {
+  const plain = await show('Plain');
+  const heading = await screen.findByRole('button', { name: 'Heading' });
+  fireEvent.pointerDown(heading, { button: 0, pointerType: 'mouse' });
+  await screen.findByRole('menuitemradio', { name: 'Heading 2' });
+  plain.view.rerender(<DescriptionEditor initialText="Plain" isDisabled onSave={vi.fn()} onClose={vi.fn()} onCancel={vi.fn()} />);
+  await waitFor(() => { expect(screen.queryByRole('menuitemradio', { name: 'Heading 2' })).toBeNull(); });
+  plain.view.unmount();
+
+  const linked = await show('Plain');
+  fireEvent.click(await screen.findByRole('button', { name: 'Link' }));
+  await screen.findByLabelText('Link address');
+  linked.view.rerender(<DescriptionEditor initialText="Plain" isDisabled onSave={vi.fn()} onClose={vi.fn()} onCancel={vi.fn()} />);
+  await waitFor(() => { expect(screen.queryByLabelText('Link address')).toBeNull(); });
+});
+
+test('moves through the formatting bar with arrow keys and keeps one tab stop', async () => {
+  await show('text');
+  const toolbar = screen.getByRole('toolbar', { name: 'Formatting' });
+  const buttons = within(toolbar).getAllByRole('button');
+  expect(buttons.map((button) => button.tabIndex)).toEqual([0, ...buttons.slice(1).map(() => -1)]);
+  const heading = buttons[0];
+  const bold = buttons[1];
+  const last = buttons.at(-1);
+  if (!heading || !bold || !last) throw new Error('The toolbar is missing controls.');
+  heading.focus();
+  fireEvent.keyDown(heading, { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(bold);
+  expect([heading.tabIndex, bold.tabIndex]).toEqual([-1, 0]);
+  fireEvent.keyDown(bold, { key: 'End' });
+  expect(document.activeElement).toBe(last);
+  fireEvent.keyDown(last, { key: 'Home' });
+  expect(document.activeElement).toBe(heading);
+  fireEvent.keyDown(heading, { key: 'ArrowLeft' });
+  expect(document.activeElement).toBe(last);
+  fireEvent.keyDown(last, { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(heading);
+  expect(fireEvent.keyDown(heading, { key: 'j' })).toBe(true);
+  expect(document.activeElement).toBe(heading);
 });

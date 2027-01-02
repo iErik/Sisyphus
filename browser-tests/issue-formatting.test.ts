@@ -67,7 +67,7 @@ test('formats text with the bar, chooses a heading and adds and removes a link, 
 
   await selectAll(page, editor);
   await toolbar.getByRole('button', { name: 'Heading' }).click();
-  await page.getByRole('menuitem', { name: 'Heading 2' }).click();
+  await page.getByRole('menuitemradio', { name: 'Heading 2' }).click();
   await expect(editor.locator('h2')).toHaveText('Plain text');
   await expect(toolbar.getByRole('button', { name: 'Heading' })).toHaveAttribute('aria-pressed', 'true');
   await editor.click();
@@ -103,7 +103,7 @@ test('uses the formatting bar with the keyboard in the large window, and Escape 
   const heading = toolbar.getByRole('button', { name: 'Heading' });
   await heading.focus();
   await page.keyboard.press('Enter');
-  const headingTwo = opened.getByRole('menuitem', { name: 'Heading 2' });
+  const headingTwo = opened.getByRole('menuitemradio', { name: 'Heading 2' });
   await expect(headingTwo).toBeVisible();
   await headingTwo.focus();
   await page.keyboard.press('Enter');
@@ -114,7 +114,91 @@ test('uses the formatting bar with the keyboard in the large window, and Escape 
   await expect(opened.getByLabel('Link address')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(opened.getByLabel('Link address')).toHaveCount(0);
+  await expect(editor).toBeVisible();
   await expect(opened).toBeVisible();
+
+  await heading.focus();
+  await page.keyboard.press('Enter');
+  const headingThree = opened.getByRole('menuitemradio', { name: 'Heading 3' });
+  await expect(headingThree).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(headingThree).toHaveCount(0);
+  await expect(editor).toBeVisible();
   await expectAccessible(page);
   await expectReadable(page);
+});
+
+test('scrolls a long code line inside the editor instead of widening the panel at 960', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createIssue(page, 'BLDR', 'Push', 'In progress', `Long code\n\n\`\`\`js\n${'const boulder = '.repeat(80)}\n\`\`\``);
+  await page.goto('/projects/BLDR/issue/BLDR-1');
+  const opened = panel(page);
+  const editor = await openEditor(opened, 'Long code');
+  const pre = editor.locator('pre');
+  await expect(pre).toBeVisible();
+  expect(await pre.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  const overflow = (locator: Locator) => locator.evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(await overflow(opened.getByRole('group', { name: 'Details' }))).toBe(0);
+  expect(await overflow(opened)).toBe(0);
+  expect(await overflow(page.locator('html'))).toBe(0);
+  await expectAccessible(page);
+});
+
+test('closes the link popover and heading menu on Escape without closing the editor in the panel', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createIssue(page, 'BLDR', 'Push', 'In progress', 'Plain text');
+  await page.goto('/projects/BLDR/issue/BLDR-1');
+  const opened = panel(page);
+  const editor = await openEditor(opened, 'Plain text');
+  const toolbar = opened.getByRole('toolbar', { name: 'Formatting' });
+  await toolbar.getByRole('button', { name: 'Link' }).click();
+  const address = page.getByLabel('Link address');
+  await expect(address).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(address).toHaveCount(0);
+  await expect(editor).toBeVisible();
+  await toolbar.getByRole('button', { name: 'Heading' }).click();
+  const headingTwo = page.getByRole('menuitemradio', { name: 'Heading 2' });
+  await expect(headingTwo).toBeVisible();
+  await headingTwo.focus();
+  await page.keyboard.press('Escape');
+  await expect(headingTwo).toHaveCount(0);
+  await expect(editor).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('moves through the formatting bar with arrow keys and keeps issue shortcuts out while it has focus', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createIssue(page, 'BLDR', 'Push', 'In progress', 'Plain text');
+  await page.goto('/projects/BLDR/issue/BLDR-1');
+  const opened = panel(page);
+  const editor = await openEditor(opened, 'Plain text');
+  const toolbar = opened.getByRole('toolbar', { name: 'Formatting' });
+  const heading = toolbar.getByRole('button', { name: 'Heading' });
+  const bold = toolbar.getByRole('button', { name: 'Bold' });
+  const last = toolbar.getByRole('button', { name: 'Code block' });
+  await heading.focus();
+  await expect(heading).toHaveAttribute('tabindex', '0');
+  await expect(bold).toHaveAttribute('tabindex', '-1');
+  await page.keyboard.press('ArrowRight');
+  await expect(bold).toBeFocused();
+  await expect(bold).toHaveAttribute('tabindex', '0');
+  await expect(heading).toHaveAttribute('tabindex', '-1');
+  await page.keyboard.press('End');
+  await expect(last).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(heading).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(last).toBeFocused();
+
+  for (const key of ['j', 'k', 's', 'ArrowUp', 'ArrowDown', 'u', 'i', 'b', '.']) await page.keyboard.press(key);
+  await expect(last).toBeFocused();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByText('Link copied')).toHaveCount(0);
+  await expect(editor).toBeVisible();
+  await expectAccessible(page);
 });

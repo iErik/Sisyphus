@@ -1,6 +1,6 @@
 import type { GfmFormat } from '@milkdown/kit/preset/gfm';
 import { DropdownMenu, Popover } from 'radix-ui';
-import { useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react';
 import { toSafeAddress } from '../../../../utils/safe-address.ts';
 import { Button } from '../../../Button/Button.tsx';
 import { FieldNote } from '../../../FieldNote/FieldNote.tsx';
@@ -18,6 +18,7 @@ export type FormatCommand =
   | 'codeBlock';
 
 type HeadingLevel = 1 | 2 | 3;
+type ToolbarControl = 'heading' | 'link' | FormatCommand;
 
 interface FormattingBarProps {
   format: GfmFormat;
@@ -61,8 +62,14 @@ const HEADINGS: Array<{ level: HeadingLevel | null; label: string }> = [
 ];
 
 /** The formatting controls above the rich editor, with headings and link editing. */
-export function FormattingBar({ format, isDisabled, onFocusEditor, onHeading, onCommand, onSetLink, onRemoveLink }: FormattingBarProps) {
+export function FormattingBar(props: FormattingBarProps) {
+  // A change to disabled starts with fresh controls, closing any open menu or popover.
+  return <FormattingBarContent key={props.isDisabled ? 'disabled' : 'enabled'} {...props} />;
+}
+
+function FormattingBarContent({ format, isDisabled, onFocusEditor, onHeading, onCommand, onSetLink, onRemoveLink }: FormattingBarProps) {
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const [tabStop, setTabStop] = useState<ToolbarControl>('heading');
   const [headingOpen, setHeadingOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [portalContainer, setPortalContainer] = useState<HTMLElement>(() => document.body);
@@ -93,6 +100,7 @@ export function FormattingBar({ format, isDisabled, onFocusEditor, onHeading, on
   };
 
   const changeLinkOpen = (opens: boolean) => {
+    if (opens && isDisabled) return;
     if (opens) {
       setPortalContainer(findPortalContainer());
       setLinkValue(format.link?.href ?? '');
@@ -103,6 +111,7 @@ export function FormattingBar({ format, isDisabled, onFocusEditor, onHeading, on
 
   const submitLink = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isDisabled) return;
     const address = toSafeAddress(linkValue.trim());
     if (!address) {
       setLinkError('Use an http, https or mailto address.');
@@ -115,9 +124,40 @@ export function FormattingBar({ format, isDisabled, onFocusEditor, onHeading, on
   };
 
   const removeLink = () => {
+    if (isDisabled) return;
     restoreEditorRef.current = true;
     setLinkOpen(false);
     onRemoveLink();
+  };
+
+  const onToolbarKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.target as Node)) return;
+    const { key } = event;
+    if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
+    const controls = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+    const current = document.activeElement instanceof HTMLButtonElement ? controls.indexOf(document.activeElement) : -1;
+    if (current === -1) return;
+    const next = key === 'Home'
+      ? 0
+      : key === 'End'
+        ? controls.length - 1
+        : (current + (key === 'ArrowLeft' ? -1 : 1) + controls.length) % controls.length;
+    event.preventDefault();
+    controls[next]?.focus();
+  };
+
+  const chooseHeading = (value: string) => {
+    if (value === 'paragraph') {
+      restoreEditorAfterHeadingRef.current = true;
+      setHeadingOpen(false);
+      onHeading(null);
+      return;
+    }
+    const match = /^heading-([123])$/.exec(value);
+    if (!match) return;
+    restoreEditorAfterHeadingRef.current = true;
+    setHeadingOpen(false);
+    onHeading(Number(match[1]) as HeadingLevel);
   };
 
   const formatButton = (command: FormatCommand) => {
@@ -130,6 +170,8 @@ export function FormattingBar({ format, isDisabled, onFocusEditor, onHeading, on
         aria-label={entry.label}
         aria-pressed={active[entry.command]}
         disabled={isDisabled}
+        tabIndex={tabStop === entry.command ? 0 : -1}
+        onFocus={() => { setTabStop(entry.command); }}
         onMouseDown={(event) => { event.preventDefault(); }}
         onClick={() => { press(entry.command); }}
         className={buttonClass(active[entry.command], isDisabled)}
@@ -140,15 +182,20 @@ export function FormattingBar({ format, isDisabled, onFocusEditor, onHeading, on
     );
   };
 
-  const headingValue = format.headingLevel === 1 || format.headingLevel === 2 || format.headingLevel === 3 ? format.headingLevel : undefined;
+  const headingValue = format.block === 'paragraph'
+    ? 'paragraph'
+    : format.headingLevel !== null
+      ? `heading-${format.headingLevel.toString()}`
+      : 'none';
+  const extraHeading = format.headingLevel !== null && format.headingLevel > 3 ? format.headingLevel : undefined;
 
   return (
-    <div ref={toolbarRef} role="toolbar" aria-label="Formatting" className="flex min-w-0 items-center overflow-x-auto px-1 py-2 scrollbar-quiet">
+    <div ref={toolbarRef} role="toolbar" aria-label="Formatting" className="flex min-w-0 items-center overflow-x-auto px-1 py-2 scrollbar-quiet" onKeyDown={onToolbarKeyDown}>
       <DropdownMenu.Root
         modal={false}
         open={headingOpen}
         onOpenChange={(opens) => {
-          if (isDisabled) return;
+          if (opens && isDisabled) return;
           if (opens) setPortalContainer(findPortalContainer());
           setHeadingOpen(opens);
         }}
@@ -159,6 +206,8 @@ export function FormattingBar({ format, isDisabled, onFocusEditor, onHeading, on
             aria-label="Heading"
             aria-pressed={headingActive}
             disabled={isDisabled}
+            tabIndex={tabStop === 'heading' ? 0 : -1}
+            onFocus={() => { setTabStop('heading'); }}
             className={buttonClass(headingActive, isDisabled)}
           >
             <ToolbarIcon kind="heading" />
@@ -178,23 +227,32 @@ export function FormattingBar({ format, isDisabled, onFocusEditor, onHeading, on
             }}
             className="z-10 grid w-48 gap-0.5 rounded-[20px] glass-menu p-2 outline-none"
           >
-            {HEADINGS.map(({ level, label }) => {
-              const isCurrent = level === null ? format.headingLevel === null : headingValue === level;
-              return (
-                <DropdownMenu.Item
+            <DropdownMenu.RadioGroup value={headingValue} onValueChange={chooseHeading} className="grid gap-0.5">
+              {HEADINGS.map(({ level, label }) => (
+                <DropdownMenu.RadioItem
                   key={label}
-                  onSelect={() => {
-                    restoreEditorAfterHeadingRef.current = true;
-                    setHeadingOpen(false);
-                    onHeading(level);
-                  }}
-                  className="flex h-9 items-center justify-between rounded-[12px] px-2.5 text-sm outline-none data-highlighted:bg-menu-highlight"
+                  value={level === null ? 'paragraph' : `heading-${level.toString()}`}
+                  className="flex h-9 items-center justify-between rounded-[12px] px-2.5 text-sm outline-none data-highlighted:bg-menu-highlight data-disabled:text-disabled"
                 >
                   <span>{label}</span>
-                  {isCurrent && <Icon name="check" />}
-                </DropdownMenu.Item>
-              );
-            })}
+                  <DropdownMenu.ItemIndicator>
+                    <Icon name="check" />
+                  </DropdownMenu.ItemIndicator>
+                </DropdownMenu.RadioItem>
+              ))}
+              {extraHeading !== undefined && (
+                <DropdownMenu.RadioItem
+                  value={`heading-${extraHeading.toString()}`}
+                  disabled
+                  className="flex h-9 items-center justify-between rounded-[12px] px-2.5 text-sm outline-none data-highlighted:bg-menu-highlight data-disabled:text-disabled"
+                >
+                  <span>Heading {extraHeading}</span>
+                  <DropdownMenu.ItemIndicator>
+                    <Icon name="check" />
+                  </DropdownMenu.ItemIndicator>
+                </DropdownMenu.RadioItem>
+              )}
+            </DropdownMenu.RadioGroup>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
@@ -207,6 +265,8 @@ export function FormattingBar({ format, isDisabled, onFocusEditor, onHeading, on
             aria-label="Link"
             aria-pressed={linkActive}
             disabled={isDisabled}
+            tabIndex={tabStop === 'link' ? 0 : -1}
+            onFocus={() => { setTabStop('link'); }}
             className={buttonClass(linkActive, isDisabled)}
           >
             <ToolbarIcon kind="link" />
@@ -232,6 +292,10 @@ export function FormattingBar({ format, isDisabled, onFocusEditor, onHeading, on
               }
             }}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) {
+                if (event.key === 'Enter') event.preventDefault();
+                return;
+              }
               if (event.key === 'Escape') {
                 event.preventDefault();
                 event.stopPropagation();
@@ -253,6 +317,7 @@ export function FormattingBar({ format, isDisabled, onFocusEditor, onHeading, on
                   aria-invalid={linkError !== undefined}
                   aria-describedby={linkError ? errorId : undefined}
                   placeholder="https://example.com"
+                  disabled={isDisabled}
                   value={linkValue}
                   onChange={(event) => {
                     setLinkValue(event.target.value);
@@ -264,11 +329,11 @@ export function FormattingBar({ format, isDisabled, onFocusEditor, onHeading, on
               </div>
               <div className="flex items-center justify-between gap-2">
                 {format.link ? (
-                  <Button look="secondary" onClick={removeLink}>Remove link</Button>
+                  <Button look="secondary" disabled={isDisabled} onClick={removeLink}>Remove link</Button>
                 ) : <span />}
                 <div className="flex items-center gap-2">
-                  <Button look="secondary" onClick={() => { setLinkOpen(false); }}>Cancel</Button>
-                  <Button look="main" type="submit">{format.link ? 'Update link' : 'Add link'}</Button>
+                  <Button look="secondary" disabled={isDisabled} onClick={() => { setLinkOpen(false); }}>Cancel</Button>
+                  <Button look="main" type="submit" disabled={isDisabled}>{format.link ? 'Update link' : 'Add link'}</Button>
                 </div>
               </div>
             </form>
