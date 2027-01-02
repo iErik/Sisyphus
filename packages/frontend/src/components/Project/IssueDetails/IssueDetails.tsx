@@ -1,30 +1,147 @@
-import type { UseQueryResult } from '@tanstack/react-query';
-import type { KnownIssue } from '../../../utils/issue.ts';
+import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useState } from 'react';
+import { RequestError, useApi } from '../../../utils/api.ts';
+import { useDescriptionDraft, useDescriptionDrafts } from '../../../utils/description-drafts.ts';
+import { changeIssueDescription, type KnownIssue } from '../../../utils/issue.ts';
 import { Avatar } from '../../Avatar/Avatar.tsx';
 import { Button } from '../../Button/Button.tsx';
+import { Icon } from '../../Icon/Icon.tsx';
 import { LoadStatus } from '../../LoadStatus/LoadStatus.tsx';
+import { DescriptionEditor } from '../DescriptionEditor/DescriptionEditor.tsx';
 import { Markdown } from '../Markdown/Markdown.tsx';
 import { PriorityIcon } from '../PriorityIcon/PriorityIcon.tsx';
 import { StatusDot } from '../StatusDot/StatusDot.tsx';
 
 interface IssuePartProps {
+  id: string;
   issue: KnownIssue | undefined;
   query: UseQueryResult;
   isLost: boolean;
+  isArchived?: boolean;
+  /** Whether this surface is the one showing the editor, such as the panel behind the large window. */
+  isActive?: boolean;
+  onUnreachable?: () => void;
 }
 
-/** The description of an issue, with its loading, failed and unreachable states. */
-export function IssueDescription({ issue, query, isLost }: IssuePartProps) {
+/** The description of an issue, with its loading, failed, unreachable and editing states. */
+export function IssueDescription({
+  id,
+  issue,
+  query,
+  isLost,
+  isArchived = false,
+  isActive = true,
+  onUnreachable,
+}: IssuePartProps) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const drafts = useDescriptionDrafts();
+  const draft = useDescriptionDraft(id);
+  const [isEditing, setIsEditing] = useState(() => drafts.get(id) !== undefined);
+  const [start, setStart] = useState<{ text: string; version: number }>();
+  const hasDescription = issue !== undefined && typeof issue.description === 'string';
+  const canStart = isActive
+    && !isArchived
+    && !isLost
+    && issue !== undefined
+    && typeof issue.description === 'string'
+    && typeof issue.descriptionVersion === 'number';
+  const savedText = issue?.description ?? '';
+  const initialText = draft?.text ?? start?.text ?? savedText;
+  const baseVersion = drafts.get(id)?.descriptionVersion
+    ?? start?.version
+    ?? (typeof issue?.descriptionVersion === 'number' ? issue.descriptionVersion : undefined);
+  const showEditor = isActive && !isArchived && isEditing && baseVersion !== undefined;
+
+  const startEdit = () => {
+    if (!isActive || isArchived || isLost) return;
+    if (issue === undefined || typeof issue.description !== 'string' || typeof issue.descriptionVersion !== 'number') return;
+    setStart({ text: issue.description, version: issue.descriptionVersion });
+    setIsEditing(true);
+  };
+  const versionForDraft = () => drafts.get(id)?.descriptionVersion
+    ?? start?.version
+    ?? (typeof issue?.descriptionVersion === 'number' ? issue.descriptionVersion : undefined);
+  const remember = (text: string) => {
+    const version = versionForDraft();
+    if (version === undefined) return;
+    if (issue !== undefined && text === issue.description) drafts.delete(id);
+    else drafts.set(id, { text, descriptionVersion: version });
+  };
+  const save = async (text: string) => {
+    const version = versionForDraft();
+    if (version === undefined) throw new Error('The description can’t be saved yet.');
+    try {
+      await changeIssueDescription(api, queryClient, id, text, version);
+    } catch (error) {
+      if (error instanceof RequestError && error.failure === 'unreachable') onUnreachable?.();
+      throw error;
+    }
+    drafts.delete(id);
+    setStart(undefined);
+    setIsEditing(false);
+  };
+  const close = () => {
+    setStart(undefined);
+    setIsEditing(false);
+  };
+  const cancel = () => {
+    drafts.delete(id);
+    setStart(undefined);
+    setIsEditing(false);
+  };
+
   return (
     <>
-      {issue?.description && <Markdown text={issue.description} placeholder={<DescriptionPlaceholder />} />}
-      {isLost && query.data === undefined && (
-        <p className="text-muted">
-          {issue ? 'The description' : 'This issue'} isn’t loaded yet. It appears here as soon as the server can be reached.
-        </p>
+      {showEditor ? (
+        <DescriptionEditor
+          initialText={initialText}
+          savedText={savedText}
+          isDisabled={isLost || isArchived}
+          onChange={remember}
+          onSave={save}
+          onClose={close}
+          onCancel={cancel}
+        />
+      ) : (
+        <>
+          {hasDescription && (
+            <div className="group/description relative">
+              {issue.description ? (
+                <>
+                  <Markdown text={issue.description} placeholder={<DescriptionPlaceholder />} />
+                  {canStart && (
+                    <button
+                      type="button"
+                      onClick={startEdit}
+                      className="glass absolute -top-1 right-0 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs opacity-0 transition-opacity outline-primary group-hover/description:opacity-100 group-focus-within/description:opacity-100 focus-visible:opacity-100 focus-visible:outline-2"
+                    >
+                      <Icon name="edit" />
+                      Edit description
+                    </button>
+                  )}
+                </>
+              ) : canStart ? (
+                <button
+                  type="button"
+                  onClick={startEdit}
+                  className="inline-flex w-fit items-center gap-1.5 rounded-full py-1 text-sm text-muted outline-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  <Icon name="edit" />
+                  Add a description
+                </button>
+              ) : null}
+            </div>
+          )}
+          {isLost && query.data === undefined && (
+            <p className="text-muted">
+              {issue ? 'The description' : 'This issue'} isn’t loaded yet. It appears here as soon as the server can be reached.
+            </p>
+          )}
+          {!isLost && <LoadStatus query={query} loading="Loading the issue…" isLoadingHidden />}
+          {!isLost && query.data === undefined && query.isFetching && <DescriptionPlaceholder />}
+        </>
       )}
-      {!isLost && <LoadStatus query={query} loading="Loading the issue…" isLoadingHidden />}
-      {!isLost && query.data === undefined && query.isFetching && <DescriptionPlaceholder />}
     </>
   );
 }

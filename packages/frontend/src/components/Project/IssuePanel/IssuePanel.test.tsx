@@ -176,7 +176,7 @@ test('says why an issue failed to load, and can try again', async () => {
   open('/projects/BLDR/issue/BLDR-1', answers, '2027-01-31T12:00:00.000Z');
   const opened = within(await panel());
   expect((await opened.findByRole('alert')).textContent).toContain('Refused');
-  answers['Issue'] = () => Promise.resolve(Response.json({ data: { issue: { ...first, description: '', status: TODO } } }));
+  answers['Issue'] = () => Promise.resolve(Response.json({ data: { issue: { ...first, description: '', descriptionVersion: 1, status: TODO } } }));
   fireEvent.click(opened.getByRole('button', { name: 'Try again' }));
   await waitFor(() => {
     expect(opened.getByRole('status').textContent).toBe('');

@@ -202,12 +202,23 @@ export type InvitesQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type InvitesQuery = { invites: Array<{ id: string, note: string | null, role: Role, expiresAt: string }> };
 
+export type IssueFieldsFragment = { id: string, title: string, description: string, descriptionVersion: number, priority: Priority, assignee: { name: string, email: string } | null, status: { name: string, color: StatusColor, category: StatusCategory } };
+
 export type IssueQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type IssueQuery = { issue: { id: string, title: string, description: string, priority: Priority, assignee: { name: string, email: string } | null, status: { name: string, color: StatusColor, category: StatusCategory } } };
+export type IssueQuery = { issue: { id: string, title: string, description: string, descriptionVersion: number, priority: Priority, assignee: { name: string, email: string } | null, status: { name: string, color: StatusColor, category: StatusCategory } } };
+
+export type ChangeIssueDescriptionMutationVariables = Exact<{
+  id: string | number;
+  description: string;
+  descriptionVersion: number;
+}>;
+
+
+export type ChangeIssueDescriptionMutation = { changeIssue: { id: string, title: string, description: string, descriptionVersion: number, priority: Priority, assignee: { name: string, email: string } | null, status: { name: string, color: StatusColor, category: StatusCategory } } };
 
 export type IssuePartFragment = { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, assignee: { name: string, email: string } | null }> };
 
@@ -315,6 +326,24 @@ export class TypedDocumentString<TResult, TVariables>
     return this.value;
   }
 }
+export const IssueFieldsFragmentDoc = new TypedDocumentString(`
+    fragment IssueFields on Issue {
+  id
+  title
+  description
+  descriptionVersion
+  priority
+  assignee {
+    name
+    email
+  }
+  status {
+    name
+    color
+    category
+  }
+}
+    `, {"fragmentName":"IssueFields"}) as unknown as TypedDocumentString<IssueFieldsFragment, unknown>;
 export const IssuePartFragmentDoc = new TypedDocumentString(`
     fragment IssuePart on IssuePart {
   issues {
@@ -659,22 +688,51 @@ export const InvitesDocument = new TypedDocumentString(`
 export const IssueDocument = new TypedDocumentString(`
     query Issue($id: ID!) {
   issue(id: $id) {
-    id
-    title
-    description
-    priority
-    assignee {
-      name
-      email
-    }
-    status {
-      name
-      color
-      category
-    }
+    ...IssueFields
   }
 }
-    `) as unknown as TypedDocumentString<IssueQuery, IssueQueryVariables>;
+    fragment IssueFields on Issue {
+  id
+  title
+  description
+  descriptionVersion
+  priority
+  assignee {
+    name
+    email
+  }
+  status {
+    name
+    color
+    category
+  }
+}`) as unknown as TypedDocumentString<IssueQuery, IssueQueryVariables>;
+export const ChangeIssueDescriptionDocument = new TypedDocumentString(`
+    mutation ChangeIssueDescription($id: ID!, $description: String!, $descriptionVersion: Int!) {
+  changeIssue(
+    id: $id
+    description: $description
+    descriptionVersion: $descriptionVersion
+  ) {
+    ...IssueFields
+  }
+}
+    fragment IssueFields on Issue {
+  id
+  title
+  description
+  descriptionVersion
+  priority
+  assignee {
+    name
+    email
+  }
+  status {
+    name
+    color
+    category
+  }
+}`) as unknown as TypedDocumentString<ChangeIssueDescriptionMutation, ChangeIssueDescriptionMutationVariables>;
 export const ProjectIssuesDocument = new TypedDocumentString(`
     query ProjectIssues($prefix: String!) {
   project(prefix: $prefix) {

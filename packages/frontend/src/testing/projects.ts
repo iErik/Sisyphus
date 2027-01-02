@@ -19,7 +19,7 @@ export function answerProjects(fetchMock: Mock<typeof fetch>, projects: Project[
     const answer = project && { ...project, statuses: statuses.map((status) => partOf(status)) };
     if (name === 'Issue') {
       const { id } = variables as { id: string };
-      const all = statuses.flatMap((status) => status.issues.map((one) => ({ description: `About ${one.title}`, ...one, status })));
+      const all = statuses.flatMap((status) => status.issues.map((one) => ({ description: `About ${one.title}`, descriptionVersion: 1, ...one, status })));
       const issue = all.find((one) => one.id === id);
       return Promise.resolve(Response.json(issue ? { data: { issue } } : NOT_FOUND));
     }

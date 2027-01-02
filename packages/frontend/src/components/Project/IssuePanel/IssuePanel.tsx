@@ -15,14 +15,18 @@ interface IssuePanelProps {
   query: UseQueryResult;
   /** Whether the server can't be reached, which the page says. */
   isLost: boolean;
+  isArchived: boolean;
+  /** Whether this panel is the one showing the editor, rather than behind the large window. */
+  isActive: boolean;
   /** What it's next to, such as “list”. */
   viewName: string;
   onExpand: () => void;
   onClose: () => void;
+  onUnreachable: () => void;
 }
 
 /** One issue, next to any view. Escape closes it, wherever the focus is. */
-export function IssuePanel({ id, issue, query, isLost, viewName, onExpand, onClose }: IssuePanelProps) {
+export function IssuePanel({ id, issue, query, isLost, isArchived, isActive, viewName, onExpand, onClose, onUnreachable }: IssuePanelProps) {
   const isMissing = query.error instanceof RequestError && query.error.code === 'NOT_FOUND';
   const shown = isMissing ? undefined : issue;
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
@@ -77,7 +81,16 @@ export function IssuePanel({ id, issue, query, isLost, viewName, onExpand, onClo
             className="min-h-0 flex-1 overflow-y-auto rounded-b-[28px] px-6 pb-6 -outline-offset-2 outline-primary scrollbar-quiet focus-visible:outline-2"
           >
             {shown && <IssueProperties issue={shown} />}
-            <IssueDescription issue={shown} query={query} isLost={isLost} />
+            <IssueDescription
+              key={`${id}-${isActive ? 'active' : 'hidden'}`}
+              id={id}
+              issue={shown}
+              query={query}
+              isLost={isLost}
+              isArchived={isArchived}
+              isActive={isActive}
+              onUnreachable={onUnreachable}
+            />
           </div>
         </>
       )}

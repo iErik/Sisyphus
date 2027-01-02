@@ -15,6 +15,7 @@ interface LargeWindowProps {
   query: UseQueryResult;
   /** Whether the server can't be reached, which the page says. */
   isLost: boolean;
+  isArchived: boolean;
   /** What it's over, such as “list”. */
   viewName: string;
   previousId: string | undefined;
@@ -24,6 +25,7 @@ interface LargeWindowProps {
   /** Goes back to the panel, adding no step to the browser's history. */
   onCollapse: () => void;
   onClose: () => void;
+  onUnreachable: () => void;
 }
 
 /**
@@ -35,6 +37,7 @@ export function LargeWindow({
   issue,
   query,
   isLost,
+  isArchived,
   viewName,
   previousId,
   nextId,
@@ -42,6 +45,7 @@ export function LargeWindow({
   onNext,
   onCollapse,
   onClose,
+  onUnreachable,
 }: LargeWindowProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const { setIssueWindow } = useIssueMenu();
@@ -105,7 +109,14 @@ export function LargeWindow({
           >
             <div className="grid grid-cols-[minmax(0,1fr)_17.5rem] gap-12">
               <div className="min-w-0">
-                <IssueDescription issue={shown} query={query} isLost={isLost} />
+                <IssueDescription
+                  id={id}
+                  issue={shown}
+                  query={query}
+                  isLost={isLost}
+                  isArchived={isArchived}
+                  onUnreachable={onUnreachable}
+                />
               </div>
               {shown && (
                 <aside className="min-w-0">

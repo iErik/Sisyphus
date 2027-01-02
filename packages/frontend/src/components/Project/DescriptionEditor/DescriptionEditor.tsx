@@ -14,6 +14,8 @@ const PROBLEM = `Use up to ${ISSUE_LIMITS.description.max.toLocaleString('en-US'
 export interface DescriptionEditorProps {
   /** The description or unsaved draft to start from. It is read once when the editor opens. */
   initialText: string;
+  /** The text saved on the server, when `initialText` is an unsaved draft. Defaults to `initialText`. */
+  savedText?: string;
   /** Nothing can be edited or saved, such as in an archived project or without a connection. */
   isDisabled?: boolean;
   /** Called with every change, so that the parent can keep unsaved text. */
@@ -27,7 +29,7 @@ export interface DescriptionEditorProps {
 }
 
 /** Edits a description in Markdown. Milkdown and its safety check load only when this mounts. */
-export function DescriptionEditor({ initialText, isDisabled = false, onChange, onSave, onClose, onCancel }: DescriptionEditorProps) {
+export function DescriptionEditor({ initialText, savedText = initialText, isDisabled = false, onChange, onSave, onClose, onCancel }: DescriptionEditorProps) {
   const [startingText] = useState(initialText);
   const [text, setText] = useState(initialText);
   const [loaded, setLoaded] = useState<Loaded>('loading');
@@ -58,7 +60,7 @@ export function DescriptionEditor({ initialText, isDisabled = false, onChange, o
     setError(undefined);
     onChange?.(value);
   };
-  const isChanged = text !== startingText;
+  const isChanged = text !== savedText;
   const problem = issueDetails.shape.description.safeParse(text).success ? undefined : PROBLEM;
   const isLocked = isDisabled || isSaving;
   const canSave = isChanged && !isLocked && problem === undefined;
