@@ -52,7 +52,8 @@ export function ProjectPage() {
   const order = issueOrder(issues.data?.statuses ?? [], view, isCollapsed);
   const previousId = neighborOf(order, id, -1);
   const nextId = neighborOf(order, id, 1);
-  const openIssue = id === undefined ? undefined : issue.data ?? findListed(issues.data?.statuses ?? [], id);
+  const missing = issue.error instanceof RequestError && issue.error.code === 'NOT_FOUND';
+  const openIssue = id === undefined || missing ? undefined : issue.data ?? findListed(issues.data?.statuses ?? [], id);
   const showIssue = (target: string, expanded: boolean) => {
     void navigate({
       to: '/projects/$prefix/issue/$id',

@@ -59,6 +59,7 @@
   --color-menu: #111117f0;
   --color-toast: #23232b;
   --color-toast-line: #ffffff1f;
+  --color-toast-shadow: #00000099;
   --color-tooltip: #1b1b22f5;
   --color-tooltip-shadow: #00000066;
   --color-issue-link: #23232b;
@@ -240,7 +241,7 @@
   --shadow-main-button-hovered: inset 0 0 8px var(--color-main-button-shade), 0 0 24px var(--color-main-button-glow-hovered);
   --shadow-solid-card: 0 20px 60px var(--color-solid-card-shadow);
   --shadow-menu: 0 24px 60px var(--color-shadow);
-  --shadow-toast: 0 12px 16px #00000099;
+  --shadow-toast: 0 12px 16px var(--color-toast-shadow);
   --shadow-tooltip: 0 3px 10px var(--color-tooltip-shadow);
   --shadow-window: 0 30px 90px var(--color-shadow);
 }

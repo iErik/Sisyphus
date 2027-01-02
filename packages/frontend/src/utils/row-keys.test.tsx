@@ -191,8 +191,7 @@ test.each(['j', 'k'])('goes to the open row with %s if it’s alone in its colum
 
 test('lets issue keys through inside the large issue window, but not other windows', () => {
   const key = new KeyboardEvent('keydown', { key: '.' });
-  const issueWindow = document.createElement('dialog');
-  issueWindow.open = true;
+  const issueWindow = Object.assign(document.createElement('dialog'), { open: true });
   issueWindow.setAttribute('data-issue-window', '');
   document.body.append(issueWindow);
   expect([isFree(key), isFree(key, { allowIssueWindow: true })]).toEqual([false, true]);

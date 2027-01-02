@@ -38,10 +38,16 @@ export const menuButton = (page: Page, { name }: typeof ADA) =>
 
 /** Sends what a page of the app would send, and returns the answer. */
 export async function post(page: Page, path: string, data: object): Promise<unknown> {
-  const { origin } = new URL(page.url());
-  const answer = await page.request.post(path, { data, headers: { origin } });
-  expect(answer.ok()).toBe(true);
-  return answer.json();
+  const answer = await page.evaluate(async ({ path, data }) => {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    return { ok: response.ok, body: (await response.json()) as unknown };
+  }, { path, data });
+  expect(answer.ok).toBe(true);
+  return answer.body;
 }
 
 /** Creates an invite for a member, as the admin who is signed in, and returns its link. */

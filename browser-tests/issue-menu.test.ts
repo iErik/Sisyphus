@@ -17,19 +17,6 @@ async function pasted(page: Page): Promise<string> {
   return text;
 }
 
-/** Makes Boulder and its first issue from inside the page, for names Node doesn't resolve. */
-async function addBoulderInPage(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    const post = async (query: string, variables: object) => {
-      const response = await fetch('/graphql', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query, variables }) });
-      const answer = (await response.json()) as { errors?: unknown[] };
-      if (!response.ok || answer.errors) throw new Error(JSON.stringify(answer));
-    };
-    await post('mutation ($name: String!, $prefix: String!) { createProject(name: $name, prefix: $prefix, color: GREEN) { id } }', { name: 'Boulder', prefix: 'BLDR' });
-    await post('mutation ($project: String!, $title: String!) { createIssue(project: $project, title: $title) { id } }', { project: 'BLDR', title: 'Push the boulder' });
-  });
-}
-
 test('opens the issue menu from the panel, rows and the large window, with the mouse and keyboard', async ({ page }) => {
   await createAccount(page);
   await createProject(page, 'Boulder', 'BLDR');
@@ -72,6 +59,11 @@ test('opens the issue menu from the panel, rows and the large window, with the m
   await expect(dialog.getByRole('heading', { name: 'Push the boulder' })).toBeVisible();
   await page.keyboard.press('.');
   await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('.');
+  await expect(page.getByRole('menu')).toBeVisible();
   await page.getByRole('menuitem', { name: /Copy link/ }).press('Enter');
   await expect(dialog.getByText('Link copied')).toBeVisible();
   expect(await pasted(page)).toBe(`${origin}/projects/BLDR/issue/BLDR-1`);
@@ -84,7 +76,8 @@ for (const hostname of ['127.0.0.1', 'sisyphus.test']) {
 
     test('copies an issue’s link, including on plain HTTP, and says when it fails', async ({ page }) => {
       await createAccount(page);
-      await addBoulderInPage(page);
+      await createProject(page, 'Boulder', 'BLDR');
+      await createIssue(page, 'BLDR', 'Push the boulder');
       await page.goto('/projects/BLDR/issue/BLDR-1');
       await expect(page.getByRole('region', { name: 'Issue BLDR-1' }).getByRole('heading', { name: 'Push the boulder' })).toBeVisible();
       expect(await page.evaluate(() => isSecureContext)).toBe(hostname === '127.0.0.1');
