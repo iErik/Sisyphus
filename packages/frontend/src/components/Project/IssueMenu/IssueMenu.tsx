@@ -20,7 +20,6 @@ const COPY_ACTIONS = [
 ] as const;
 type CopyAction = (typeof COPY_ACTIONS)[number];
 const IssueMenuContext = createContext<MenuValue | undefined>(undefined);
-
 /** Provides the issue menu, its copy actions and the short message to the project's page. */
 export function IssueMenuProvider({ prefix, issues, openIssue, children }: { prefix: string; issues: StatusWithIssues[]; openIssue: IssueTarget | undefined; children: ReactNode }) {
   const api = useApi();
