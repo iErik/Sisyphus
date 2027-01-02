@@ -8,7 +8,7 @@ export function useSignOut(onSignOut: () => void) {
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationKey: SIGN_OUT_KEY,
-    mutationFn: () => endSession(api),
+    mutationFn: () => endSession(api, queryClient),
     onSuccess: onSignOut,
   });
   return {

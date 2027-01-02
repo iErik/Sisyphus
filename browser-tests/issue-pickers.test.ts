@@ -129,3 +129,107 @@ test('disables the pickers while the server is away', async ({ page }) => {
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(statusTrigger(opened, 'In progress')).toBeEnabled({ timeout: 15_000 });
 });
+
+const LONG_REASON =
+  'The project is archived, so this change and every later change to its issues are refused until an admin restores it. Please ask an admin to restore the project and then try again.';
+
+test('shows a long reason in full at 960 and restores focus after closing the notice', async ({ page }) => {
+  const held = Promise.withResolvers<undefined>();
+  let calls = 0;
+  await page.route('**/graphql', async (route) => {
+    const body = route.request().postData() ?? '';
+    if (!body.includes('ChangeIssue(')) return route.continue();
+    calls += 1;
+    if (calls === 1) {
+      await held.promise;
+      return route.fulfill({ json: { errors: [{ message: LONG_REASON, extensions: { code: 'PROJECT_ARCHIVED' } }] } });
+    }
+    return route.continue();
+  });
+
+  await page.setViewportSize({ width: 960, height: 640 });
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createIssue(page, 'BLDR', 'Push', 'In progress');
+  await page.goto('/projects/BLDR/issue/BLDR-1?expanded=true');
+  const opened = dialog(page);
+  const trigger = statusTrigger(opened, 'In progress');
+  await expect(trigger).toBeVisible();
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const field = page.getByRole('combobox', { name: 'Change status' });
+  await expect(field).toBeFocused();
+  await page.keyboard.type('Done');
+  await page.keyboard.press('Enter');
+  await expect(statusTrigger(opened, 'Done')).toBeFocused();
+  held.resolve(undefined);
+
+  const notice = opened.getByRole('alert');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText(LONG_REASON);
+  await expect(notice).toBeInViewport();
+  const reason = notice.getByText(LONG_REASON);
+  const metrics = await reason.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+      height: element.getBoundingClientRect().height,
+      textOverflow: style.textOverflow,
+      whiteSpace: style.whiteSpace,
+    };
+  });
+  expect(metrics.textOverflow).not.toBe('ellipsis');
+  expect(metrics.whiteSpace).not.toBe('nowrap');
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
+  expect(metrics.height).toBeGreaterThan(30);
+  const titleStyle = await notice.locator('p').first().evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { textOverflow: style.textOverflow, whiteSpace: style.whiteSpace };
+  });
+  expect(titleStyle.textOverflow).not.toBe('ellipsis');
+  expect(titleStyle.whiteSpace).not.toBe('nowrap');
+  expect(await page.locator('html').evaluate(overflow)).toBe(0);
+  await expectAccessible(page);
+  await expectReadable(page);
+
+  await notice.getByRole('button', { name: 'Close' }).click();
+  await expect(notice).toBeHidden();
+  await expect(statusTrigger(opened, 'In progress')).toBeFocused();
+});
+
+test('restores focus after trying a failed change again', async ({ page }) => {
+  const held = Promise.withResolvers<undefined>();
+  let calls = 0;
+  await page.route('**/graphql', async (route) => {
+    const body = route.request().postData() ?? '';
+    if (!body.includes('ChangeIssue(')) return route.continue();
+    calls += 1;
+    if (calls === 1) {
+      await held.promise;
+      return route.fulfill({ json: internalServerError });
+    }
+    return route.continue();
+  });
+
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createIssue(page, 'BLDR', 'Push', 'In progress');
+  await page.goto('/projects/BLDR/issue/BLDR-1?expanded=true');
+  const opened = dialog(page);
+  const trigger = statusTrigger(opened, 'In progress');
+  await expect(trigger).toBeVisible();
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Done');
+  await page.keyboard.press('Enter');
+  await expect(statusTrigger(opened, 'Done')).toBeFocused();
+  held.resolve(undefined);
+
+  const notice = opened.getByRole('alert');
+  await expect(notice).toBeVisible();
+  await notice.getByRole('button', { name: 'Try again' }).click();
+  await expect(notice).toBeHidden();
+  await expect(statusTrigger(opened, 'Done')).toBeVisible();
+  await expect(statusTrigger(opened, 'Done')).toBeFocused();
+});
