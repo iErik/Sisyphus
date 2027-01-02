@@ -118,6 +118,11 @@ builder.objectFields(Status, (t) => ({
         description: `How many issues to get, from 1 to ${MAX_PART_SIZE.toString()}. Defaults to ${PART_SIZE.toString()}.`,
       }),
     },
+    // A part of 500 costs ten times a default part, so the cost limit bounds how many issues a query returns.
+    complexity: (args) => ({
+      field: 1,
+      multiplier: Math.max(1, Math.min(MAX_PART_SIZE, args.first ?? PART_SIZE) / PART_SIZE),
+    }),
     // Loads together only what has the same arguments.
     byPath: true,
     load: (ids: string[], { database, account }, { after, first }) => listIssues(database, account, ids, after, first),

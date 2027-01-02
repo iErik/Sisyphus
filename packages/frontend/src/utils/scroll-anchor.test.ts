@@ -1,5 +1,12 @@
-import { expect, test } from 'vitest';
-import { findAnchor, restoreAnchor } from './scroll-anchor.ts';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { createElement, useRef } from 'react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { findAnchor, restoreAnchor, useScrollAnchor } from './scroll-anchor.ts';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const SCROLLER_TOP = 100;
 const SCROLLER_HEIGHT = 200;
@@ -14,6 +21,7 @@ function makeScroller() {
     Object.defineProperty(row, 'getBoundingClientRect', {
       value: () => new DOMRect(0, SCROLLER_TOP + top - scroller.scrollTop, 300, ROW_HEIGHT),
       configurable: true,
+      writable: true,
     });
   };
   const addRow = (id: string, top: number) => {
@@ -79,4 +87,51 @@ test('starts from the new top when the anchor is gone', () => {
   scroller.scrollTop = 150;
   expect(restoreAnchor(scroller, anchor)).toEqual({ id: 'other', offset: 20 });
   expect(scroller.scrollTop).toBe(150);
+});
+
+test('finds the anchor among 5,000 rows with only logarithmic rect reads', () => {
+  const { scroller, addRow } = makeScroller();
+  const reads = vi.fn();
+  for (let index = 0; index < 5000; index += 1) {
+    const { row } = addRow(`row-${index.toString()}`, index * ROW_HEIGHT);
+    const rect = row.getBoundingClientRect.bind(row);
+    row.getBoundingClientRect = () => {
+      reads();
+      return rect();
+    };
+  }
+  scroller.scrollTop = 100_000;
+  expect(findAnchor(scroller)).toEqual({ id: 'row-2500', offset: 0 });
+  expect(reads.mock.calls.length).toBeLessThanOrEqual(16);
+});
+
+function Harness({ items, show = true }: { items: string[]; show?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const anchorRef = useScrollAnchor(ref, items);
+  if (!show) return createElement('p', null, 'Empty');
+  return createElement(
+    'div',
+    { ref: anchorRef, 'data-testid': 'scroller' },
+    items.map((id) => createElement('a', { key: id, id, 'data-row': true, href: '#' }, id)),
+  );
+}
+
+test('keeps tracking scroll when the scroller mounts after the first render', () => {
+  const { rerender } = render(createElement(Harness, { show: false, items: [] }));
+  const items = Array.from({ length: 10 }, (_, index) => `issue-${(index + 1).toString()}`);
+  rerender(createElement(Harness, { show: true, items }));
+  const scroller = screen.getByTestId('scroller');
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (this === scroller) return new DOMRect(0, SCROLLER_TOP, 300, SCROLLER_HEIGHT);
+    if (this instanceof HTMLElement && this.matches('[data-row]') && scroller.contains(this)) {
+      const rows = [...scroller.querySelectorAll<HTMLElement>('[data-row]')];
+      const index = rows.indexOf(this);
+      return new DOMRect(0, SCROLLER_TOP + index * ROW_HEIGHT - scroller.scrollTop, 300, ROW_HEIGHT);
+    }
+    return new DOMRect();
+  });
+  scroller.scrollTop = 170;
+  fireEvent.scroll(scroller);
+  rerender(createElement(Harness, { show: true, items: ['new', ...items] }));
+  expect(scroller.scrollTop).toBe(210);
 });

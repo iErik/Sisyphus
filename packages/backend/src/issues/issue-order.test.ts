@@ -274,6 +274,21 @@ describe('loading the issues of a status', () => {
     for (const id of ['nothing', '\0']) expect(codeOf(await load(null, id))).toBe('NOT_FOUND');
   });
 
+  test('counts a larger first against the query cost limit', async () => {
+    await createInOrder(1);
+    const askProject = (first: number) =>
+      send(
+        'query ($first: Int) { project(prefix: "SIS") { statuses { issues(first: $first) { issues { id } } } } }',
+        { first },
+      );
+    expect(codeOf(await askProject(PART_SIZE))).toBeUndefined();
+    expect(codeOf(await askProject(MAX_PART_SIZE))).toBe('QUERY_TOO_LARGE');
+    const one = await send(
+      `query { status(id: "SIS todo") { issueCount issues(first: ${MAX_PART_SIZE.toString()}) { next issues { id title priority assignee { name email } } } } }`,
+    );
+    expect(one.errors).toBeUndefined();
+  });
+
   test('gives a full board at once, within the query limits', async () => {
     await createInOrder(3);
     await create('ZEUS todo', 'ZEUS');

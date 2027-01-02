@@ -33,7 +33,7 @@ export function IssueList({
   const tilesRef = useRef<HTMLUListElement>(null);
   const groupsRef = useRef<HTMLDivElement>(null);
   useRowKeys(groupsRef);
-  useScrollAnchor(groupsRef, statuses);
+  const setGroupsRef = useScrollAnchor(groupsRef, statuses);
   const shown = groups.flatMap((status) => (isCollapsed(status) ? [] : status.issues.issues.map((issue) => issue.id)));
   const { tabStop, onFocus } = useTabStop(shown, openId);
   const goTo = (status: StatusWithIssues) => {
@@ -79,7 +79,7 @@ export function IssueList({
       <div className="relative min-h-80 flex-1">
         {/* Apart from the space that it fills, so that a long list never makes the page longer. */}
         <div
-          ref={groupsRef}
+          ref={setGroupsRef}
           onFocus={(event) => {
             onFocus(event);
             showFocused(event);

@@ -18,7 +18,7 @@ export function BoardColumn({ status, prefix, tabStop }: BoardColumnProps) {
   const id = useId();
   const cardsRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  useScrollAnchor(cardsRef, status.issues);
+  const setCardsRef = useScrollAnchor(cardsRef, status.issues);
   const hasIssues = status.issues.issues.length > 0;
   return (
     <section {...COLUMN_PROPS} aria-labelledby={id} className="flex h-full w-67.25 shrink-0 flex-col">
@@ -30,7 +30,7 @@ export function BoardColumn({ status, prefix, tabStop }: BoardColumnProps) {
         leaves 6, also below the last one, because browsers round where they scroll to.
       */}
       <div
-        ref={cardsRef}
+        ref={setCardsRef}
         role="group"
         aria-labelledby={id}
         tabIndex={-1}
