@@ -1,6 +1,10 @@
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query';
+import { ACCOUNTS_KEY } from './accounts.ts';
 import { useApi, type Api } from './api.ts';
+import { clearIssueChanges } from './issue-changes.ts';
 import { tellOtherTabs } from './other-tabs.ts';
+
+export { ACCOUNTS_KEY };
 
 export interface Account {
   id: string;
@@ -16,9 +20,6 @@ export interface Session {
 
 /** How the last session in this tab stopped, if there was one. */
 export type LastSession = 'none' | 'ended' | 'signed-out';
-
-/** Marks the list of everyone with an account. */
-export const ACCOUNTS_KEY = ['accounts'];
 
 /** Marks the request that signs out. */
 export const SIGN_OUT_KEY = ['sign-out'];
@@ -42,13 +43,15 @@ export function waitForSignOut(queryClient: QueryClient): Promise<boolean> | und
 }
 
 /** Signs out on the server, which every tab of this browser shares, and tells the other tabs. */
-export async function endSession(api: Api): Promise<void> {
+export async function endSession(api: Api, queryClient?: QueryClient): Promise<void> {
   await api.post('/auth/sign-out');
+  if (queryClient) clearIssueChanges(queryClient);
   tellOtherTabs(null);
 }
 
 /** Remembers who just signed in, here and in the other tabs. */
 export function startSession(queryClient: QueryClient, api: Api, account: Account): void {
+  clearIssueChanges(queryClient);
   queryClient.setQueryData(sessionQuery(api).queryKey, { account });
   tellOtherTabs(account);
 }
@@ -59,6 +62,7 @@ export function startSession(queryClient: QueryClient, api: Api, account: Accoun
  * what's in there belongs to the session before.
  */
 export async function refreshSession(queryClient: QueryClient, api: Api): Promise<void> {
+  clearIssueChanges(queryClient);
   queryClient.removeQueries();
   const { account } = await queryClient.query(sessionQuery(api));
   tellOtherTabs(account);

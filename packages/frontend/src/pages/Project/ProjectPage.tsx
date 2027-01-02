@@ -5,6 +5,7 @@ import { LoadStatus } from '../../components/LoadStatus/LoadStatus.tsx';
 import { Board } from '../../components/Project/Board/Board.tsx';
 import { BoardPlaceholder } from '../../components/Project/BoardPlaceholder/BoardPlaceholder.tsx';
 import { ConnectionStrip } from '../../components/Project/ConnectionStrip/ConnectionStrip.tsx';
+import { FailedChange } from '../../components/Project/FailedChange/FailedChange.tsx';
 import { IssueList } from '../../components/Project/IssueList/IssueList.tsx';
 import { IssueMenuProvider } from '../../components/Project/IssueMenu/IssueMenu.tsx';
 import { IssuePanel } from '../../components/Project/IssuePanel/IssuePanel.tsx';
@@ -183,6 +184,7 @@ export function ProjectPage() {
         />
       )}
       </div>
+      <FailedChange prefix={prefix} />
       </LoadMoreContext>
     </IssueMenuProvider>
   );

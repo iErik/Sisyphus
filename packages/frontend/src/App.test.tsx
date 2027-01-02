@@ -1,9 +1,12 @@
 import { focusManager, onlineManager } from '@tanstack/react-query';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { openAvatarMenu } from './testing/avatar-menu.ts';
+import './testing/dialogs.ts';
 import { field, sendForm } from './testing/forms.ts';
-import { ADA, errorResponse, mockFetch, openApp, PROJECTS, projectsAnswer, server } from './testing/open-app.tsx';
+import { issues, status } from './testing/issues.ts';
+import { ADA, errorResponse, mockFetch, openApp, project, PROJECTS, projectsAnswer, readQuery, server } from './testing/open-app.tsx';
+import { answerProjects } from './testing/projects.ts';
 import { listenToOtherTabs, tellOtherTabs } from './utils/other-tabs.ts';
 
 const GRACE = { ...ADA, id: '2', name: 'Grace' };
@@ -276,4 +279,55 @@ test('tells the other tabs who signed in or out', async () => {
     expect(heard.mock.calls).toEqual([[GRACE], [null]]);
   });
   stop();
+});
+
+test('stops an old session’s queued change when another tab signs in as someone else', async () => {
+  localStorage.clear();
+  Element.prototype.scrollIntoView = () => undefined;
+  const boulder = project('Boulder', 'BLDR');
+  const statuses = [status('To do', 'NOT_STARTED', issues(1)), status('Done', 'DONE')];
+  answerProjects(fetchMock, [boulder], statuses);
+  const answerRest = fetchMock.getMockImplementation();
+  const held = Promise.withResolvers<undefined>();
+  let changeCalls = 0;
+  const changed = (priority: string) => Response.json({
+    data: {
+      changeIssue: {
+        id: 'BLDR-1',
+        title: 'Push 1',
+        priority,
+        canDelete: true,
+        assignee: null,
+        status: { id: 'To do', name: 'To do', color: statuses[0]?.color ?? '', category: 'NOT_STARTED' },
+      },
+    },
+  });
+  fetchMock.mockImplementation(async (url, init) => {
+    const { name, variables } = readQuery(init);
+    if (name === 'ChangeIssue') {
+      changeCalls += 1;
+      if (changeCalls === 1) await held.promise;
+      return changed((variables as { priority: string }).priority);
+    }
+    return (await answerRest?.(url, init)) ?? Response.error();
+  });
+
+  openApp('/projects/BLDR/issue/BLDR-1');
+  const panel = await screen.findByRole('region', { name: 'Issue BLDR-1' });
+  const withinPanel = within(panel);
+  fireEvent.click(await withinPanel.findByRole('button', { name: 'Change priority: No priority' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'High priority' }));
+  await withinPanel.findByRole('button', { name: 'Change priority: High priority' });
+  fireEvent.click(withinPanel.getByRole('button', { name: 'Change priority: High priority' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Urgent' }));
+  await waitFor(() => { expect(changeCalls).toBe(1); });
+
+  server.account = GRACE;
+  tellOtherTabs(GRACE);
+  await screen.findByRole('button', { name: /Grace/ });
+  await act(async () => {
+    held.resolve(undefined);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(changeCalls).toBe(1);
 });

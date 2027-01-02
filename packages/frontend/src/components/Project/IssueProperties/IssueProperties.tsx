@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { Priority } from '../../../graphql/graphql.ts';
 import { accountsQuery } from '../../../utils/accounts.ts';
 import { useApi } from '../../../utils/api.ts';
-import { changeIssue, type IssueChange } from '../../../utils/issue-changes.ts';
+import { changeIssue } from '../../../utils/issue-changes.ts';
 import type { KnownIssue } from '../../../utils/issue.ts';
 import type { StatusWithIssues } from '../../../utils/issues.ts';
 import { useAccount } from '../../../utils/session.ts';
@@ -42,10 +42,6 @@ export function IssueProperties({ issue, prefix, statuses, layout = 'panel', isA
   const queryClient = useQueryClient();
   const you = useAccount();
   const accounts = useQuery({ ...accountsQuery(api), enabled: isArchived === false });
-  const change = useMutation({
-    mutationKey: ['change-issue', issue.id],
-    mutationFn: (details: IssueChange) => changeIssue(queryClient, api, prefix, issue.id, details),
-  });
   const { status, priority, assignee } = issue;
   const isWindow = layout === 'window';
 
@@ -174,7 +170,7 @@ export function IssueProperties({ issue, prefix, statuses, layout = 'panel', isA
       subject="status"
       options={statusOptions}
       value={status.id}
-      onChoose={(value) => { change.mutate({ status: value }); }}
+      onChoose={(value) => { void changeIssue(queryClient, api, prefix, issue.id, { status: value }, { statuses, accounts: everyone }); }}
       shortcut="S"
       trigger={statusTrigger}
     />
@@ -185,7 +181,7 @@ export function IssueProperties({ issue, prefix, statuses, layout = 'panel', isA
       subject="priority"
       options={priorityOptions}
       value={priority}
-      onChoose={(value) => { change.mutate({ priority: value }); }}
+      onChoose={(value) => { void changeIssue(queryClient, api, prefix, issue.id, { priority: value }, { statuses, accounts: everyone }); }}
       shortcut="P"
       trigger={priorityTrigger}
     />
@@ -196,7 +192,7 @@ export function IssueProperties({ issue, prefix, statuses, layout = 'panel', isA
       subject="person"
       options={assigneeOptions}
       value={assignee?.email ?? null}
-      onChoose={(value) => { change.mutate({ assignee: value }); }}
+      onChoose={(value) => { void changeIssue(queryClient, api, prefix, issue.id, { assignee: value }, { statuses, accounts: everyone }); }}
       shortcut="A"
       trigger={assigneeTrigger}
     />

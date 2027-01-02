@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import '../../../testing/dialogs.ts';
 import { issues, partOf, status } from '../../../testing/issues.ts';
-import { ADA, mockFetch, openApp, project, readQuery } from '../../../testing/open-app.tsx';
+import { ADA, mockFetch, openApp, project, readQuery, refusal } from '../../../testing/open-app.tsx';
 import { answerProjects } from '../../../testing/projects.ts';
 import { loadFormattedMarkdown } from '../Markdown/Markdown.tsx';
 
@@ -225,4 +225,129 @@ test('disables the property controls while the server can’t be reached', async
   expect(opened.getByRole('button', { name: 'Change assignee: Ada (ada@example.com)' })).toHaveProperty('disabled', true);
   fireEvent.click(trigger);
   expect(screen.queryByRole('combobox')).toBeNull();
+});
+
+const blue = 'BLUE' as const;
+const DONE_ANSWER = {
+  data: {
+    changeIssue: {
+      id: 'BLDR-1', title: 'Push 1', priority: 'HIGH', canDelete: true, assignee: ADA,
+      status: { id: 'Done', name: 'Done', color: blue, category: 'DONE' },
+    },
+  },
+};
+
+function answerChangeOnce(first: () => Promise<Response>, then: () => Promise<Response>) {
+  let calls = 0;
+  return () => {
+    calls += 1;
+    return calls === 1 ? first() : then();
+  };
+}
+
+test('shows a change at once, rolls a refusal back with the notice, and retries it', async () => {
+  localStorage.setItem('sisyphus.project-view.BLDR', 'list');
+  const held = Promise.withResolvers<Response>();
+  open('/projects/BLDR/issue/BLDR-1', {
+    ChangeIssue: answerChangeOnce(
+      () => held.promise,
+      () => Promise.resolve(Response.json(DONE_ANSWER)),
+    ),
+  });
+  const opened = within(await panel());
+  const trigger = await opened.findByRole('button', { name: 'Change status: To do' });
+  fireEvent.click(trigger);
+  fireEvent.click(await screen.findByRole('option', { name: 'Done' }));
+  await waitFor(() => {
+    expect(opened.getByRole('button', { name: 'Change status: Done' })).toBeTruthy();
+  });
+  expect(within(screen.getByRole('list', { name: 'Statuses' })).getByRole('button', { name: 'Done 2' })).toBeTruthy();
+
+  held.resolve(Response.json(refusal('PROJECT_ARCHIVED', 'The project is archived.')));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('BLDR-1 is back in To do');
+  expect(alert.textContent).toContain('The project is archived.');
+  await waitFor(() => {
+    expect(opened.getByRole('button', { name: 'Change status: To do' })).toBeTruthy();
+  });
+  expect(within(screen.getByRole('list', { name: 'Statuses' })).getByRole('button', { name: 'Done 1' })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await waitFor(() => {
+    expect(opened.getByRole('button', { name: 'Change status: Done' })).toBeTruthy();
+  });
+  await waitFor(() => {
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+test('puts the failed-change notice inside the large window and closes it', async () => {
+  open('/projects/BLDR/issue/BLDR-1?expanded=true', {
+    ChangeIssue: () => Promise.resolve(Response.json(refusal('PROJECT_ARCHIVED', 'The project is archived.'))),
+  });
+  const dialog = await screen.findByRole('dialog', { name: 'Issue BLDR-1' });
+  const opened = within(dialog);
+  fireEvent.click(await opened.findByRole('button', { name: 'Change status: To do' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Done' }));
+  const alert = await opened.findByRole('alert');
+  expect(alert.textContent).toContain('BLDR-1 is back in To do');
+  expect(dialog.contains(alert)).toBe(true);
+  fireEvent.click(opened.getByRole('button', { name: 'Close' }));
+  await waitFor(() => {
+    expect(opened.queryByRole('alert')).toBeNull();
+  });
+});
+
+test('uses the priority wording for a refused priority change', async () => {
+  open('/projects/BLDR/issue/BLDR-1', {
+    ChangeIssue: () => Promise.resolve(Response.json(refusal('INTERNAL_SERVER_ERROR', 'The server had a problem.'))),
+  });
+  const opened = within(await panel());
+  fireEvent.click(await opened.findByRole('button', { name: 'Change priority: High priority' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Urgent' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('BLDR-1’s priority is back to High');
+  expect(alert.textContent).toContain('The server had a problem.');
+  await waitFor(() => {
+    expect(opened.getByRole('button', { name: 'Change priority: High priority' })).toBeTruthy();
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+test('refetches the issue and project after an unreachable failure, and disables the controls', async () => {
+  answerProjects(fetchMock, [project('Boulder', 'BLDR')], statuses(), PEOPLE);
+  const answerRest = fetchMock.getMockImplementation();
+  let offline = false;
+  const calls = { issue: 0, project: 0 };
+  fetchMock.mockImplementation((url, init) => {
+    const { name } = readQuery(init);
+    if (name === 'ChangeIssue') return Promise.reject(new TypeError('Failed to fetch'));
+    if (name === 'Issue' && offline) {
+      calls.issue += 1;
+      return Promise.reject(new TypeError('Failed to fetch'));
+    }
+    if (name === 'Project' && offline) {
+      calls.project += 1;
+      return Promise.reject(new TypeError('Failed to fetch'));
+    }
+    return answerRest?.(url, init) ?? never();
+  });
+  openApp('/projects/BLDR/issue/BLDR-1');
+  const opened = within(await panel());
+  const trigger = await opened.findByRole('button', { name: 'Change status: To do' });
+  offline = true;
+  fireEvent.click(trigger);
+  fireEvent.click(await screen.findByRole('option', { name: 'Done' }));
+  expect((await screen.findAllByText(/BLDR-1 is back in To do/)).length).toBeGreaterThan(0);
+  expect((await screen.findAllByText(/Can’t reach the server/)).length).toBeGreaterThan(0);
+  await waitFor(() => {
+    expect(calls.issue).toBeGreaterThan(0);
+    expect(calls.project).toBeGreaterThan(0);
+  });
+  await waitFor(() => {
+    expect(opened.getByRole('button', { name: 'Change priority: High priority' })).toHaveProperty('disabled', true);
+  });
 });

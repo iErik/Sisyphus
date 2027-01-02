@@ -15,7 +15,7 @@ export type IssueTarget = { id: string; title: string; canDelete: boolean };
 type Menu = { issue: IssueTarget; anchor: { x: number; y: number; align: 'start' | 'end' } };
 type IssueMeta = { issue: IssueTarget; statusId: string; isOpen: boolean };
 type DeleteTarget = IssueMeta & { focusTarget: string | undefined };
-type MenuValue = { openFromButton: (issue: IssueTarget, button: HTMLElement) => void; openAtPointer: (issue: IssueTarget, event: ReactMouseEvent<HTMLElement>) => void; isOpenFor: (id: string) => boolean; setIssueWindow: (window: HTMLElement | null) => void };
+type MenuValue = { openFromButton: (issue: IssueTarget, button: HTMLElement) => void; openAtPointer: (issue: IssueTarget, event: ReactMouseEvent<HTMLElement>) => void; isOpenFor: (id: string) => boolean; setIssueWindow: (window: HTMLElement | null) => void; issueWindow: HTMLElement | null };
 type CopySource = { prefix: string; address: string };
 const COPY_ACTIONS = [
   { kind: 'link', icon: 'link', key: 'u', label: 'Copy link', shortcut: 'U', noun: 'link', copied: 'Link copied', text: (issue: IssueTarget, { prefix, address }: CopySource) => new URL(`/projects/${prefix}/issue/${issue.id}`, address).toString() },
@@ -151,7 +151,7 @@ export function IssueMenuProvider({ prefix, issues, openIssue, isLost, order, on
   const toastFor = (shown: string, tone: ToastTone | undefined) => (
     <Toast message={shown} sequence={toast?.id ?? 0} tone={tone} onDone={() => { setToast(undefined); }} />
   );
-  const value: MenuValue = { openFromButton, openAtPointer, isOpenFor: (id) => menu?.issue.id === id, setIssueWindow };
+  const value: MenuValue = { openFromButton, openAtPointer, isOpenFor: (id) => menu?.issue.id === id, setIssueWindow, issueWindow };
   return (
     <IssueMenuContext value={value}>
       {children}

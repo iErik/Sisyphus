@@ -63,6 +63,7 @@ export function answerProjects(
           id: issue.id,
           title: issue.title,
           priority: issue.priority,
+          canDelete: issue.canDelete,
           assignee: issue.assignee,
           status: { id: status.id, name: status.name, color: status.color, category: status.category },
         },

@@ -2,7 +2,9 @@ import { queryOptions } from '@tanstack/react-query';
 import type { AccountsQuery } from '../graphql/graphql.ts';
 import { graphql } from '../graphql/index.ts';
 import type { Api } from './api.ts';
-import { ACCOUNTS_KEY } from './session.ts';
+
+/** Marks the list of everyone with an account. */
+export const ACCOUNTS_KEY = ['accounts'];
 
 const Accounts = graphql(`
   query Accounts {
