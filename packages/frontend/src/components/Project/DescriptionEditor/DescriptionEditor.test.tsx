@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { DescriptionEditor, type DescriptionEditorProps } from './DescriptionEditor.tsx';
 import { canEditInMilkdown } from './MarkdownSafety.ts';
@@ -203,4 +203,224 @@ test('marks the rich editor invalid and describes it when validation fails', asy
   const { editor } = await show('x'.repeat(100_001));
   expect(editor.getAttribute('aria-invalid')).toBe('true');
   expect(descriptionOf(editor)).toContain('Use up to 100,000 characters');
+});
+
+function selectAllIn(editor: HTMLElement) {
+  editor.focus();
+  fireEvent.keyDown(editor, { key: 'a', ctrlKey: true });
+}
+
+test.each([
+  ['Bold', 'text', 'strong'],
+  ['Italic', 'text', 'em'],
+  ['Strikethrough', 'text', 'del, s'],
+  ['Code', 'text', 'code'],
+] as const)('applies %s from the formatting bar and marks it active', async (name, typed, selector) => {
+  const { editor } = await show(typed);
+  selectAllIn(editor);
+  const button = await screen.findByRole('button', { name });
+  fireEvent.click(button);
+  await waitFor(() => { expect(editor.querySelector(selector)).not.toBeNull(); });
+  expect(button.getAttribute('aria-pressed')).toBe('true');
+});
+
+test('toggles bulleted, numbered and task lists from the formatting bar', async () => {
+  const { editor } = await show('Item');
+  selectAllIn(editor);
+  fireEvent.click(await screen.findByRole('button', { name: 'Bulleted list' }));
+  await waitFor(() => { expect(editor.querySelector('ul li')).not.toBeNull(); });
+  fireEvent.click(screen.getByRole('button', { name: 'Numbered list' }));
+  await waitFor(() => { expect(editor.querySelector('ol li')).not.toBeNull(); });
+  fireEvent.click(screen.getByRole('button', { name: 'Checklist' }));
+  await waitFor(() => { expect(editor.querySelector('input[type="checkbox"]')).not.toBeNull(); });
+  expect(screen.getByRole('button', { name: 'Checklist' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('toggles quotes and code blocks from the formatting bar', async () => {
+  const quoted = await show('Quote');
+  selectAllIn(quoted.editor);
+  fireEvent.click(await screen.findByRole('button', { name: 'Quote' }));
+  await waitFor(() => { expect(quoted.editor.querySelector('blockquote')).not.toBeNull(); });
+  expect(screen.getByRole('button', { name: 'Quote' }).getAttribute('aria-pressed')).toBe('true');
+  quoted.view.unmount();
+
+  const coded = await show('Code');
+  selectAllIn(coded.editor);
+  fireEvent.click(await screen.findByRole('button', { name: 'Code block' }));
+  await waitFor(() => { expect(coded.editor.querySelector('pre')).not.toBeNull(); });
+  expect(screen.getByRole('button', { name: 'Code block' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('chooses a heading from the bar, and smaller headings keep their level when saved', async () => {
+  const { editor, onSave, view } = await show('Big');
+  selectAllIn(editor);
+  const heading = await screen.findByRole('button', { name: 'Heading' });
+  fireEvent.pointerDown(heading, { button: 0, pointerType: 'mouse' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Heading 2' }));
+  await waitFor(() => { expect(editor.querySelector('h2')?.textContent).toBe('Big'); });
+  await waitFor(() => { expect(heading.getAttribute('aria-pressed')).toBe('true'); });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => { expect(onSave).toHaveBeenCalledWith(expect.stringContaining('## Big')); });
+  view.unmount();
+
+  const smaller = await show('#### Small');
+  await waitFor(() => { expect(smaller.editor.querySelector('h4')).not.toBeNull(); });
+  selectAllIn(smaller.editor);
+  fireEvent.click(await screen.findByRole('button', { name: 'Bold' }));
+  await waitFor(() => { expect(smaller.editor.querySelector('h4 strong')?.textContent).toBe('Small'); });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => { expect(smaller.onSave.mock.calls[0]?.[0]).toMatch(/^####\s+\*\*Small\*\*/); });
+});
+
+test('adds, changes and removes a link from the bar, and refuses a script address', async () => {
+  const { editor } = await show('Example');
+  selectAllIn(editor);
+  fireEvent.click(await screen.findByRole('button', { name: 'Link' }));
+  const field = await screen.findByLabelText('Link address');
+  fireEvent.change(field, { target: { value: 'javascript:alert(1)' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+  expect(screen.getByText(/Use an http, https or mailto address/)).toBeTruthy();
+  expect(field.getAttribute('aria-invalid')).toBe('true');
+  expect(editor.querySelector('a')).toBeNull();
+
+  fireEvent.change(field, { target: { value: 'https://example.com' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+  await waitFor(() => {
+    expect(editor.querySelector('a[href^="https://example.com"]')?.textContent).toBe('Example');
+  });
+  await waitFor(() => { expect(screen.getByRole('button', { name: 'Link' }).getAttribute('aria-pressed')).toBe('true'); });
+
+  selectAllIn(editor);
+  fireEvent.click(screen.getByRole('button', { name: 'Link' }));
+  const change = await screen.findByLabelText('Link address');
+  expect(change).toHaveProperty('value', 'https://example.com/');
+  fireEvent.change(change, { target: { value: 'https://other.test/a' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Update link' }));
+  await waitFor(() => {
+    expect(editor.querySelector('a[href="https://other.test/a"]')).not.toBeNull();
+  });
+
+  selectAllIn(editor);
+  fireEvent.click(screen.getByRole('button', { name: 'Link' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove link' }));
+  await waitFor(() => { expect(editor.querySelector('a')).toBeNull(); });
+});
+
+test('the formatting bar has a toolbar with named toggle buttons', async () => {
+  await show('text');
+  const toolbar = screen.getByRole('toolbar', { name: 'Formatting' });
+  expect(within(toolbar).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
+    'Heading', 'Bold', 'Italic', 'Strikethrough', 'Code', 'Link',
+    'Bulleted list', 'Numbered list', 'Checklist', 'Quote', 'Code block',
+  ]);
+});
+
+test('shows headings as a radio group with paragraph or the current small heading checked', async () => {
+  const plain = await show('Plain');
+  const heading = await screen.findByRole('button', { name: 'Heading' });
+  fireEvent.pointerDown(heading, { button: 0, pointerType: 'mouse' });
+  expect((await screen.findByRole('menuitemradio', { name: 'Paragraph' })).getAttribute('aria-checked')).toBe('true');
+  expect(screen.getByRole('menuitemradio', { name: 'Heading 1' }).getAttribute('aria-checked')).toBe('false');
+  plain.view.unmount();
+
+  for (const level of [4, 5, 6]) {
+    const number = String(level);
+    const smaller = await show(`${'#'.repeat(level)} Small`);
+    await waitFor(() => { expect(smaller.editor.querySelector(`h${number}`)).not.toBeNull(); });
+    const trigger = await screen.findByRole('button', { name: 'Heading' });
+    expect(trigger.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    const current = await screen.findByRole('menuitemradio', { name: `Heading ${number}` });
+    expect(current.getAttribute('aria-checked')).toBe('true');
+    expect(current.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('menuitemradio', { name: 'Paragraph' }).getAttribute('aria-checked')).toBe('false');
+    smaller.view.unmount();
+  }
+});
+
+test('does not mark Paragraph current in a code block', async () => {
+  const { editor } = await show('Code');
+  selectAllIn(editor);
+  fireEvent.click(await screen.findByRole('button', { name: 'Code block' }));
+  await waitFor(() => { expect(editor.querySelector('pre')).not.toBeNull(); });
+  const heading = screen.getByRole('button', { name: 'Heading' });
+  expect(heading.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.pointerDown(heading, { button: 0, pointerType: 'mouse' });
+  expect((await screen.findByRole('menuitemradio', { name: 'Paragraph' })).getAttribute('aria-checked')).toBe('false');
+  expect(screen.getByRole('menuitemradio', { name: 'Heading 1' }).getAttribute('aria-checked')).toBe('false');
+});
+
+test('Escape in the heading menu or link popover leaves the unchanged editor open, and link keys ignore IME composition', async () => {
+  const { editor, onClose } = await show('Example');
+  fireEvent.click(await screen.findByRole('button', { name: 'Link' }));
+  const field = await screen.findByLabelText('Link address');
+  expect(fireEvent.keyDown(field, { key: 'Escape', isComposing: true })).toBe(true);
+  expect(screen.getByLabelText('Link address')).toBe(field);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(field, { key: 'Enter', isComposing: true })).toBe(false);
+  fireEvent.keyDown(field, { key: 'Escape' });
+  await waitFor(() => { expect(screen.queryByLabelText('Link address')).toBeNull(); });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(editor.isConnected).toBe(true);
+
+  const heading = screen.getByRole('button', { name: 'Heading' });
+  fireEvent.pointerDown(heading, { button: 0, pointerType: 'mouse' });
+  const choice = await screen.findByRole('menuitemradio', { name: 'Heading 2' });
+  fireEvent.keyDown(choice, { key: 'Escape' });
+  await waitFor(() => { expect(screen.queryByRole('menuitemradio', { name: 'Heading 2' })).toBeNull(); });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(editor.isConnected).toBe(true);
+});
+
+test('Ctrl+Enter in the portaled link field does not save the description', async () => {
+  const { editor, onSave, onClose } = await show('Example');
+  selectAllIn(editor);
+  paste(editor, '', 'Changed');
+  await waitFor(() => { expect(busy()).toBe('false'); });
+  fireEvent.click(await screen.findByRole('button', { name: 'Link' }));
+  const field = await screen.findByLabelText('Link address');
+  fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+  expect(onSave).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test('closes an open heading menu and link popover when editing becomes disabled', async () => {
+  const plain = await show('Plain');
+  const heading = await screen.findByRole('button', { name: 'Heading' });
+  fireEvent.pointerDown(heading, { button: 0, pointerType: 'mouse' });
+  await screen.findByRole('menuitemradio', { name: 'Heading 2' });
+  plain.view.rerender(<DescriptionEditor initialText="Plain" isDisabled onSave={vi.fn()} onClose={vi.fn()} onCancel={vi.fn()} />);
+  await waitFor(() => { expect(screen.queryByRole('menuitemradio', { name: 'Heading 2' })).toBeNull(); });
+  plain.view.unmount();
+
+  const linked = await show('Plain');
+  fireEvent.click(await screen.findByRole('button', { name: 'Link' }));
+  await screen.findByLabelText('Link address');
+  linked.view.rerender(<DescriptionEditor initialText="Plain" isDisabled onSave={vi.fn()} onClose={vi.fn()} onCancel={vi.fn()} />);
+  await waitFor(() => { expect(screen.queryByLabelText('Link address')).toBeNull(); });
+});
+
+test('moves through the formatting bar with arrow keys and keeps one tab stop', async () => {
+  await show('text');
+  const toolbar = screen.getByRole('toolbar', { name: 'Formatting' });
+  const buttons = within(toolbar).getAllByRole('button');
+  expect(buttons.map((button) => button.tabIndex)).toEqual([0, ...buttons.slice(1).map(() => -1)]);
+  const heading = buttons[0];
+  const bold = buttons[1];
+  const last = buttons.at(-1);
+  if (!heading || !bold || !last) throw new Error('The toolbar is missing controls.');
+  heading.focus();
+  fireEvent.keyDown(heading, { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(bold);
+  expect([heading.tabIndex, bold.tabIndex]).toEqual([-1, 0]);
+  fireEvent.keyDown(bold, { key: 'End' });
+  expect(document.activeElement).toBe(last);
+  fireEvent.keyDown(last, { key: 'Home' });
+  expect(document.activeElement).toBe(heading);
+  fireEvent.keyDown(heading, { key: 'ArrowLeft' });
+  expect(document.activeElement).toBe(last);
+  fireEvent.keyDown(last, { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(heading);
+  expect(fireEvent.keyDown(heading, { key: 'j' })).toBe(true);
+  expect(document.activeElement).toBe(heading);
 });
