@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
 import { createAccount } from './accounts.ts';
 import { test } from './installation.ts';
-import { createIssue, createProject, createStatus } from './projects.ts';
+import { createIssue, createProject, createStatus, interceptMoreIssues } from './projects.ts';
 
 const boxOf = async (element: Locator) => {
   const box = await element.boundingBox();
@@ -194,13 +194,7 @@ test('keeps a failed load’s Try again and its outline clear of the sticky head
   await createProject(page, 'Boulder', 'BLDR');
   for (let number = 1; number <= 51; number += 1) await createIssue(page, 'BLDR', `Push ${String(number)}`, 'In progress');
   for (let number = 1; number <= 15; number += 1) await createIssue(page, 'BLDR', `Wait ${String(number)}`, 'Backlog');
-  await page.route('**/graphql', async (route) => {
-    const { query } = route.request().postDataJSON() as { query: string };
-    if (!query.includes('MoreIssues')) return route.continue();
-    await route.fulfill({
-      json: { errors: [{ message: 'Something went wrong.', extensions: { code: 'INTERNAL_SERVER_ERROR' } }] },
-    });
-  });
+  await interceptMoreIssues(page);
   await page.setViewportSize({ width: 960, height: 640 });
   await page.goto('/projects/BLDR');
   await page.getByRole('button', { name: 'List', exact: true }).click();
@@ -212,8 +206,7 @@ test('keeps a failed load’s Try again and its outline clear of the sticky head
 
   // Scroll to the end of In progress so its failed load shows Try again there.
   await heading.locator('xpath=ancestor::section').evaluate((section) => {
-    const element = section as HTMLElement;
-    const scroller = element.parentElement;
+    const element = section as HTMLElement, scroller = element.parentElement;
     if (scroller) scroller.scrollTop = element.offsetTop + element.offsetHeight - scroller.clientHeight;
   });
   await expect(retry).toBeVisible();

@@ -58,6 +58,7 @@ export type ListedIssue = StatusWithIssues['issues']['issues'][number];
 
 /** How often to start over while the order keeps changing. */
 const MAX_TRIES = 3;
+const keyFor = (prefix: string) => [...PROJECTS_KEY, prefix, 'issues'];
 
 /**
  * The statuses of a project in the board's order, with their issues. After more were loaded, a refresh loads
@@ -65,7 +66,7 @@ const MAX_TRIES = 3;
  */
 export function issuesQuery(api: Api, prefix: string) {
   return queryOptions({
-    queryKey: [...PROJECTS_KEY, prefix, 'issues'],
+    queryKey: keyFor(prefix),
     // `useProject` says that there's no such project.
     enabled: isIssuePrefix(prefix),
     queryFn: async ({ client, queryKey, signal }): Promise<ProjectIssues> => {
@@ -81,14 +82,8 @@ export function issuesQuery(api: Api, prefix: string) {
 }
 
 /** How many issues a status had before a load and after it. */
-export interface LoadedMore {
-  before: number;
-  after: number;
-}
-export interface LoadMoreState {
-  isLoading: boolean;
-  error: Error | null;
-}
+export interface LoadedMore { before: number; after: number }
+export interface LoadMoreState { isLoading: boolean; error: Error | null }
 /** Loads the next issues of each status, and tells how each load is going. */
 export interface LoadMoreControl {
   stateOf: (statusId: string) => LoadMoreState;
@@ -111,20 +106,20 @@ export function useLoadMore(): LoadMoreControl {
 export function useLoadMoreLoader(prefix: string): LoadMoreControl {
   const api = useApi();
   const queryClient = useQueryClient();
-  const { queryKey } = issuesQuery(api, prefix);
-  const [states, setStates] = useState<Record<string, LoadMoreState>>({});
+  const queryKey = useMemo(() => keyFor(prefix), [prefix]);
+  const [store, setStore] = useState<{ prefix: string; values: Record<string, LoadMoreState> }>({ prefix, values: {} });
+  if (store.prefix !== prefix) setStore({ prefix, values: {} });
   const inFlight = useRef(new Map<string, Promise<LoadedMore | undefined>>());
-  const find = useCallback(
-    (statusId: string) => queryClient.getQueryData<ProjectIssues>(queryKey)?.statuses.find(({ id }) => id === statusId),
-    [queryClient, queryKey],
-  );
+  const find = useCallback((statusId: string) => queryClient.getQueryData<ProjectIssues>(queryKey)?.statuses.find(({ id }) => id === statusId), [queryClient, queryKey]);
   const update = useCallback((statusId: string, change: Partial<LoadMoreState>) => {
-    setStates((last) => {
-      const before = last[statusId] ?? NOT_LOADING;
+    setStore((last) => {
+      if (last.prefix !== prefix) return last;
+      const before = last.values[statusId] ?? NOT_LOADING;
       const after = { ...before, ...change };
-      return after.isLoading === before.isLoading && after.error === before.error ? last : { ...last, [statusId]: after };
+      const same = after.isLoading === before.isLoading && after.error === before.error;
+      return same ? last : { ...last, values: { ...last.values, [statusId]: after } };
     });
-  }, []);
+  }, [prefix]);
 
   const load = useCallback(
     (statusId: string): Promise<LoadedMore | undefined> => {
@@ -133,7 +128,7 @@ export function useLoadMoreLoader(prefix: string): LoadMoreControl {
       const first = find(statusId);
       if (!first || first.issues.next === null) return Promise.resolve(undefined);
       const before = first.issues.issues.length;
-      update(statusId, { isLoading: true, error: null });
+      update(statusId, { isLoading: true });
       const run = (async () => {
         try {
           let status = find(statusId);
@@ -141,23 +136,19 @@ export function useLoadMoreLoader(prefix: string): LoadMoreControl {
           while (status) {
             longer = await loadUntil(api, status, before + 1);
             const latest = find(statusId);
-            if (!latest) {
-              longer = undefined;
-              break;
-            }
+            if (!latest) { longer = undefined; break; }
             if (latest === status) break;
             // A refresh finished meanwhile. What it brought is newer than what these were added to.
             status = latest;
           }
           if (!longer) return undefined;
           const added = longer;
-          queryClient.setQueryData(queryKey, (old) => old && { ...old, statuses: old.statuses.map((one) => (one.id === statusId ? added : one)) });
+          queryClient.setQueryData<ProjectIssues>(queryKey, (old) => old && { ...old, statuses: old.statuses.map((one) => (one.id === statusId ? added : one)) });
+          update(statusId, { error: null });
           // A refresh that is still on its way would only bring back the shorter one, so it starts again.
           if (queryClient.isFetching({ queryKey }) > 0) void queryClient.invalidateQueries({ queryKey });
           // Done only once the page shows them, because a caller may move the focus there.
-          await new Promise<void>((resolve) => {
-            notifyManager.schedule(resolve);
-          });
+          await new Promise<void>((resolve) => { notifyManager.schedule(resolve); });
           return { before, after: added.issues.issues.length };
         } catch (error) {
           update(statusId, { error: error instanceof Error ? error : new Error(String(error)) });
@@ -173,7 +164,7 @@ export function useLoadMoreLoader(prefix: string): LoadMoreControl {
     [api, find, queryClient, queryKey, update],
   );
   const clearError = useCallback((statusId: string) => { update(statusId, { error: null }); }, [update]);
-  const stateOf = useCallback((statusId: string) => states[statusId] ?? NOT_LOADING, [states]);
+  const stateOf = useCallback((statusId: string) => (store.prefix === prefix ? (store.values[statusId] ?? NOT_LOADING) : NOT_LOADING), [store, prefix]);
   return useMemo(() => ({ stateOf, load, clearError }), [stateOf, load, clearError]);
 }
 

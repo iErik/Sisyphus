@@ -44,13 +44,10 @@ test('loads the rest of a long group as its end comes into view', async ({ page 
   await page.getByRole('button', { name: 'List', exact: true }).click();
   const rows = page.getByRole('list', { name: 'Backlog' }).getByRole('listitem');
   await expect(rows).toHaveCount(50);
-  await page.getByRole('list', { name: 'Backlog' }).evaluate((list) => {
-    const scroller = list.closest('section')?.parentElement;
-    scroller?.scrollTo(0, scroller.scrollHeight);
-  });
+  await page.getByRole('list', { name: 'Backlog' }).evaluate((list) => { list.closest('section')?.parentElement?.scrollTo(0, list.closest('section')?.parentElement?.scrollHeight ?? 0); });
   await expect(rows).toHaveCount(51);
   await expect(rows.last()).toContainText('Push 1');
-  expect(await page.evaluate(() => document.querySelectorAll('[data-more]').length)).toBe(0);
+  await expect(page.getByText(/^Loading more issues/)).toHaveCount(0);
   await expectAccessible(page);
 });
 

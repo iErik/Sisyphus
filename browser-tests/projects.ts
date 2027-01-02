@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Route } from '@playwright/test';
 import { post } from './accounts.ts';
 
 /** Creates a project, as the admin who is signed in. */
@@ -32,4 +32,15 @@ export async function createIssue(page: Page, prefix: string, title: string, sta
   }`;
   const answer = await post(page, '/graphql', { query, variables: { project: prefix, title, status, description } });
   expect(answer).toHaveProperty('data.createIssue.id');
+}
+
+/** Makes MoreIssues queries fail, unless `handle` answers them instead. */
+export async function interceptMoreIssues(page: Page, handle?: (count: number, route: Route) => Promise<void>): Promise<void> {
+  let count = 0;
+  await page.route('**/graphql', async (route) => {
+    const { query } = route.request().postDataJSON() as { query: string };
+    if (!query.includes('MoreIssues')) return route.continue();
+    count += 1;
+    return handle ? handle(count, route) : route.fulfill({ json: { errors: [{ message: 'Something went wrong.', extensions: { code: 'INTERNAL_SERVER_ERROR' } }] } });
+  });
 }

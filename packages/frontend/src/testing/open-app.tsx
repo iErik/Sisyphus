@@ -78,6 +78,9 @@ export function readQuery(init?: RequestInit) {
 export const errorResponse = (status: number, code: string, message: string) =>
   Response.json({ error: { code, message } }, { status });
 
+/** A refused GraphQL request, as a test's fake server answers it. */
+export const refusal = (code: string, message = 'Refused') => ({ errors: [{ message, extensions: { code } }] });
+
 export function openApp(path = '/', serverAddress = 'https://sisyphus.example.com') {
   window.history.replaceState(null, '', path);
   render(<App serverAddress={serverAddress} />);

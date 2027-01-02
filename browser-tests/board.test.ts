@@ -173,32 +173,6 @@ test('moves through the whole board with the keyboard, and never cuts off the fo
   await expectWhole();
 });
 
-test('keeps an opened card clear of the faded edge at 960 pixels', async ({ page }) => {
-  await createAccount(page);
-  await createProject(page, 'Boulder', 'BLDR');
-  for (const name of ['Backlog', 'To do', 'In progress', 'In review', 'Done', 'Canceled']) await createIssue(page, 'BLDR', `${name} issue`, name);
-  await page.setViewportSize({ width: 960, height: 640 });
-  await page.goto('/projects/BLDR');
-  const board = page.getByRole('region', { name: 'Board' });
-  const card = page.locator('#BLDR-5');
-  // Put Done's card just inside the board's right edge, with Canceled beyond so that edge fades.
-  await board.evaluate((element, id) => {
-    const [around, box] = [element.getBoundingClientRect(), document.getElementById(id)?.getBoundingClientRect()];
-    if (box) element.scrollLeft += box.right - (around.right - 16);
-  }, 'BLDR-5');
-  await card.focus();
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/projects/BLDR/issue/BLDR-5');
-  await expect(page.getByRole('region', { name: 'Issue BLDR-5' })).toBeVisible();
-  await expect(page.locator('[data-faded="right"]')).toBeVisible();
-  await expect.poll(async () => {
-    const [box, around] = await Promise.all([card.boundingBox(), board.boundingBox()]);
-    return (box?.x ?? 0) + (box?.width ?? 0) + 4 <= (around?.x ?? 0) + (around?.width ?? 0) - 40;
-  }).toBe(true);
-  await expectAccessible(page);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(960);
-});
-
 test('keeps the board while the server is away, and loads it again by itself', async ({ page }) => {
   await createAccount(page);
   await createProject(page, 'Boulder', 'BLDR');

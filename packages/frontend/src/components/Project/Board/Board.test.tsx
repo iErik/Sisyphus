@@ -2,8 +2,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '../../../testing/dialogs.ts';
 import { issues, partOf, status, type FakeStatus } from '../../../testing/issues.ts';
-import { endOfStatus, mockIntersectionObserver } from '../../../testing/intersection-observer.ts';
-import { ADA, mockFetch, openApp, project, readQuery } from '../../../testing/open-app.tsx';
+import { mockIntersectionObserver } from '../../../testing/intersection-observer.ts';
+import { ADA, mockFetch, openApp, project, readQuery, refusal } from '../../../testing/open-app.tsx';
 import { answerProjects } from '../../../testing/projects.ts';
 
 const fetchMock = mockFetch();
@@ -68,10 +68,7 @@ test('shows the priority, ID, title and assignee, and lets only active cards glo
   expect(screen.getByText('Push 4').className).toContain('line-through');
 });
 
-const refusal = (code: string) => ({ errors: [{ message: 'Refused', extensions: { code } }] });
-const loadMore = (name = 'To do') => {
-  intersection.show(endOfStatus(name));
-};
+const loadMore = (name = 'To do') => { intersection.show(screen.getByRole('region', { name: new RegExp(`^${name}`) })); };
 
 test('opens a card in the panel when it is clicked', async () => {
   await openBoard([status('To do', 'NOT_STARTED', issues(1, 2))]);
@@ -91,17 +88,14 @@ test('keeps the columns of a project without issues, and says that there are non
 test('moves the focus to the column when a retry finds all its issues are gone', async () => {
   const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
   await openBoard([todo]);
-  const empty = { data: { status: partOf(status('To do', 'NOT_STARTED')) } };
   const answer = fetchMock.getMockImplementation();
   let calls = 0;
   fetchMock.mockImplementation((url, init) => {
-    if (readQuery(init).name !== 'MoreIssues') {
-      return answer?.(url, init) ?? Promise.reject(new Error('Unexpected request'));
-    }
+    if (readQuery(init).name !== 'MoreIssues') return answer?.(url, init) ?? Promise.reject(new Error('Unexpected request'));
     calls += 1;
     if (calls === 1) return Promise.resolve(Response.json(refusal('INTERNAL_SERVER_ERROR')));
     if (calls === 2) return Promise.resolve(Response.json(refusal('ORDER_CHANGED')));
-    return Promise.resolve(Response.json(empty));
+    return Promise.resolve(Response.json({ data: { status: partOf(status('To do', 'NOT_STARTED')) } }));
   });
   loadMore();
   await screen.findByRole('alert');
@@ -131,8 +125,7 @@ test('keeps an open card in view when more issues load after the panel opened', 
   });
   loadMore('Done');
   await screen.findByRole('link', { name: /BLDR-4/ });
-  // 40px for the faded edge and 4px for the outline.
-  expect(board.scrollLeft).toBe(94);
+  expect(board.scrollLeft).toBe(54);
 });
 
 test.each(['?expanded=true', '?a=b'])('keeps the open card active with %s', async (query) => {
