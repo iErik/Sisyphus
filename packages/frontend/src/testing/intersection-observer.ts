@@ -7,11 +7,7 @@ type Watcher = { callback: IntersectionObserverCallback; targets: Set<Element> }
 export function mockIntersectionObserver() {
   const watchers = new Set<Watcher>();
   let created = 0;
-  class FakeIntersectionObserver implements IntersectionObserver {
-    readonly root = null;
-    readonly rootMargin = '';
-    readonly scrollMargin = '';
-    readonly thresholds: readonly number[] = [];
+  class FakeIntersectionObserver {
     private readonly watcher: Watcher;
     constructor(callback: IntersectionObserverCallback) {
       created += 1;
@@ -19,14 +15,11 @@ export function mockIntersectionObserver() {
       watchers.add(this.watcher);
     }
     observe(target: Element) { this.watcher.targets.add(target); }
-    unobserve(target: Element) { this.watcher.targets.delete(target); }
     disconnect() { this.watcher.targets.clear(); watchers.delete(this.watcher); }
-    takeRecords(): IntersectionObserverEntry[] { return []; }
   }
   vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
   return {
     get created() { return created; },
-    /** Reports that something inside this area came into view. */
     show(container: Element) {
       const watcher = [...watchers].find((one) => [...one.targets].some((target) => container.contains(target)));
       const target = watcher && [...watcher.targets].find((one) => container.contains(one));

@@ -1,6 +1,6 @@
 import { isIssuePrefix } from '@sisyphus/shared';
 import { notifyManager, queryOptions, useQueryClient } from '@tanstack/react-query';
-import { createContext, use, useCallback, useMemo, useRef, useState } from 'react';
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectIssuesQuery } from '../graphql/graphql.ts';
 import { graphql } from '../graphql/index.ts';
 import { RequestError, useApi, type Api } from './api.ts';
@@ -99,10 +99,7 @@ export function useLoadMore(): LoadMoreControl {
   return control;
 }
 
-/**
- * One controller for the board and the list, so that both, and later the large window, share which
- * status is loading and what failed.
- */
+/** One controller for the board, list and large window: which status is loading and what failed. */
 export function useLoadMoreLoader(prefix: string): LoadMoreControl {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -110,6 +107,11 @@ export function useLoadMoreLoader(prefix: string): LoadMoreControl {
   const [store, setStore] = useState<{ prefix: string; values: Record<string, LoadMoreState> }>({ prefix, values: {} });
   if (store.prefix !== prefix) setStore({ prefix, values: {} });
   const inFlight = useRef(new Map<string, Promise<LoadedMore | undefined>>());
+  useEffect(() => {
+    const start = `${prefix}\0`;
+    const values = Object.fromEntries([...inFlight.current].filter(([key]) => key.startsWith(start)).map(([key]) => [key.slice(start.length), { isLoading: true, error: null }]));
+    if (Object.keys(values).length) setStore((last) => (last.prefix === prefix ? { ...last, values: { ...values, ...last.values } } : last));
+  }, [prefix]);
   const find = useCallback((statusId: string) => queryClient.getQueryData<ProjectIssues>(queryKey)?.statuses.find(({ id }) => id === statusId), [queryClient, queryKey]);
   const update = useCallback((statusId: string, change: Partial<LoadMoreState>) => {
     setStore((last) => {
@@ -123,8 +125,9 @@ export function useLoadMoreLoader(prefix: string): LoadMoreControl {
 
   const load = useCallback(
     (statusId: string): Promise<LoadedMore | undefined> => {
-      const pending = inFlight.current.get(statusId);
-      if (pending) return pending;
+      const key = `${prefix}\0${statusId}`;
+      const pending = inFlight.current.get(key);
+      if (pending) { update(statusId, { isLoading: true }); return pending; }
       const first = find(statusId);
       if (!first || first.issues.next === null) return Promise.resolve(undefined);
       const before = first.issues.issues.length;
@@ -154,14 +157,14 @@ export function useLoadMoreLoader(prefix: string): LoadMoreControl {
           update(statusId, { error: error instanceof Error ? error : new Error(String(error)) });
           return undefined;
         } finally {
-          inFlight.current.delete(statusId);
+          inFlight.current.delete(key);
           update(statusId, { isLoading: false });
         }
       })();
-      inFlight.current.set(statusId, run);
+      inFlight.current.set(key, run);
       return run;
     },
-    [api, find, queryClient, queryKey, update],
+    [api, find, prefix, queryClient, queryKey, update],
   );
   const clearError = useCallback((statusId: string) => { update(statusId, { error: null }); }, [update]);
   const stateOf = useCallback((statusId: string) => (store.prefix === prefix ? (store.values[statusId] ?? NOT_LOADING) : NOT_LOADING), [store, prefix]);

@@ -252,9 +252,9 @@ test('keeps the focus on Try again after a failed retry, and does not steal it w
   button.focus();
   fireEvent.click(button);
   fireEvent.click(button);
-  await waitFor(() => { expect(asked).toHaveLength(2); });
+  await waitFor(() => { expect(asked).toHaveLength(2); expect(screen.queryByRole('alert')).toBeNull(); });
   failed.resolve(refusal('INTERNAL_SERVER_ERROR'));
-  await waitFor(() => { expect(button.getAttribute('aria-disabled')).toBe('false'); });
+  await waitFor(() => { expect(button.getAttribute('aria-disabled')).toBe('false'); expect(screen.getByRole('alert').textContent).toContain('Refused'); });
   expect(document.activeElement).toBe(button);
   expect(asked).toHaveLength(2);
   fireEvent.click(button);
@@ -286,22 +286,31 @@ test('keeps its end watcher when the page re-renders for another reason', async 
   expect(intersection.created).toBe(created);
 });
 
-test('forgets loading errors when someone visits another project and comes back', async () => {
-  answerProjects(fetchMock, [BOULDER, project('Homelab', 'LAB')], [status('To do', 'NOT_STARTED', issues(1, 2, 3, 4))]);
+test('forgets loading errors and restores an in-flight load across project switches', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5, 6, 7)), late = Promise.withResolvers<object>();
+  const answers = [refusal('INTERNAL_SERVER_ERROR'), late.promise, { data: { status: partOf(todo, '6') } }];
+  answerProjects(fetchMock, [BOULDER, project('Homelab', 'LAB')], [todo]);
   const answerRest = fetchMock.getMockImplementation();
-  fetchMock.mockImplementation(async (url, init) => {
-    if (readQuery(init).name !== 'MoreIssues') return (await answerRest?.(url, init)) ?? Response.error();
-    return Response.json(refusal('INTERNAL_SERVER_ERROR'));
-  });
+  fetchMock.mockImplementation(async (url, init) =>
+    readQuery(init).name === 'MoreIssues' ? Response.json(await answers.shift()) : ((await answerRest?.(url, init)) ?? Response.error()),
+  );
   openApp('/projects/BLDR');
   await screen.findByRole('list', { name: 'Statuses' });
   loadMore();
   await screen.findByRole('alert');
-  goTo('/projects/LAB');
-  await screen.findByRole('heading', { name: 'Homelab' });
-  goTo('/projects/BLDR');
-  await screen.findByRole('list', { name: 'Statuses' });
+  goTo('/projects/LAB'); await screen.findByRole('heading', { name: 'Homelab' });
+  goTo('/projects/BLDR'); await screen.findByRole('list', { name: 'Statuses' });
   expect(screen.queryByRole('alert')).toBeNull();
+  loadMore();
+  await screen.findByText('Loading more issues in To do…');
+  goTo('/projects/LAB'); await screen.findByRole('heading', { name: 'Homelab' });
+  goTo('/projects/BLDR'); await screen.findByRole('list', { name: 'Statuses' });
+  expect(screen.getByText('Loading more issues in To do…')).toBeTruthy();
+  late.resolve({ data: { status: partOf(todo, '3') } });
+  await screen.findByText('Push 6');
+  await waitForLoadToFinish();
+  loadMore();
+  await screen.findByText('Push 7');
 });
 
 test('says why more issues can’t load, keeps the others, and can try again', async () => {

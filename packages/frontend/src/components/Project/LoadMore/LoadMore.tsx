@@ -9,7 +9,6 @@ interface LoadMoreProps {
   variant: 'board' | 'list';
   listRef: RefObject<HTMLElement | null>;
   fallbackRef: RefObject<HTMLElement | null>;
-  /** What scrolls, so loading starts when the end comes near the visible part. */
   rootRef: RefObject<HTMLElement | null>;
   isHidden?: boolean;
 }
@@ -18,7 +17,8 @@ interface LoadMoreProps {
 export function LoadMore({ status, variant, listRef, fallbackRef, rootRef, isHidden = false }: LoadMoreProps) {
   const { stateOf, load, clearError } = useLoadMore();
   const { isLoading, error } = stateOf(status.id);
-  const sentinelRef = useRef<HTMLDivElement>(null), retryRef = useRef<HTMLButtonElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
   const isHiddenRef = useRef(isHidden);
   const hasMore = status.issues.next !== null;
   useEffect(() => {
@@ -30,10 +30,7 @@ export function LoadMore({ status, variant, listRef, fallbackRef, rootRef, isHid
     const root = rootRef.current;
     const sentinel = sentinelRef.current;
     if (!root || !sentinel || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => { if (entries.some((entry) => entry.isIntersecting)) void load(status.id); },
-      { root, rootMargin: '0px 0px 160px 0px' },
-    );
+    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) void load(status.id); }, { root, rootMargin: '0px 0px 160px 0px' });
     observer.observe(sentinel);
     return () => { observer.disconnect(); };
   }, [isHidden, hasMore, isLoading, error, rootRef, load, status.id]);
@@ -59,7 +56,7 @@ export function LoadMore({ status, variant, listRef, fallbackRef, rootRef, isHid
       )}
       {error && (
         <div className="grid justify-items-start gap-2 px-3.5 py-2">
-          <Notice kind="error" message={error.message} />
+          {!isLoading && <Notice kind="error" message={error.message} />}
           <Button ref={retryRef} look="secondary" isBusy={isLoading} aria-label={`Try again loading more issues in ${status.name}`} onClick={() => void onRetry()}>Try again</Button>
         </div>
       )}
