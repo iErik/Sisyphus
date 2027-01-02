@@ -1,7 +1,4 @@
-import {
-  defaultValueCtx, Editor, EditorStatus, editorStateCtx,
-  editorViewCtx, editorViewOptionsCtx, parserCtx, rootCtx,
-} from '@milkdown/kit/core';
+import { defaultValueCtx, Editor, EditorStatus, editorStateCtx, editorViewCtx, editorViewOptionsCtx, parserCtx, rootCtx } from '@milkdown/kit/core';
 import { clipboard } from '@milkdown/kit/plugin/clipboard';
 import { history } from '@milkdown/kit/plugin/history';
 import { listener, listenerConfigCtx, listenerCtx } from '@milkdown/kit/plugin/listener';
@@ -25,16 +22,35 @@ const linkAttributes = (address: string) => ({
 });
 
 /** Uses the same safe addresses as the read view and never creates an `<img>` for a node or clipboard. */
-const safeImage = imageSchema.extendSchema((previous) => (ctx) => ({
-  ...previous(ctx),
-  toDOM(node) {
-    const src = attrText(node.attrs, 'src');
-    const name = attrText(node.attrs, 'alt') || src || 'Image';
-    const address = toSafeAddress(src);
-    if (!address || node.marks.some((mark) => mark.type.name === 'link')) return ['span', name];
-    return ['a', linkAttributes(address), name];
-  },
-}));
+const safeImage = imageSchema.extendSchema((previous) => (ctx) => {
+  const base = previous(ctx);
+  return {
+    ...base,
+    parseDOM: [
+      {
+        tag: '[data-image-src]',
+        priority: 60,
+        getAttrs: (dom) => {
+          if (!(dom instanceof HTMLElement)) return false;
+          return { src: dom.dataset.imageSrc ?? '', alt: dom.dataset.imageAlt ?? '', title: dom.dataset.imageTitle ?? '' };
+        },
+      },
+      ...(base.parseDOM ?? []),
+    ],
+    toDOM(node) {
+      const src = attrText(node.attrs, 'src');
+      const attrs = {
+        'data-image-src': src,
+        'data-image-alt': attrText(node.attrs, 'alt'),
+        'data-image-title': attrText(node.attrs, 'title'),
+      };
+      const name = attrs['data-image-alt'] || src || 'Image';
+      const address = toSafeAddress(src);
+      if (!address || node.marks.some((mark) => mark.type.name === 'link')) return ['span', attrs, name];
+      return ['a', { ...linkAttributes(address), ...attrs }, name];
+    },
+  };
+});
 
 const safeLink = linkSchema.extendSchema((previous) => (ctx) => ({
   ...previous(ctx),
@@ -44,20 +60,45 @@ const safeLink = linkSchema.extendSchema((previous) => (ctx) => ({
   },
 }));
 
-function cellToDOM(tag: 'td' | 'th') {
-  return (node: ProseNode) => {
-    const alignment = attrText(node.attrs, 'alignment');
-    const attrs: Record<string, string | number> = {
-      class: alignment === 'center' ? 'text-center' : alignment === 'right' ? 'text-right' : 'text-left',
-    };
-    if (node.attrs.colspan !== 1 && typeof node.attrs.colspan === 'number') attrs.colspan = node.attrs.colspan;
-    if (node.attrs.rowspan !== 1 && typeof node.attrs.rowspan === 'number') attrs.rowspan = node.attrs.rowspan;
-    return [tag, attrs, 0] as const;
-  };
-}
+const ALIGN: Record<string, string> = { left: 'text-left', center: 'text-center', right: 'text-right' };
 
-const safeTableCell = tableCellSchema.extendSchema((previous) => (ctx) => ({ ...previous(ctx), toDOM: cellToDOM('td') }));
-const safeTableHeader = tableHeaderSchema.extendSchema((previous) => (ctx) => ({ ...previous(ctx), toDOM: cellToDOM('th') }));
+const alignmentOf = (dom: HTMLElement): string => {
+  for (const [alignment, className] of Object.entries(ALIGN)) if (dom.classList.contains(className)) return alignment;
+  return dom.style.textAlign || 'left';
+};
+
+const cellSchema = (tag: 'td' | 'th', schema: typeof tableCellSchema | typeof tableHeaderSchema) =>
+  schema.extendSchema((previous) => (ctx) => ({
+    ...previous(ctx),
+    parseDOM: [
+      {
+        tag,
+        priority: 60,
+        getAttrs: (dom) => (dom instanceof HTMLElement ? { alignment: alignmentOf(dom), colspan: 1, rowspan: 1, colwidth: null } : false),
+      },
+    ],
+    toDOM(node) {
+      const attrs: Record<string, string | number> = { class: ALIGN[attrText(node.attrs, 'alignment')] ?? 'text-left' };
+      if (node.attrs.colspan !== 1 && typeof node.attrs.colspan === 'number') attrs.colspan = node.attrs.colspan;
+      if (node.attrs.rowspan !== 1 && typeof node.attrs.rowspan === 'number') attrs.rowspan = node.attrs.rowspan;
+      return [tag, attrs, 0] as const;
+    },
+  }));
+
+const safeTableCell = cellSchema('td', tableCellSchema);
+const safeTableHeader = cellSchema('th', tableHeaderSchema);
+
+const CONTENT_LOOK = [
+  'min-h-48 outline-none',
+  '[&_>_*+*]:mt-3 [&_p]:leading-[1.55]',
+  '[&_h1]:text-[22px]/7 [&_h1]:font-medium [&_h2]:text-[17px]/[23px] [&_h2]:font-medium [&_h3]:text-sm [&_h3]:font-semibold [&_h4]:text-sm [&_h4]:font-semibold [&_h5]:text-sm [&_h5]:font-semibold [&_h6]:text-sm [&_h6]:font-semibold',
+  '[&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-1 [&_ul_ul]:list-[circle]',
+  "[&_li[data-item-type='task']]:relative [&_li[data-item-type='task']]:list-none [&_li[data-item-type='task']]:pl-7 [&_.milkdown-task-checkbox]:absolute [&_.milkdown-task-checkbox]:top-1.5 [&_.milkdown-task-checkbox]:left-0 [&_.milkdown-task-checkbox]:size-4 [&_.milkdown-task-checkbox]:accent-check",
+  '[&_blockquote]:border-l-2 [&_blockquote]:border-quote-line [&_blockquote]:pl-3.5 [&_blockquote]:text-muted',
+  '[&_pre]:overflow-x-auto [&_pre]:rounded-[14px] [&_pre]:border [&_pre]:border-line [&_pre]:bg-field [&_pre]:p-3.5 [&_code]:font-mono [&_code]:text-code',
+  '[&_a]:text-primary [&_a]:underline [&_a]:underline-offset-3',
+  '[&_table]:my-2 [&_table]:w-full [&_table]:text-left [&_td]:border [&_td]:border-line [&_td]:p-2 [&_th]:border [&_th]:border-line [&_th]:p-2',
+].join(' ');
 
 interface Callbacks {
   onChange: (markdown: string) => void;
@@ -67,12 +108,7 @@ interface Callbacks {
 function createDescriptionEditor(root: HTMLElement, text: string, callbacks: Callbacks): Editor {
   let initialDoc: ProseNode | undefined;
   return Editor.make()
-    .use(commonmark)
-    .use(gfm)
-    .use(taskCheckboxPlugin)
-    .use(history)
-    .use(clipboard)
-    .use(listener)
+    .use(commonmark).use(gfm).use(taskCheckboxPlugin).use(history).use(clipboard).use(listener)
     .use([...safeImage, ...safeLink, ...safeTableCell, ...safeTableHeader])
     .config((ctx) => {
       ctx.set(rootCtx, root);
@@ -80,11 +116,7 @@ function createDescriptionEditor(root: HTMLElement, text: string, callbacks: Cal
       ctx.set(listenerConfigCtx, { debounce: 0 });
       ctx.update(editorViewOptionsCtx, (previous) => ({
         ...previous,
-        attributes: {
-          ...(typeof previous.attributes === 'object' ? previous.attributes : {}),
-          'aria-label': 'Description',
-          'aria-multiline': 'true',
-        },
+        attributes: { ...(typeof previous.attributes === 'object' ? previous.attributes : {}), 'aria-label': 'Description', 'aria-multiline': 'true' },
         editable: () => !callbacks.isDisabled(),
       }));
       ctx.get(listenerCtx).markdownUpdated((current, markdown) => {
@@ -129,9 +161,7 @@ export function MilkdownDescription({ text, isDisabled, isInvalid, describedBy, 
     if (!root) return;
     let active = true;
     const editor = createDescriptionEditor(root, text, {
-      onChange: (markdown) => {
-        if (active) notifyChange(markdown);
-      },
+      onChange: (markdown) => { if (active) notifyChange(markdown); },
       isDisabled: () => isDisabledRef.current,
     });
     editorRef.current = editor;
@@ -141,9 +171,7 @@ export function MilkdownDescription({ text, isDisabled, isInvalid, describedBy, 
         updateEditor(editor, isDisabledRef.current, isInvalidRef.current, describedByRef.current);
         editor.ctx.get(editorViewCtx).focus();
       },
-      () => {
-        if (active) notifyUnavailable();
-      },
+      () => { if (active) notifyUnavailable(); },
     );
     return () => {
       active = false;
@@ -161,5 +189,5 @@ export function MilkdownDescription({ text, isDisabled, isInvalid, describedBy, 
     if (editor) updateEditor(editor, isDisabled, isInvalid, describedBy);
   }, [isDisabled, isInvalid, describedBy]);
 
-  return <div ref={rootRef} />;
+  return <div ref={rootRef} className={CONTENT_LOOK} />;
 }

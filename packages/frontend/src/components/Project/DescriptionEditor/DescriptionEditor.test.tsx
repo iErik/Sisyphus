@@ -3,10 +3,7 @@ import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { DescriptionEditor, type DescriptionEditorProps } from './DescriptionEditor.tsx';
 import { canEditInMilkdown } from './MarkdownSafety.ts';
 
-Object.assign(Range.prototype, {
-  getClientRects: () => [],
-  getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0 }),
-});
+Object.assign(Range.prototype, { getClientRects: () => [], getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0 }) });
 beforeAll(async () => {
   await import('./MilkdownDescription/MilkdownDescription.tsx');
   await canEditInMilkdown('');
@@ -15,13 +12,13 @@ afterEach(cleanup);
 
 const UNSAFE = 'Text\n\n[unused]: https://example.com';
 const busy = (name = 'Save') => screen.getByRole('button', { name }).getAttribute('aria-disabled');
+const descriptionOf = (element: HTMLElement) =>
+  (element.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
 
 async function show(initialText: string, props: Partial<DescriptionEditorProps> = {}) {
   const callbacks = {
     onSave: vi.fn<DescriptionEditorProps['onSave']>().mockResolvedValue(undefined),
-    onClose: vi.fn(),
-    onCancel: vi.fn(),
-    onChange: vi.fn(),
+    onClose: vi.fn(), onCancel: vi.fn(), onChange: vi.fn(),
   };
   const view = render(<DescriptionEditor initialText={initialText} {...callbacks} {...props} />);
   const editor = await screen.findByRole('textbox', { name: 'Description' }, { timeout: 5000 });
@@ -34,18 +31,18 @@ async function typeInto(element: HTMLElement, text: string) {
     const node = document.createTextNode(char);
     (element.querySelector('p') ?? element).append(node);
     const range = document.createRange();
-    range.setStart(node, 1);
-    range.collapse(true);
-    document.getSelection()?.removeAllRanges();
-    document.getSelection()?.addRange(range);
+    range.setStart(node, 1); range.collapse(true);
+    const selection = document.getSelection();
+    selection?.removeAllRanges(); selection?.addRange(range);
     fireEvent.input(element);
     await new Promise((resolve) => setTimeout(resolve, 26));
   }
 }
 
-function paste(element: HTMLElement, html: string) {
+function paste(element: HTMLElement, html = '', text = '') {
   const event = new Event('paste', { bubbles: true, cancelable: true });
-  Object.defineProperty(event, 'clipboardData', { value: { getData: (type: string) => (type === 'text/html' ? html : '') } });
+  const getData = (type: string) => (type === 'text/html' ? html : type === 'text/plain' ? text : '');
+  Object.defineProperty(event, 'clipboardData', { value: { getData } });
   fireEvent(element, event);
 }
 
@@ -116,7 +113,7 @@ test('shows a live validation note and describes the field, and locks when disab
   fireEvent.change(editor, { target: { value: 'x'.repeat(100_001) } });
   expect(screen.getByText(/up to 100,000 characters/i)).toBeTruthy();
   expect(editor.getAttribute('aria-invalid')).toBe('true');
-  expect(editor.getAttribute('aria-describedby')).toContain('-problem');
+  expect(descriptionOf(editor)).toContain('Use up to 100,000 characters');
   expect(busy()).toBe('true');
   view.rerender(<DescriptionEditor initialText={UNSAFE} isDisabled onSave={vi.fn()} onClose={vi.fn()} onCancel={vi.fn()} />);
   expect(editor).toHaveProperty('readOnly', true);
@@ -155,18 +152,39 @@ test('renders checklist checkboxes, toggles them, and treats toggling back as un
   expect(onClose).not.toHaveBeenCalled();
 });
 
-test.each([
-  ['- ', 'ul li'],
-  ['# ', 'h1'],
-  ['> ', 'blockquote'],
-  ['**bold**', 'strong'],
-  ['*italic*', 'em'],
-  ['`code`', 'code'],
-])('typing Markdown %j works through the editor', async (typed, selector) => {
-  const { editor } = await show('');
-  await typeInto(editor, typed);
-  await waitFor(() => { expect(editor.querySelector(selector)).not.toBeNull(); });
+test('preserves images and table alignment through Markdown paste and editor copy/paste', async () => {
+  const markdown = '![A hill](https://example.com/hill.png)\n\n[![Badge](https://example.com/b.png)](https://example.com/c)\n\n![Unsafe](javascript:alert(1))\n\n| left | center | right |\n| :- | :-: | -: |\n| a | b | c |';
+  const first = await show('');
+  paste(first.editor, '', markdown);
+  await waitFor(() => { expect(first.editor.querySelector('th.text-center')).not.toBeNull(); });
+  expect(first.editor.querySelector('img[src]')).toBeNull();
+  expect(first.editor.querySelector('a a')).toBeNull();
+  const clipboard = new Map<string, string>();
+  const copy = Object.defineProperty(new Event('copy', { bubbles: true, cancelable: true }), 'clipboardData', {
+    value: { clearData: () => { clipboard.clear(); }, setData: (type: string, value: string) => clipboard.set(type, value) },
+  });
+  fireEvent.keyDown(first.editor, { key: 'a', ctrlKey: true });
+  fireEvent(first.editor, copy);
+  first.view.unmount();
+  const second = await show('');
+  paste(second.editor, clipboard.get('text/html'), clipboard.get('text/plain'));
+  await waitFor(() => { expect(second.editor.querySelectorAll('th.text-center, th.text-right')).toHaveLength(2); });
+  expect(second.editor.querySelector('img[src]')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => { expect(second.onSave).toHaveBeenCalledWith(expect.stringContaining('![A hill](https://example.com/hill.png)')); });
+  const saved = second.onSave.mock.calls[0]?.[0] ?? '';
+  expect(saved).toContain('[![Badge](https://example.com/b.png)](https://example.com/c)');
+  expect(saved).toContain('![Unsafe](javascript:alert\\(1\\))');
+  expect(saved).toMatch(/\|\s*:-+\s*\|\s*:-+:\s*\|\s*-+:\s*\|/);
 });
+
+test.each([['- ', 'ul li'], ['# ', 'h1'], ['> ', 'blockquote'], ['**bold**', 'strong'], ['*italic*', 'em'], ['`code`', 'code']])(
+  'typing Markdown %j works through the editor', async (typed, selector) => {
+    const { editor } = await show('');
+    await typeInto(editor, typed);
+    await waitFor(() => { expect(editor.querySelector(selector)).not.toBeNull(); });
+  },
+);
 
 test('shows the rich editor for safe Markdown, and disables editing when locked', async () => {
   const { editor, view, onSave, onClose } = await show('Hello **world**');
@@ -184,5 +202,5 @@ test('shows the rich editor for safe Markdown, and disables editing when locked'
 test('marks the rich editor invalid and describes it when validation fails', async () => {
   const { editor } = await show('x'.repeat(100_001));
   expect(editor.getAttribute('aria-invalid')).toBe('true');
-  expect(editor.getAttribute('aria-describedby')).toContain('-problem');
+  expect(descriptionOf(editor)).toContain('Use up to 100,000 characters');
 });

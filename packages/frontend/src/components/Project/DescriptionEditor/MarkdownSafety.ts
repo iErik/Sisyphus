@@ -6,23 +6,14 @@ import type { MarkdownNode } from '@milkdown/kit/transformer';
 let checker: Promise<Editor> | undefined;
 
 function getChecker(): Promise<Editor> {
-  checker ??= Editor.make()
-    .enableView(false)
-    .use(commonmark)
-    .use(gfm)
-    .create()
-    .catch((reason: unknown) => {
-      checker = undefined;
-      throw reason instanceof Error ? reason : new Error('The Markdown checker could not start.');
-    });
+  checker ??= Editor.make().enableView(false).use(commonmark).use(gfm).create().catch((reason: unknown) => {
+    checker = undefined;
+    throw reason instanceof Error ? reason : new Error('The Markdown checker could not start.');
+  });
   return checker;
 }
 
-/**
- * Whether Milkdown can open this Markdown and save it unchanged without changing its meaning.
- * Reference links that become normal links count as the same. Unused definitions, empty list items
- * and GitHub alerts count as damage, even though Milkdown parses them to the same document.
- */
+/** Whether Milkdown can open and save this Markdown unchanged without changing its meaning. */
 export async function canEditInMilkdown(markdown: string): Promise<boolean> {
   const editor = await getChecker();
   return editor.action((ctx) => {
@@ -31,8 +22,7 @@ export async function canEditInMilkdown(markdown: string): Promise<boolean> {
       if (hasExplicitDamage(ast)) return false;
       const parser = ctx.get(parserCtx);
       const doc = parser(markdown);
-      const saved = ctx.get(serializerCtx)(doc);
-      return parser(saved).eq(doc);
+      return parser(ctx.get(serializerCtx)(doc)).eq(doc);
     } catch {
       return false;
     }
@@ -73,13 +63,8 @@ function visit(node: MarkdownNode, check: (node: MarkdownNode) => void): void {
 const identifierOf = (node: MarkdownNode): string | undefined =>
   typeof node.identifier === 'string' ? node.identifier.toLowerCase() : undefined;
 
-function isEmptyListItem(node: MarkdownNode): boolean {
-  const children = node.children ?? [];
-  return (
-    children.length === 0 ||
-    children.every((child) => child.type === 'paragraph' && (child.children?.length ?? 0) === 0)
-  );
-}
+const isEmptyListItem = (node: MarkdownNode): boolean =>
+  (node.children ?? []).every((child) => child.type === 'paragraph' && (child.children?.length ?? 0) === 0);
 
 function startsWithAlert(node: MarkdownNode): boolean {
   const first = node.children?.[0];

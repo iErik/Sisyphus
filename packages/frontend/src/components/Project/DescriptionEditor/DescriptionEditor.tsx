@@ -11,18 +11,6 @@ const IS_APPLE = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 const SHORTCUT = IS_APPLE ? '⌘↵' : 'Ctrl+Enter';
 const PROBLEM = `Use up to ${ISSUE_LIMITS.description.max.toLocaleString('en-US')} characters, without control characters other than line breaks and tabs.`;
 
-const CONTENT_LOOK = [
-  'min-h-48 outline-none',
-  '[&_>_*+*]:mt-3 [&_p]:leading-[1.55]',
-  '[&_h1]:text-[22px]/7 [&_h1]:font-medium [&_h2]:text-[17px]/[23px] [&_h2]:font-medium [&_h3]:text-sm [&_h3]:font-semibold [&_h4]:text-sm [&_h4]:font-semibold [&_h5]:text-sm [&_h5]:font-semibold [&_h6]:text-sm [&_h6]:font-semibold',
-  '[&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-1 [&_ul_ul]:list-[circle]',
-  "[&_li[data-item-type='task']]:relative [&_li[data-item-type='task']]:list-none [&_li[data-item-type='task']]:pl-7 [&_.milkdown-task-checkbox]:absolute [&_.milkdown-task-checkbox]:top-1.5 [&_.milkdown-task-checkbox]:left-0 [&_.milkdown-task-checkbox]:size-4 [&_.milkdown-task-checkbox]:accent-check",
-  '[&_blockquote]:border-l-2 [&_blockquote]:border-quote-line [&_blockquote]:pl-3.5 [&_blockquote]:text-muted',
-  '[&_pre]:overflow-x-auto [&_pre]:rounded-[14px] [&_pre]:border [&_pre]:border-line [&_pre]:bg-field [&_pre]:p-3.5 [&_code]:font-mono [&_code]:text-code',
-  '[&_a]:text-primary [&_a]:underline [&_a]:underline-offset-3',
-  '[&_table]:my-2 [&_table]:w-full [&_table]:text-left [&_td]:border [&_td]:border-line [&_td]:p-2 [&_th]:border [&_th]:border-line [&_th]:p-2',
-].join(' ');
-
 export interface DescriptionEditorProps {
   /** The description or unsaved draft to start from. It is read once when the editor opens. */
   initialText: string;
@@ -39,14 +27,7 @@ export interface DescriptionEditorProps {
 }
 
 /** Edits a description in Markdown. Milkdown and its safety check load only when this mounts. */
-export function DescriptionEditor({
-  initialText,
-  isDisabled = false,
-  onChange,
-  onSave,
-  onClose,
-  onCancel,
-}: DescriptionEditorProps) {
+export function DescriptionEditor({ initialText, isDisabled = false, onChange, onSave, onClose, onCancel }: DescriptionEditorProps) {
   const [startingText] = useState(initialText);
   const [text, setText] = useState(initialText);
   const [loaded, setLoaded] = useState<Loaded>('loading');
@@ -117,65 +98,44 @@ export function DescriptionEditor({
 
   const actions = (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-xs text-muted">
-        <kbd className="font-mono">{SHORTCUT}</kbd> to save
-      </p>
+      <p className="text-xs text-muted"><kbd className="font-mono">{SHORTCUT}</kbd> to save</p>
       <div className="flex items-center gap-2">
-        <Button look="secondary" onClick={cancel} isBusy={isSaving}>
-          Cancel
-        </Button>
-        <Button look="main" onClick={() => void save()} isBusy={!canSave}>
-          {isSaving ? 'Saving…' : 'Save'}
-        </Button>
+        <Button look="secondary" onClick={cancel} isBusy={isSaving}>Cancel</Button>
+        <Button look="main" onClick={() => void save()} isBusy={!canSave}>{isSaving ? 'Saving…' : 'Save'}</Button>
       </div>
     </div>
   );
-
   const describedBy = problem ? `${noteId} ${problemId}` : noteId;
 
   return (
     <div role="group" aria-label="Edit description" className="grid gap-3" onKeyDownCapture={onKeyDown}>
       {loaded === 'loading' && (
         <div className="field-box grid gap-3 rounded-[22px] p-4">
-          <p role="status" className="text-muted">
-            Loading the editor…
-          </p>
+          <p role="status" className="text-muted">Loading the editor…</p>
         </div>
       )}
       {loaded === 'failed' && (
         <div className="grid gap-3">
           <Notice kind="error" message="The editor couldn’t be loaded." />
           <div className="flex gap-2">
-            <Button
-              look="secondary"
-              onClick={() => {
-                setLoaded('loading');
-                setAttempt((current) => current + 1);
-              }}
-            >
+            <Button look="secondary" onClick={() => { setLoaded('loading'); setAttempt((current) => current + 1); }}>
               Try again
             </Button>
-            <Button look="secondary" onClick={cancel}>
-              Cancel
-            </Button>
+            <Button look="secondary" onClick={cancel}>Cancel</Button>
           </div>
         </div>
       )}
       {typeof loaded === 'object' && (
         <div className="field-box grid gap-4 rounded-[22px] p-4">
           {loaded.rich ? (
-            <div className={CONTENT_LOOK}>
-              <loaded.module.MilkdownDescription
-                text={startingText}
-                isDisabled={isLocked}
-                isInvalid={problem !== undefined}
-                describedBy={problem ? problemId : undefined}
-                onChange={change}
-                onUnavailable={() => {
-                  setLoaded('failed');
-                }}
-              />
-            </div>
+            <loaded.module.MilkdownDescription
+              text={startingText}
+              isDisabled={isLocked}
+              isInvalid={problem !== undefined}
+              describedBy={problem ? problemId : undefined}
+              onChange={change}
+              onUnavailable={() => { setLoaded('failed'); }}
+            />
           ) : (
             <>
               <p id={noteId} className="text-xs text-muted">
@@ -188,9 +148,7 @@ export function DescriptionEditor({
                 autoFocus
                 readOnly={isLocked}
                 value={text}
-                onChange={(event) => {
-                  change(event.target.value);
-                }}
+                onChange={(event) => { change(event.target.value); }}
                 className="min-h-48 w-full resize-y bg-transparent px-0 py-0 text-[14.5px]/[1.55] font-medium wrap-anywhere outline-none scrollbar-quiet"
               />
             </>
