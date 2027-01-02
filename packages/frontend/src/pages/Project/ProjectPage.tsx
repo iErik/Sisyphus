@@ -16,7 +16,7 @@ import { useCollapsedGroups } from '../../utils/collapsed-groups.ts';
 import { useConnection } from '../../utils/connection.ts';
 import { findListed, useIssue } from '../../utils/issue.ts';
 import { issueOrder, neighborOf } from '../../utils/issue-order.ts';
-import { issuesQuery } from '../../utils/issues.ts';
+import { issuesQuery, LoadMoreContext, useLoadMoreController } from '../../utils/issues.ts';
 import { useProjectView } from '../../utils/project-view.ts';
 import { useProject } from '../../utils/projects.ts';
 import { focusRow } from '../../utils/row-keys.ts';
@@ -31,6 +31,7 @@ export function ProjectPage() {
   const navigate = useNavigate();
   const project = useProject(prefix);
   const issues = useQuery(issuesQuery(useApi(), prefix));
+  const loadMore = useLoadMoreController(prefix);
   const issue = useIssue(prefix, id);
   const { view, choose } = useProjectView(prefix);
   const { isCollapsed, setCollapsed } = useCollapsedGroups(project.data?.id ?? issues.data?.id ?? '');
@@ -68,6 +69,7 @@ export function ProjectPage() {
   };
   return (
     <IssueMenuProvider prefix={prefix} issues={issues.data?.statuses ?? []} openIssue={openIssue}>
+      <LoadMoreContext value={loadMore}>
       <div className="flex flex-1 flex-col gap-3">
       {project.data && <h1 tabIndex={-1} className="sr-only">{project.data.name}</h1>}
       {isLost ? (
@@ -143,7 +145,8 @@ export function ProjectPage() {
           onClose={close}
         />
       )}
-    </div>
+      </div>
+      </LoadMoreContext>
     </IssueMenuProvider>
   );
 }

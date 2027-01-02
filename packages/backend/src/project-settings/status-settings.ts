@@ -87,6 +87,56 @@ export async function changeStatus(
   });
 }
 
+/** Where a status lands when it is moved within its category. */
+export interface StatusPlace {
+  /** The ID of the status to land directly under. Without one, it goes first in its category (after Backlog). */
+  below?: string | null | undefined;
+}
+
+/** Moves a status within its category, keeping Backlog first. */
+export async function moveStatus(
+  database: Database,
+  asker: Account | undefined,
+  id: string,
+  { below }: StatusPlace,
+): Promise<Status> {
+  requireAdmin(asker);
+  return database.transaction(async (transaction) => {
+    const status = await lockStatus(transaction, asker, id);
+    if (status.isBacklog) {
+      throw new ExpectedError('BACKLOG_IMMOVABLE', "Backlog always stays first, so it can't be moved.");
+    }
+    if (below === id) throw new ExpectedError('INVALID_INPUT', "A status can't be moved below itself.");
+    const all = await listStatuses(transaction, asker, [status.projectId]);
+    const remaining = all.filter((one) => one.id !== status.id);
+    let insertAt: number;
+    if (below != null) {
+      const under = remaining.find((one) => one.id === below);
+      if (!under) throw new ExpectedError('PLACE_GONE', 'The status to land under is no longer there.');
+      if (under.category !== status.category) {
+        throw new ExpectedError('INVALID_INPUT', 'A status can only move within its category.');
+      }
+      insertAt = remaining.indexOf(under) + 1;
+    } else {
+      const first = remaining.findIndex((one) => one.category === status.category);
+      // A status alone in its category is already first there.
+      if (first < 0) return status;
+      insertAt = remaining[first]?.isBacklog ? first + 1 : first;
+    }
+    // Nothing can land before Backlog, even if the order somehow differs from the usual one.
+    if (status.category === 'not_started') {
+      const backlogAt = remaining.findIndex((one) => one.isBacklog);
+      if (backlogAt >= 0 && insertAt <= backlogAt) insertAt = backlogAt + 1;
+    }
+    const next = [...remaining.slice(0, insertAt), status, ...remaining.slice(insertAt)];
+    if (next.every((one, position) => one.id === all[position]?.id)) return status;
+    for (const [position, one] of next.entries()) {
+      if (one.position !== position) await transaction.update(statuses).set({ position }).where(eq(statuses.id, one.id));
+    }
+    return { ...status, position: next.findIndex((one) => one.id === status.id) };
+  });
+}
+
 /** What to do with the issues of a status that is about to be deleted. */
 export interface StatusDeletion {
   /** The ID of the status that takes its issues. Can't be combined with `expectedIssues`. */

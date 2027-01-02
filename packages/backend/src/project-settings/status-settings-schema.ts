@@ -2,7 +2,7 @@ import { STATUS_LIMITS } from '@sisyphus/shared';
 import { FOR_ACCOUNTS } from '../graphql/access.ts';
 import { builder } from '../graphql/builder.ts';
 import { Status, StatusCategory, StatusColor } from '../projects/projects-schema.ts';
-import { addStatus, changeStatus, deleteStatus } from './status-settings.ts';
+import { addStatus, changeStatus, deleteStatus, moveStatus } from './status-settings.ts';
 
 const NAME = `Up to ${STATUS_LIMITS.name.max.toString()} characters, on one line. No other status of the project may have it, in capitals or not.`;
 
@@ -32,6 +32,19 @@ builder.mutationFields((t) => ({
       color: t.arg({ type: StatusColor }),
     },
     resolve: (_, { id, ...changes }, { database, account }) => changeStatus(database, account, id, changes),
+  }),
+  moveStatus: t.field({
+    extensions: FOR_ACCOUNTS,
+    description:
+      'Moves a status within its category. `below` is the status to land directly under; leave it out to go first in the category (just after Backlog for Not started). ' +
+      "Only for admins. Backlog can't be moved, and nothing can be placed before it. Fails with `BACKLOG_IMMOVABLE` for Backlog, with `INVALID_INPUT` if `below` is the status itself or in another category, " +
+      'with `PLACE_GONE` if `below` is no longer there, and with `NOT_FOUND` or `PROJECT_ARCHIVED`.',
+    type: Status,
+    args: {
+      id: t.arg.id({ required: true }),
+      below: t.arg.id({ description: 'The ID of the status to land directly under. Without it, it goes first in its category.' }),
+    },
+    resolve: (_, { id, below }, { database, account }) => moveStatus(database, account, id, { below }),
   }),
   deleteStatus: t.field({
     extensions: FOR_ACCOUNTS,

@@ -36,7 +36,7 @@ test('shows a project’s issues in groups, which this browser keeps collapsed',
   await expect(group('In progress Show 1 issue')).toBeVisible();
 });
 
-test('loads the rest of a long group, and moves the focus there', async ({ page }) => {
+test('loads the rest of a long group as its end comes into view', async ({ page }) => {
   await createAccount(page);
   await createProject(page, 'Boulder', 'BLDR');
   for (let number = 1; number <= 51; number += 1) await createIssue(page, 'BLDR', `Push ${String(number)}`);
@@ -44,9 +44,10 @@ test('loads the rest of a long group, and moves the focus there', async ({ page 
   await page.getByRole('button', { name: 'List', exact: true }).click();
   const rows = page.getByRole('list', { name: 'Backlog' }).getByRole('listitem');
   await expect(rows).toHaveCount(50);
-  await page.getByRole('button', { name: 'Show more issues in Backlog' }).press('Enter');
+  await rows.last().scrollIntoViewIfNeeded();
   await expect(rows).toHaveCount(51);
-  await expect(page.locator(':focus')).toContainText('BLDR-1Push 1');
+  await expect(rows.last()).toContainText('Push 1');
+  await expect(page.getByText(/^Loading more issues/)).toHaveCount(0);
   await expectAccessible(page);
 });
 
