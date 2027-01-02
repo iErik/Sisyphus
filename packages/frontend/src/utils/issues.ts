@@ -1,10 +1,10 @@
 import { isIssuePrefix } from '@sisyphus/shared';
-import { notifyManager, queryOptions, useQueryClient } from '@tanstack/react-query';
+import { notifyManager, queryOptions, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { createContext, use, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectIssuesQuery } from '../graphql/graphql.ts';
 import { graphql } from '../graphql/index.ts';
 import { RequestError, useApi, type Api } from './api.ts';
-import { PROJECTS_KEY } from './projects.ts';
+import { PROJECTS_KEY, type Project, type ProjectSettings } from './projects.ts';
 import { focusRow } from './row-keys.ts';
 
 // What the list and the board show of each issue. The queries below use it by its name.
@@ -14,6 +14,7 @@ graphql(`
       id
       title
       priority
+      canDelete
       assignee {
         name
         email
@@ -49,6 +50,12 @@ const MoreIssues = graphql(`
         ...IssuePart
       }
     }
+  }
+`);
+
+export const DeleteIssue = graphql(`
+  mutation DeleteIssue($id: ID!) {
+    deleteIssue(id: $id)
   }
 `);
 
@@ -250,6 +257,42 @@ async function loadUntil(
 }
 
 const CATEGORY_ORDER: StatusWithIssues['category'][] = ['ACTIVE', 'NOT_STARTED', 'DONE', 'CANCELED'];
+
+/**
+ * Removes a deleted issue from the cached issues, counts and open-issue counts right away, then
+ * refreshes every project query. `next` stays as it is: it still points at the same place in the order.
+ */
+export function removeIssueFromCache(
+  queryClient: QueryClient,
+  prefix: string,
+  { id, statusId, isOpen }: { id: string; statusId?: string; isOpen: boolean },
+): void {
+  void queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
+  const openCount = (count: number) => (isOpen ? Math.max(0, count - 1) : count);
+  notifyManager.batch(() => {
+    queryClient.setQueryData<ProjectIssues>([...PROJECTS_KEY, prefix, 'issues'], (old) => {
+      if (!old) return old;
+      return {
+        ...old,
+        statuses: old.statuses.map((status) => {
+          const holdsIt = status.issues.issues.some((one) => one.id === id);
+          const isItsStatus = status.id === statusId;
+          if (!holdsIt && !isItsStatus) return status;
+          const issues = holdsIt ? status.issues.issues.filter((one) => one.id !== id) : status.issues.issues;
+          return { ...status, issueCount: Math.max(0, status.issueCount - 1), issues: { ...status.issues, issues } };
+        }),
+      };
+    });
+    queryClient.setQueryData<Project[]>(PROJECTS_KEY, (old) => old?.map((one) => (one.prefix === prefix ? { ...one, openIssueCount: openCount(one.openIssueCount) } : one)));
+    queryClient.setQueryData<Project>([...PROJECTS_KEY, prefix], (old) => old && { ...old, openIssueCount: openCount(old.openIssueCount) });
+    queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, prefix, 'settings'], (old) => {
+      if (!old) return old;
+      const statuses = statusId ? old.statuses.map((one) => (one.id === statusId ? { ...one, issueCount: Math.max(0, one.issueCount - 1) } : one)) : old.statuses;
+      return { ...old, statuses, hasIssues: statuses.some((one) => one.issueCount > 0), openIssueCount: openCount(old.openIssueCount) };
+    });
+  });
+  void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
+}
 
 /** The statuses that have issues, in the order of a list. What comes next is above what comes later. */
 export function groupsOf(statuses: StatusWithIssues[]): StatusWithIssues[] {

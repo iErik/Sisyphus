@@ -13,11 +13,13 @@ graphql(`
     description
     descriptionVersion
     priority
+    canDelete
     assignee {
       name
       email
     }
     status {
+      id
       name
       color
       category

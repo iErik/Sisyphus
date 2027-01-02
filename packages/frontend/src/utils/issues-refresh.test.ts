@@ -9,6 +9,7 @@ const allIssues = (amount: number): ListedIssue[] =>
     id: `BLDR-${(index + 1).toString()}`,
     title: `Push ${(index + 1).toString()}`,
     priority: 'NONE',
+    canDelete: true,
     assignee: null,
   }));
 
