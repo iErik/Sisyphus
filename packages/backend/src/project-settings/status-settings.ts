@@ -119,8 +119,9 @@ export async function moveStatus(
       insertAt = remaining.indexOf(under) + 1;
     } else {
       const first = remaining.findIndex((one) => one.category === status.category);
-      if (first < 0) insertAt = remaining.length;
-      else insertAt = remaining[first]?.isBacklog ? first + 1 : first;
+      // A status alone in its category is already first there.
+      if (first < 0) return status;
+      insertAt = remaining[first]?.isBacklog ? first + 1 : first;
     }
     // Nothing can land before Backlog, even if the order somehow differs from the usual one.
     if (status.category === 'not_started') {

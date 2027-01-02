@@ -81,7 +81,7 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
       void queryClient.invalidateQueries({ queryKey: [...PROJECTS_KEY, project.prefix] });
     },
     onError: (error, { previous }) => {
-      reorderStatusesInCache(queryClient, project.prefix, previous, false);
+      reorderStatusesInCache(queryClient, project.prefix, previous);
       reloadIfStale(error);
     },
   });
@@ -105,7 +105,7 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
     const categoryOrder = category === 'NOT_STARTED' ? [...backlog, ...nextMovable] : nextMovable;
     const next = mergeCategoryOrder(project.statuses, category, categoryOrder);
     move.reset();
-    reorderStatusesInCache(queryClient, project.prefix, next, false);
+    reorderStatusesInCache(queryClient, project.prefix, next);
     move.mutate({ id: moved.id, below, previous });
   };
   const cancelMove = () => {
@@ -113,7 +113,7 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
     orderBeforeLift.current = undefined;
     if (!previous) return;
     const unchanged = project.statuses.length === previous.length && project.statuses.every((status, index) => status.id === previous[index]?.id);
-    if (!unchanged) reorderStatusesInCache(queryClient, project.prefix, previous, false);
+    if (!unchanged) reorderStatusesInCache(queryClient, project.prefix, previous);
   };
 
   const rowContent = (status: Status) => (

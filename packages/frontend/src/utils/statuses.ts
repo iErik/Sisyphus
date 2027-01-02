@@ -44,53 +44,56 @@ export const nameStatusColor = (color: StatusColor) => color.charAt(0) + color.s
 export const DEFAULT_STATUS_COLORS: Record<StatusCategory, StatusColor> = { NOT_STARTED: 'GRAY', ACTIVE: 'YELLOW', DONE: 'GREEN', CANCELED: 'RED' };
 
 type ProjectIssues = NonNullable<ProjectIssuesQuery['project']>;
+const settingsKey = (prefix: string) => [...PROJECTS_KEY, prefix, 'settings'];
+
+/** Updates the statuses in settings and on the board together, keeping each board status's loaded issues. */
+function updateStatusCaches(
+  queryClient: QueryClient,
+  prefix: string,
+  change: {
+    settings: (statuses: Status[]) => Status[];
+    issues: (statuses: ProjectIssues['statuses']) => ProjectIssues['statuses'];
+  },
+): void {
+  void queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
+  notifyManager.batch(() => {
+    queryClient.setQueryData<ProjectSettings>(settingsKey(prefix), (old) => old && { ...old, statuses: change.settings(old.statuses) });
+    queryClient.setQueryData<ProjectIssues>([...PROJECTS_KEY, prefix, 'issues'], (old) => old && { ...old, statuses: change.issues(old.statuses) });
+  });
+}
 
 /** Adds the status to the settings and to the board's cached statuses, last in its category. */
 export function addStatusToCache(queryClient: QueryClient, prefix: string, status: Status): void {
-  void queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
-  notifyManager.batch(() => {
-    queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, prefix, 'settings'], (old) => old && { ...old, statuses: insertLastInCategory(old.statuses, status) });
-    queryClient.setQueryData<ProjectIssues>([...PROJECTS_KEY, prefix, 'issues'], (old) => old && { ...old, statuses: insertLastInCategory(old.statuses, { ...status, issues: { issues: [], next: null } }) });
+  updateStatusCaches(queryClient, prefix, {
+    settings: (old) => insertLastInCategory(old, status),
+    issues: (old) => insertLastInCategory(old, { ...status, issues: { issues: [], next: null } }),
   });
   void queryClient.invalidateQueries({ queryKey: [...PROJECTS_KEY, prefix] });
 }
 
 /** Shows a changed status in the settings and on the board, keeping its loaded issues. */
 export function changeStatusInCache(queryClient: QueryClient, prefix: string, status: Status): void {
-  void queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
   const change = <T extends { id: string }>(statuses: T[]) => statuses.map((one) => (one.id === status.id ? { ...one, ...status } : one));
-  notifyManager.batch(() => {
-    queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, prefix, 'settings'], (old) => old && { ...old, statuses: change(old.statuses) });
-    queryClient.setQueryData<ProjectIssues>([...PROJECTS_KEY, prefix, 'issues'], (old) => old && { ...old, statuses: change(old.statuses) });
-  });
+  updateStatusCaches(queryClient, prefix, { settings: change, issues: change });
   void queryClient.invalidateQueries({ queryKey: [...PROJECTS_KEY, prefix] });
 }
 
 /**
- * Shows a new status order in the settings and on the board, keeping the loaded issues of each status.
- * Pass `invalidate = false` while a move is in flight, and invalidate once it settles.
+ * Shows a new status order in the settings and on the board, keeping the loaded issues of each status
+ * and leaving any status that arrived meanwhile in its place. The caller invalidates when it settles.
  */
-export function reorderStatusesInCache(
-  queryClient: QueryClient,
-  prefix: string,
-  ordered: readonly { id: string }[],
-  invalidate = true,
-): void {
-  void queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
+export function reorderStatusesInCache(queryClient: QueryClient, prefix: string, ordered: readonly { id: string }[]): void {
   const reorder = <T extends { id: string }>(current: T[]): T[] => {
+    const desired = new Set(ordered.map(({ id }) => id));
     const byId = new Map(current.map((item) => [item.id, item]));
-    const next = ordered.flatMap(({ id }) => {
+    const orderedItems = ordered.flatMap(({ id }) => {
       const item = byId.get(id);
       return item ? [item] : [];
     });
-    const known = new Set(ordered.map(({ id }) => id));
-    return [...next, ...current.filter(({ id }) => !known.has(id))];
+    let next = 0;
+    return current.map((item) => (desired.has(item.id) ? (orderedItems[next++] ?? item) : item));
   };
-  notifyManager.batch(() => {
-    queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, prefix, 'settings'], (old) => old && { ...old, statuses: reorder(old.statuses) });
-    queryClient.setQueryData<ProjectIssues>([...PROJECTS_KEY, prefix, 'issues'], (old) => old && { ...old, statuses: reorder(old.statuses) });
-  });
-  if (invalidate) void queryClient.invalidateQueries({ queryKey: [...PROJECTS_KEY, prefix] });
+  updateStatusCaches(queryClient, prefix, { settings: reorder, issues: reorder });
 }
 
 function insertLastInCategory<T extends { category: StatusCategory }>(statuses: T[], added: T): T[] {

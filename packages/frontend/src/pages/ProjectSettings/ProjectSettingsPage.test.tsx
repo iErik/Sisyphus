@@ -105,35 +105,11 @@ async function openSettings({
       stored.links = stored.links.filter((one) => one.id !== id);
       return Response.json({ data: { removeProjectLink: { id } } });
     }
-    if (name === 'AddStatus' || name === 'ChangeStatus' || name === 'MoveStatus') {
+    if (name === 'AddStatus' || name === 'ChangeStatus') {
       sent.push({ mutation: name, ...variables });
       const refused = refusals.shift();
       if (refused === 'lost') throw new TypeError('Failed to fetch');
       if (refused) return Response.json(await refused);
-      if (name === 'MoveStatus') {
-        const { id: movedId, below } = variables as { id: string; below?: string | null };
-        const moved = stored.statuses.find((one) => one.id === movedId);
-        if (!moved) return Response.json(refusal('NOT_FOUND', 'There is no status with this ID.'));
-        if (moved.isBacklog) return Response.json(refusal('BACKLOG_IMMOVABLE', "Backlog always stays first, so it can't be moved."));
-        if (below === movedId) return Response.json(refusal('INVALID_INPUT', "A status can't be moved below itself."));
-        const rest = stored.statuses.filter((one) => one.id !== movedId);
-        const under = below == null ? undefined : rest.find((one) => one.id === below);
-        if (below != null && !under) return Response.json(refusal('PLACE_GONE', 'The status to land under is no longer there.'));
-        if (under && under.category !== moved.category) return Response.json(refusal('INVALID_INPUT', 'A status can only move within its category.'));
-        let insertAt: number;
-        if (under) insertAt = rest.indexOf(under) + 1;
-        else {
-          const first = rest.findIndex((one) => one.category === moved.category);
-          insertAt = first < 0 ? rest.length : rest[first]?.isBacklog ? first + 1 : first;
-        }
-        if (moved.category === 'NOT_STARTED') {
-          const backlogAt = rest.findIndex((one) => one.isBacklog);
-          if (backlogAt >= 0 && insertAt <= backlogAt) insertAt = backlogAt + 1;
-        }
-        rest.splice(insertAt, 0, moved);
-        stored.statuses = rest;
-        return Response.json({ data: { moveStatus: moved } });
-      }
       if (name === 'AddStatus') {
         const { category, name: statusName, color } = variables as {
           category: Status['category'];

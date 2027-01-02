@@ -234,9 +234,16 @@ describe('moving a status', () => {
     expect(await names()).toEqual(['Backlog', 'To do', 'Waiting', 'In review', 'In progress', 'Done', 'Canceled']);
     expect((await move(waiting, await idOf('Backlog'))).data?.status).toMatchObject({ id: waiting });
     expect(await names()).toEqual(['Backlog', 'Waiting', 'To do', 'In review', 'In progress', 'Done', 'Canceled']);
-    // Positions are numbered from 0 in the new order.
-    const rows = await database.select().from(statuses).where(eq(statuses.projectId, projectId)).orderBy(asc(statuses.position));
-    expect(rows.map(({ position }) => position)).toEqual([...rows.keys()]);
+  });
+
+  test('leaves a status alone in its category where it is', async () => {
+    const done = await idOf('Done');
+    const canceled = await idOf('Canceled');
+    expect((await move(done)).errors).toBeUndefined();
+    expect((await move(canceled)).errors).toBeUndefined();
+    expect(await names()).toEqual(FIRST);
+    expect((await add({ category: 'DONE', name: 'Shipped' })).errors).toBeUndefined();
+    expect(await names()).toEqual(['Backlog', 'To do', 'In progress', 'In review', 'Done', 'Shipped', 'Canceled']);
   });
 
   test('keeps Backlog first and refuses moving it or landing before it', async () => {

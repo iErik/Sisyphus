@@ -24,6 +24,39 @@ async function addLink(page: Page, name: string, address: string) {
   await expect(page.getByRole('link', { name: new RegExp(`^${name}`) })).toBeVisible();
 }
 
+const liveRegion = (page: Page) => page.locator('[role="status"][aria-live="assertive"]:not(:empty)');
+const liveFor = (page: Page, category: string) =>
+  page.getByRole('heading', { name: category }).locator('xpath=../..').locator('[role="status"][aria-live="assertive"]');
+const statusRows = (page: Page) =>
+  page.locator('section').filter({ has: page.getByRole('heading', { name: 'Statuses' }) }).locator('ul > li span.min-w-0');
+
+async function dragHandle(page: Page, fromLabel: string, toLabel: string) {
+  const from = page.getByRole('button', { name: `Reorder ${fromLabel}` });
+  const to = page.getByRole('button', { name: `Reorder ${toLabel}` });
+  await from.evaluate((node) => { node.scrollIntoView({ block: 'center' }); });
+  const start = await from.boundingBox();
+  const end = await to.boundingBox();
+  if (!start || !end) throw new Error('Expected drag handles');
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 8 });
+  await page.mouse.up();
+}
+
+async function refuseMove(page: Page, mutation: string, code: string, message: string) {
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  let asked = false;
+  await page.route('**/graphql', async (route) => {
+    if (route.request().postData()?.includes(mutation)) {
+      asked = true;
+      await waiting;
+      await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ errors: [{ message, extensions: { code } }] }) });
+    } else await route.continue();
+  });
+  return { release, asked: () => asked };
+}
+
 test('changes a project with the keyboard alone, until its first issue locks the prefix', async ({ page }) => {
   await createAccount(page);
   await createProject(page, 'Boulder', 'BLDR');
@@ -224,7 +257,7 @@ test('reorders links with the keyboard and mouse, and announces each move', asyn
   page.on('request', (request) => {
     if (request.postData()?.includes('moveProjectLink')) moves.push(request.postData() ?? '');
   });
-  const live = page.locator('[role="status"][aria-live="assertive"]:not(:empty)');
+  const live = liveRegion(page);
   const one = page.getByRole('button', { name: 'Reorder One' });
   const three = page.getByRole('button', { name: 'Reorder Three' });
   await one.focus();
@@ -272,15 +305,7 @@ test('reorders links with the keyboard and mouse, and announces each move', asyn
   await page.keyboard.press('Escape');
   await expect(page.getByRole('combobox')).toBeHidden();
 
-  const two = page.getByRole('button', { name: 'Reorder Two' });
-  await two.scrollIntoViewIfNeeded();
-  const from = await two.boundingBox();
-  const to = await three.boundingBox();
-  if (!from || !to) throw new Error('Expected link handles');
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
-  await page.mouse.up();
+  await dragHandle(page, 'Two', 'Three');
   await expect.poll(() => linkHrefs(page)).toEqual([links[1][1], links[2][1], links[0][1]]);
   await expect.poll(() => moves.length).toBe(2);
   await expectAccessible(page);
@@ -292,18 +317,9 @@ test('shows a move at once, and undoes it with a reason if the server refuses', 
   await page.goto('/projects/BLDR/settings');
   await addLink(page, 'One', 'https://one.example.com');
   await addLink(page, 'Two', 'https://two.example.com');
-  let release!: () => void;
-  const waiting = new Promise<void>((resolve) => { release = resolve; });
-  let refused = false;
-  await page.route('**/graphql', async (route) => {
-    if (route.request().postData()?.includes('moveProjectLink')) {
-      refused = true;
-      await waiting;
-      await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ errors: [{ message: 'This link is no longer there.', extensions: { code: 'NOT_FOUND' } }] }) });
-    } else await route.continue();
-  });
+  const refused = await refuseMove(page, 'moveProjectLink', 'NOT_FOUND', 'This link is no longer there.');
   await page.getByRole('button', { name: 'Reorder Two' }).focus();
-  const live = page.locator('[role="status"][aria-live="assertive"]:not(:empty)');
+  const live = liveRegion(page);
   await page.keyboard.press('Space');
   await expect(live).toHaveText('Lifted Two, position 2 of 2.');
   await page.waitForTimeout(50);
@@ -312,7 +328,7 @@ test('shows a move at once, and undoes it with a reason if the server refuses', 
   await page.keyboard.press('Enter');
   await expect(live).toHaveText('Moved Two to position 1 of 2.');
   expect(await linkHrefs(page)).toEqual(['https://two.example.com', 'https://one.example.com']);
-  await expect.poll(() => refused).toBe(true);
+  await expect.poll(refused.asked).toBe(true);
   const add = page.getByRole('button', { name: 'Add link' });
   await expect(add).toHaveAttribute('aria-disabled', 'true');
   await add.click({ force: true });
@@ -320,7 +336,7 @@ test('shows a move at once, and undoes it with a reason if the server refuses', 
   await page.getByRole('button', { name: 'Actions for One' }).click();
   for (const name of ['Change', 'Remove']) await expect(page.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Escape');
-  release();
+  refused.release();
   await expect(page.getByRole('alert')).toContainText('This link is no longer there.');
   await expect.poll(() => linkHrefs(page)).toEqual(['https://one.example.com', 'https://two.example.com']);
   await expect(page.getByRole('button', { name: 'Reorder Two' })).toBeEnabled();
@@ -429,20 +445,41 @@ test('reorders statuses within a category with the keyboard and mouse, keeping B
   await page.getByRole('option', { name: /^Project settings/ }).click();
   await expect(page).toHaveURL('/projects/BLDR/settings');
   await expect(page.getByRole('heading', { name: 'Statuses' })).toBeVisible();
-  const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Statuses' }) });
-  const rows = section.locator('ul > li span.min-w-0');
-  const initial = ['Backlog', 'To do', 'In progress', 'In review', 'Testing', 'Done', 'Canceled'];
+  await page.getByRole('button', { name: 'Add status' }).first().click();
+  await page.getByLabel('Status name').fill('Waiting');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const waiting = page.getByRole('button', { name: 'Reorder Waiting' });
+  await expect(waiting).toHaveAttribute('aria-disabled', 'false');
+  const rows = statusRows(page);
+  const initial = ['Backlog', 'To do', 'Waiting', 'In progress', 'In review', 'Testing', 'Done', 'Canceled'];
   await expect.poll(() => rows.allTextContents()).toEqual(initial);
   await expect(page.getByRole('button', { name: 'Reorder Backlog' })).toHaveCount(0);
   const moves: string[] = [];
   page.on('request', (request) => {
     if (request.postData()?.includes('moveStatus')) moves.push(request.postData() ?? '');
   });
-  const live = page.locator('[role="status"][aria-live="assertive"]:not(:empty)');
+
+  // Not started statuses move after Backlog, counting only the movable ones.
+  const liveNotStarted = liveFor(page, 'Not started');
+  await waiting.focus();
+  await page.keyboard.press('Space');
+  await expect(liveNotStarted).toHaveText('Lifted Waiting, position 2 of 2.');
+  await page.waitForTimeout(50);
+  await page.keyboard.press('ArrowUp');
+  await expect(liveNotStarted).toHaveText('Waiting, position 1 of 2.');
+  await page.keyboard.press('Enter');
+  await expect(liveNotStarted).toHaveText('Moved Waiting to position 1 of 2.');
+  await expect(waiting).toBeFocused();
+  const afterNotStarted = ['Backlog', 'Waiting', 'To do', 'In progress', 'In review', 'Testing', 'Done', 'Canceled'];
+  await expect.poll(() => rows.allTextContents()).toEqual(afterNotStarted);
+  await expect.poll(() => moves.length).toBe(1);
+  await expectAccessible(page);
+
+  const live = liveFor(page, 'Active');
   const review = page.getByRole('button', { name: 'Reorder In review' });
   await review.focus();
   await page.keyboard.press('Enter');
-  await expect(live).toHaveCount(0);
+  await expect(live).toHaveText('');
   await page.keyboard.press('Space');
   await expect(live).toHaveText('Lifted In review, position 2 of 3.');
   await page.waitForTimeout(50);
@@ -453,8 +490,8 @@ test('reorders statuses within a category with the keyboard and mouse, keeping B
   await page.keyboard.press('Escape');
   await expect(live).toHaveText('Move canceled. In review is back at position 2 of 3.');
   await expect(review).toBeFocused();
-  expect(await rows.allTextContents()).toEqual(initial);
-  expect(moves).toEqual([]);
+  expect(await rows.allTextContents()).toEqual(afterNotStarted);
+  await expect.poll(() => moves.length).toBe(1);
 
   await page.keyboard.press('Space');
   await expect(live).toHaveText('Lifted In review, position 2 of 3.');
@@ -464,25 +501,17 @@ test('reorders statuses within a category with the keyboard and mouse, keeping B
   await page.keyboard.press('Enter');
   await expect(live).toHaveText('Moved In review to position 1 of 3.');
   await expect(review).toBeFocused();
-  const afterKeyboard = ['Backlog', 'To do', 'In review', 'In progress', 'Testing', 'Done', 'Canceled'];
+  const afterKeyboard = ['Backlog', 'Waiting', 'To do', 'In review', 'In progress', 'Testing', 'Done', 'Canceled'];
   await expect.poll(() => rows.allTextContents()).toEqual(afterKeyboard);
-  await expect.poll(() => moves.length).toBe(1);
+  await expect.poll(() => moves.length).toBe(2);
   await expectAccessible(page);
 
   const progress = page.getByRole('button', { name: 'Reorder In progress' });
-  const testing = page.getByRole('button', { name: 'Reorder Testing' });
   await expect(progress).toHaveAttribute('aria-disabled', 'false');
-  await progress.scrollIntoViewIfNeeded();
-  const from = await progress.boundingBox();
-  const to = await testing.boundingBox();
-  if (!from || !to) throw new Error('Expected status handles');
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
-  await page.mouse.up();
-  const afterMouse = ['Backlog', 'To do', 'In review', 'Testing', 'In progress', 'Done', 'Canceled'];
+  await dragHandle(page, 'In progress', 'Testing');
+  const afterMouse = ['Backlog', 'Waiting', 'To do', 'In review', 'Testing', 'In progress', 'Done', 'Canceled'];
   await expect.poll(() => rows.allTextContents()).toEqual(afterMouse);
-  await expect.poll(() => moves.length).toBe(2);
+  await expect.poll(() => moves.length).toBe(3);
   await expectAccessible(page);
 
   // The board uses the cached order without asking the server again.
@@ -502,24 +531,11 @@ test('shows a status move at once, and undoes it with a reason if the server ref
   await createAccount(page);
   await createProject(page, 'Boulder', 'BLDR');
   await page.goto('/projects/BLDR/settings');
-  const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Statuses' }) });
-  const rows = section.locator('ul > li span.min-w-0');
-  let release!: () => void;
-  const waiting = new Promise<void>((resolve) => { release = resolve; });
-  let refused = false;
-  await page.route('**/graphql', async (route) => {
-    if (route.request().postData()?.includes('moveStatus')) {
-      refused = true;
-      await waiting;
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ errors: [{ message: 'This status is no longer there.', extensions: { code: 'NOT_FOUND' } }] }),
-      });
-    } else await route.continue();
-  });
+  const rows = statusRows(page);
+  const refused = await refuseMove(page, 'moveStatus', 'NOT_FOUND', 'This status is no longer there.');
   const progress = page.getByRole('button', { name: 'Reorder In progress' });
   await progress.focus();
-  const live = page.locator('[role="status"][aria-live="assertive"]:not(:empty)');
+  const live = liveFor(page, 'Active');
   await page.keyboard.press('Space');
   await expect(live).toHaveText('Lifted In progress, position 1 of 2.');
   await page.waitForTimeout(50);
@@ -529,14 +545,14 @@ test('shows a status move at once, and undoes it with a reason if the server ref
   await expect(live).toHaveText('Moved In progress to position 2 of 2.');
   const moved = ['Backlog', 'To do', 'In review', 'In progress', 'Done', 'Canceled'];
   await expect.poll(() => rows.allTextContents()).toEqual(moved);
-  await expect.poll(() => refused).toBe(true);
+  await expect.poll(refused.asked).toBe(true);
   const add = page.getByRole('button', { name: 'Add status' }).first();
   await expect(add).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByRole('button', { name: 'Reorder In progress' })).toHaveAttribute('aria-disabled', 'true');
   await page.getByRole('button', { name: 'Actions for In review' }).click();
   await expect(page.getByRole('menuitem', { name: 'Rename' })).toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Escape');
-  release();
+  refused.release();
   await expect(page.getByRole('alert')).toContainText('This status is no longer there.');
   await expect.poll(() => rows.allTextContents()).toEqual(['Backlog', 'To do', 'In progress', 'In review', 'Done', 'Canceled']);
   await expect(page.getByRole('button', { name: 'Reorder In progress' })).toHaveAttribute('aria-disabled', 'false');
