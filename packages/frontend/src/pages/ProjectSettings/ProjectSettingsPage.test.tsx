@@ -356,6 +356,7 @@ test('shows members everything, but lets them change nothing', async () => {
   screen.getByText('In progress', { selector: 'li span' });
   expect(screen.queryByRole('button', { name: 'Add status' })).toBeNull();
   expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Reorder/ })).toBeNull();
 });
 
 test('finds no page for a project that doesn’t exist', async () => {
@@ -419,6 +420,7 @@ test('archives a project after a confirmation, and restores it without one', asy
   expect([field('Name').readOnly, field(PREFIX).readOnly]).toEqual([true, true]);
   expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Add status' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Reorder/ })).toBeNull();
   press('Boulder, project menu');
   await screen.findByRole('option', { name: /^Homelab/ });
   expect(screen.queryByRole('option', { name: /^Boulder/ })).toBeNull();
@@ -746,6 +748,17 @@ test('shows statuses grouped by category, in the board’s order, with their cou
   expect(statusRow('Canceled').textContent).toContain('Canceled0 issues');
   const active = within(statusGroup('Active')).getAllByRole('listitem');
   expect(active.map((row) => row.querySelector('span.min-w-0')?.textContent)).toEqual(['In progress', 'In review']);
+});
+
+test('shows reorder handles for admins except Backlog, disabled while a status form is open', async () => {
+  await openSettings();
+  const handle = screen.getByRole('button', { name: 'Reorder In progress' });
+  expect(handle.getAttribute('aria-disabled')).toBe('false');
+  expect(screen.queryByRole('button', { name: 'Reorder Backlog' })).toBeNull();
+  fireEvent.click(addStatusButton('Active'));
+  expect(screen.getByRole('button', { name: 'Reorder In progress' }).getAttribute('aria-disabled')).toBe('true');
+  fireEvent.keyDown(statusName(), { key: 'Escape' });
+  expect(screen.getByRole('button', { name: 'Reorder In progress' }).getAttribute('aria-disabled')).toBe('false');
 });
 
 test('starts a new status with its category’s default color, and Escape cancels it', async () => {

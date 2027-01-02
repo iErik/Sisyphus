@@ -51,6 +51,14 @@ const change = (id: string, changes: object, as = headers) =>
     { id, ...changes },
     as,
   );
+const move = (id: string, below?: string | null, as = headers) =>
+  send(
+    `mutation ($id: ID!, $below: ID) {
+      status: moveStatus(id: $id, below: $below) { id name category color isBacklog }
+    }`,
+    { id, below },
+    as,
+  );
 const remove = (id: string, choices: object = {}, as = headers) =>
   send(
     `mutation ($id: ID!, $moveTo: ID, $expectedIssues: Int) {
@@ -203,8 +211,111 @@ test('refuses members and people who are signed out', async () => {
     expect(codeOf(await add({}, as))).toBe(code);
     expect(codeOf(await change(id, { name: 'New' }, as))).toBe(code);
     expect(codeOf(await remove(id, {}, as))).toBe(code);
+    expect(codeOf(await move(id, undefined, as))).toBe(code);
   }
   expect(await names()).toEqual(FIRST);
+});
+
+describe('moving a status', () => {
+  test('moves within its category and leaves other categories alone', async () => {
+    const progress = await idOf('In progress');
+    const review = await idOf('In review');
+    const todo = await idOf('To do');
+    await add({ category: 'NOT_STARTED', name: 'Waiting' });
+    const waiting = await idOf('Waiting');
+    expect(await names()).toEqual(['Backlog', 'To do', 'Waiting', 'In progress', 'In review', 'Done', 'Canceled']);
+    expect((await move(review)).data?.status).toMatchObject({ id: review, name: 'In review', category: 'ACTIVE', isBacklog: false });
+    expect(await names()).toEqual(['Backlog', 'To do', 'Waiting', 'In review', 'In progress', 'Done', 'Canceled']);
+    expect((await move(progress, review)).data?.status).toMatchObject({ id: progress });
+    expect(await names()).toEqual(['Backlog', 'To do', 'Waiting', 'In review', 'In progress', 'Done', 'Canceled']);
+    expect((await move(waiting)).data?.status).toMatchObject({ id: waiting });
+    expect(await names()).toEqual(['Backlog', 'Waiting', 'To do', 'In review', 'In progress', 'Done', 'Canceled']);
+    expect((await move(waiting, todo)).data?.status).toMatchObject({ id: waiting });
+    expect(await names()).toEqual(['Backlog', 'To do', 'Waiting', 'In review', 'In progress', 'Done', 'Canceled']);
+    expect((await move(waiting, await idOf('Backlog'))).data?.status).toMatchObject({ id: waiting });
+    expect(await names()).toEqual(['Backlog', 'Waiting', 'To do', 'In review', 'In progress', 'Done', 'Canceled']);
+  });
+
+  test('leaves a status alone in its category where it is', async () => {
+    const done = await idOf('Done');
+    const canceled = await idOf('Canceled');
+    expect((await move(done)).errors).toBeUndefined();
+    expect((await move(canceled)).errors).toBeUndefined();
+    expect(await names()).toEqual(FIRST);
+    expect((await add({ category: 'DONE', name: 'Shipped' })).errors).toBeUndefined();
+    expect(await names()).toEqual(['Backlog', 'To do', 'In progress', 'In review', 'Done', 'Shipped', 'Canceled']);
+  });
+
+  test('keeps Backlog first and refuses moving it or landing before it', async () => {
+    const backlog = await idOf('Backlog');
+    expect(problemOf(await move(backlog))).toEqual([
+      'BACKLOG_IMMOVABLE',
+      "Backlog always stays first, so it can't be moved.",
+    ]);
+    expect(problemOf(await move(backlog, await idOf('To do')))).toEqual([
+      'BACKLOG_IMMOVABLE',
+      "Backlog always stays first, so it can't be moved.",
+    ]);
+    expect(problemOf(await move(await idOf('To do'), backlog))).toBeUndefined();
+    expect(await names()).toEqual(FIRST);
+    // Moving to the top of Not started always lands after Backlog.
+    const other = await add({ category: 'NOT_STARTED', name: 'Waiting' });
+    expect(other.errors).toBeUndefined();
+    const waiting = await idOf('Waiting');
+    expect((await move(waiting)).errors).toBeUndefined();
+    expect(await names()).toEqual(['Backlog', 'Waiting', 'To do', 'In progress', 'In review', 'Done', 'Canceled']);
+    expect((await move(waiting, backlog)).errors).toBeUndefined();
+    expect(await names()).toEqual(['Backlog', 'Waiting', 'To do', 'In progress', 'In review', 'Done', 'Canceled']);
+  });
+
+  test('refuses bad places, missing statuses and archived projects', async () => {
+    const review = await idOf('In review');
+    const progress = await idOf('In progress');
+    const todo = await idOf('To do');
+    expect(codeOf(await move(review, review))).toBe('INVALID_INPUT');
+    expect(codeOf(await move(review, todo))).toBe('INVALID_INPUT');
+    expect(codeOf(await move(review, 'missing'))).toBe('PLACE_GONE');
+    const [otherProjectStatus] = await database.select().from(statuses).where(ne(statuses.projectId, projectId)).limit(1);
+    if (!otherProjectStatus) throw new Error('The other project has no status');
+    expect(codeOf(await move(review, otherProjectStatus.id))).toBe('PLACE_GONE');
+    for (const unknown of ['In review', 'a\0']) expect(codeOf(await move(unknown))).toBe('NOT_FOUND');
+    expect(await names()).toEqual(FIRST);
+    // A move to the same place is a no-op, and doesn't change the rows.
+    const before = await statusRow(progress);
+    expect((await move(progress)).data?.status).toMatchObject({ id: progress });
+    expect(await statusRow(progress)).toEqual(before);
+    await archive();
+    expect(codeOf(await move(review))).toBe('PROJECT_ARCHIVED');
+    expect(await names()).toEqual(FIRST);
+  });
+
+  test('does not change issues in a moved status', async () => {
+    const review = await idOf('In review');
+    const issue = await createIssue(database, ada, { project: 'SIS', title: 'Still here', status: review });
+    const beforeIssue = await issueRow(issue.id);
+    const beforeStatus = await statusRow(review);
+    await move(review);
+    expect(await issueRow(issue.id)).toEqual(beforeIssue);
+    const afterStatus = await statusRow(review);
+    expect(afterStatus.orderVersion).toBe(beforeStatus.orderVersion);
+    expect(afterStatus.position).not.toBe(beforeStatus.position);
+  });
+
+  test('sees a concurrent deletion of the moved or below status', async () => {
+    const lock = `select from project where id = '${projectId}' for update`;
+    const review = await idOf('In review');
+    const progress = await idOf('In progress');
+    expect(
+      codeOf(
+        await changeWhileWaiting(lock, () => move(review), `delete from status where id = '${review}'`),
+      ),
+    ).toBe('NOT_FOUND');
+    expect(
+      codeOf(
+        await changeWhileWaiting(lock, () => move(progress, review), `delete from status where id = '${review}'`),
+      ),
+    ).toBe('PLACE_GONE');
+  });
 });
 
 describe('deleting a status', () => {

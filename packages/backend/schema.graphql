@@ -331,6 +331,17 @@ type Mutation {
   ): ProjectLink!
 
   """
+  Moves a status within its category. `below` is the status to land directly under; leave it out to go first in the category (just after Backlog for Not started). Only for admins. Backlog can't be moved, and nothing can be placed before it. Fails with `BACKLOG_IMMOVABLE` for Backlog, with `INVALID_INPUT` if `below` is the status itself or in another category, with `PLACE_GONE` if `below` is no longer there, and with `NOT_FOUND` or `PROJECT_ARCHIVED`.
+  """
+  moveStatus(
+    """
+    The ID of the status to land directly under. Without it, it goes first in its category.
+    """
+    below: ID
+    id: ID!
+  ): Status!
+
+  """
   Removes a link from its project. Only for admins. Fails with `NOT_FOUND` or `PROJECT_ARCHIVED`.
   """
   removeProjectLink(id: ID!): ProjectLink!

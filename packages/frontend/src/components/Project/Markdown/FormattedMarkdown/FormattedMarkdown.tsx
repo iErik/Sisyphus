@@ -2,6 +2,7 @@ import { createContext, use, useMemo, type CSSProperties, type ReactNode } from 
 import ReactMarkdown, { type Components, type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { splitIssueIds, useProjectPrefixes } from '../../../../utils/issue-links.ts';
+import { toSafeAddress } from '../../../../utils/safe-address.ts';
 import { Icon } from '../../../Icon/Icon.tsx';
 import { IssueLink } from '../../IssueLink/IssueLink.tsx';
 
@@ -140,13 +141,6 @@ function LinkToImage({ src, alt }: { src?: unknown; alt?: string | undefined }) 
   const address = typeof src === 'string' ? src : '';
   const name = alt || address || 'Image';
   return use(IsInLink) || !address ? name : <Link address={address}>{name}</Link>;
-}
-
-/** Gives nothing for whatever isn't a website or an email address, such as `javascript:` or a page of Sisyphus. */
-function toSafeAddress(address: string): string {
-  if (!URL.canParse(address)) return '';
-  const { protocol, href } = new URL(address);
-  return ['http:', 'https:', 'mailto:'].includes(protocol) ? href : '';
 }
 
 const FOOTNOTES_ID = 'footnote-label';
