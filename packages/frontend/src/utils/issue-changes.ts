@@ -62,9 +62,12 @@ export async function applyIssueChange(queryClient: QueryClient, prefix: string,
   const previousOpen = previousCategory !== undefined && isOpen(previousCategory);
   const nowOpen = isOpen(saved.status.category);
   const openDelta = statusChanged && previousCategory !== undefined ? Number(nowOpen) - Number(previousOpen) : 0;
+  const projectKey = [...PROJECTS_KEY, prefix];
+  const oldProject = queryClient.getQueryData<Project>(projectKey);
+  const oldProjects = queryClient.getQueryData<Project[]>(PROJECTS_KEY);
 
+  await queryClient.cancelQueries({ queryKey: issueKey });
   await queryClient.cancelQueries({ queryKey: issuesKey });
-  if (oldIssue) await queryClient.cancelQueries({ queryKey: issueKey });
   if (openDelta !== 0) await queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
   notifyManager.batch(() => {
     queryClient.setQueryData<Issue>(issueKey, (old) => old && {
@@ -75,9 +78,15 @@ export async function applyIssueChange(queryClient: QueryClient, prefix: string,
       status: saved.status,
     });
     queryClient.setQueryData<ProjectIssues>(issuesKey, (old) => old && applyListedChange(old, item, statusChanged ? previousStatusId : undefined, statusChanged ? saved.status.id : undefined));
-    if (openDelta !== 0) applyOpenCount(queryClient, prefix, oldIssues?.id, openDelta);
+    if (openDelta !== 0) applyOpenCount(queryClient, prefix, oldProject?.id ?? oldIssues?.id, openDelta);
   });
+  // Canceling an initial fetch leaves it without data, so ask again for whatever was not cached yet.
   if (!oldIssue) void queryClient.invalidateQueries({ queryKey: issueKey });
+  if (!oldIssues) void queryClient.invalidateQueries({ queryKey: issuesKey });
+  if (openDelta !== 0) {
+    if (!oldProject) void queryClient.invalidateQueries({ queryKey: projectKey });
+    if (!oldProjects) void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY, exact: true });
+  }
 }
 
 function applyListedChange(

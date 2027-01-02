@@ -213,5 +213,5 @@ export function Picker<Value extends string | null>({
 }
 
 function searchable(option: PickerOption<string | null>): string {
-  return [option.label, option.detail ?? '', option.note ?? '', ...(option.keywords ?? [])].join(' ').toLowerCase();
+  return [option.label, option.detail ?? '', option.note ?? '', option.accessibleName ?? '', ...(option.keywords ?? [])].join(' ').toLowerCase();
 }

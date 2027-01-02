@@ -186,6 +186,34 @@ test('disables the status picker until the project’s statuses arrive', async (
   expect(await screen.findByRole('combobox', { name: 'Change status' })).toBeTruthy();
 });
 
+test('refetches project issues when a change lands while they are still loading', async () => {
+  const pending: Array<(response: Response) => void> = [];
+  const answerIssues = () => new Promise<Response>((resolve) => { pending.push(resolve); });
+  open('/projects/BLDR/issue/BLDR-1', { ProjectIssues: answerIssues });
+  const opened = within(await panel());
+  const priority = await opened.findByRole('button', { name: 'Change priority: High priority' });
+  const status = await opened.findByRole('button', { name: 'Change status: To do' });
+  expect(status).toHaveProperty('disabled', true);
+  fireEvent.click(priority);
+  await screen.findByRole('combobox', { name: 'Change priority' });
+  fireEvent.click(screen.getByRole('option', { name: 'Urgent' }));
+  await waitFor(() => {
+    expect(changes().at(-1)).toEqual({ id: 'BLDR-1', priority: 'URGENT' });
+  });
+  const issuesCalls = () => fetchMock.mock.calls.filter(([, init]) => readQuery(init).name === 'ProjectIssues').length;
+  await waitFor(() => {
+    expect(issuesCalls()).toBe(2);
+  });
+  const rows = statuses();
+  for (const resolve of pending) {
+    resolve(Response.json({ data: { project: { id: 'BLDR', statuses: rows.map((one) => partOf(one)) } } }));
+  }
+  expect(await screen.findByRole('region', { name: 'Board' })).toBeTruthy();
+  await waitFor(() => {
+    expect(status).toHaveProperty('disabled', false);
+  });
+});
+
 test('disables the property controls while the server can’t be reached', async () => {
   open('/projects/BLDR/issue/BLDR-1', { Issue: () => Promise.reject(new TypeError('Failed to fetch')) });
   const opened = within(await panel());
