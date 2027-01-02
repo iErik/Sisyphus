@@ -42,7 +42,6 @@ export function IssueDescription({
   const drafts = useDescriptionDrafts();
   const draft = useDescriptionDraft(id);
   const [isEditing, setIsEditing] = useState(() => drafts.get(id) !== undefined);
-  const [start, setStart] = useState<{ text: string; version: number }>();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const refocusTriggerRef = useRef(false);
   const hasDescription = issue !== undefined && typeof issue.description === 'string';
@@ -54,20 +53,17 @@ export function IssueDescription({
     && typeof issue.descriptionVersion === 'number';
   const savedText = issue?.description ?? '';
   const serverText = issue?.description;
-  const initialText = draft?.text ?? start?.text ?? savedText;
+  const initialText = draft?.text ?? savedText;
   const baseVersion = drafts.get(id)?.descriptionVersion
-    ?? start?.version
     ?? (typeof issue?.descriptionVersion === 'number' ? issue.descriptionVersion : undefined);
   const showEditor = isActive && !isArchived && isEditing && baseVersion !== undefined;
 
   const startEdit = () => {
     if (!isActive || isArchived || isLost) return;
     if (issue === undefined || typeof issue.description !== 'string' || typeof issue.descriptionVersion !== 'number') return;
-    setStart({ text: issue.description, version: issue.descriptionVersion });
     setIsEditing(true);
   };
   const versionForDraft = () => drafts.get(id)?.descriptionVersion
-    ?? start?.version
     ?? (typeof issue?.descriptionVersion === 'number' ? issue.descriptionVersion : undefined);
   const remember = (text: string) => {
     const version = versionForDraft();
@@ -86,18 +82,15 @@ export function IssueDescription({
     }
     drafts.delete(id);
     refocusTriggerRef.current = true;
-    setStart(undefined);
     setIsEditing(false);
   };
   const close = () => {
     refocusTriggerRef.current = true;
-    setStart(undefined);
     setIsEditing(false);
   };
   const cancel = () => {
     drafts.delete(id);
     refocusTriggerRef.current = true;
-    setStart(undefined);
     setIsEditing(false);
   };
   const hasUnsavedText = draft !== undefined && draft.text !== savedText;

@@ -270,6 +270,61 @@ test('clears a draft when a refetch shows the server already saved the same text
   expect(back.queryByRole('group', { name: 'Edit description' })).toBeNull();
 });
 
+test('rebases the editor on the fetched version after a lost-response save is reconciled', async () => {
+  const committedText = 'Server has it\n\n[unused]: https://example.com';
+  const nextText = 'Changed after refetch\n\n[unused]: https://example.com';
+  const sent: { id: string; description: string; descriptionVersion: number }[] = [];
+  let committed = false;
+  open('/projects/BLDR/issue/BLDR-1', {
+    Issue: (variables) => {
+      const id = (variables as { id: string }).id;
+      if (committed && id === 'BLDR-1') {
+        return Promise.resolve(Response.json({ data: { issue: issue(id, { description: committedText, descriptionVersion: 2 }) } }));
+      }
+      return answerIssue(id)(variables);
+    },
+    ChangeIssueDescription: (variables) => {
+      sent.push(variables as { id: string; description: string; descriptionVersion: number });
+      if (sent.length === 1) {
+        committed = true;
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }
+      if ((variables as { descriptionVersion: number }).descriptionVersion !== 2) {
+        return Promise.resolve(Response.json({
+          errors: [{ message: 'Someone changed this description in the meantime.', extensions: { code: 'DESCRIPTION_CHANGED' } }],
+        }));
+      }
+      return Promise.resolve(Response.json({
+        data: { changeIssue: issue('BLDR-1', { description: nextText, descriptionVersion: 3 }) },
+      }));
+    },
+  });
+  const opened = within(await panel());
+  await opened.findByText('Text');
+  fireEvent.click(opened.getByRole('button', { name: 'Edit description' }));
+  const editor = await editorIn(await panel());
+  fireEvent.change(editor, { target: { value: committedText } });
+  fireEvent.click(opened.getByRole('button', { name: 'Save' }));
+  const save = await opened.findByRole('button', { name: 'Save' });
+  await waitFor(() => {
+    expect(ariaDisabled(save)).toBe('true');
+  });
+  await waitFor(() => {
+    expect(opened.queryByRole('alert')).toBeNull();
+  });
+
+  fireEvent.change(editor, { target: { value: nextText } });
+  expect(ariaDisabled(save)).toBe('false');
+  fireEvent.click(save);
+  await waitFor(() => {
+    expect(sent[1]).toEqual({ id: 'BLDR-1', description: nextText, descriptionVersion: 2 });
+  });
+  await waitFor(() => {
+    expect(opened.queryByRole('group', { name: 'Edit description' })).toBeNull();
+  });
+  await opened.findByText('Changed after refetch');
+});
+
 test('returns focus to Add a description when the editor saves an emptied description', async () => {
   open('/projects/BLDR/issue/BLDR-1', {
     ChangeIssueDescription: () => Promise.resolve(saved('', 2)),
