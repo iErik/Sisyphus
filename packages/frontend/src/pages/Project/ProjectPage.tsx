@@ -59,6 +59,7 @@ export function ProjectPage() {
     : undefined;
   const missing = issue.error instanceof RequestError && issue.error.code === 'NOT_FOUND';
   const openIssue = id === undefined || missing ? undefined : issue.data ?? findListed(issues.data?.statuses ?? [], id);
+  const isArchived = Boolean(project.data?.archivedAt);
   const showIssue = (target: string, expanded: boolean) => {
     void navigate({
       to: '/projects/$prefix/issue/$id',
@@ -76,10 +77,10 @@ export function ProjectPage() {
       <LoadMoreContext value={loadMore}>
       <div className="flex flex-1 flex-col gap-3">
       {project.data && <h1 tabIndex={-1} className="sr-only">{project.data.name}</h1>}
-      {isLost ? (
+      {isLost && !isExpanded ? (
         <ConnectionStrip isTrying={isTrying} onTry={tryAgain} />
       ) : (
-        <LoadStatus query={page} loading="Loading the issues…" isLoadingHidden />
+        !isLost && <LoadStatus query={page} loading="Loading the issues…" isLoadingHidden />
       )}
       {/* Without issues or their shapes, there's nothing to switch. */}
       {project.data && (page.data ?? isLoading) && <ViewSwitch view={view} onChoose={choose} />}
@@ -118,11 +119,14 @@ export function ProjectPage() {
                 issue={openIssue}
                 query={issue}
                 isLost={isLost}
+                isArchived={isArchived}
+                isActive={!isExpanded}
                 viewName={view}
                 onExpand={() => {
                   showIssue(id, true);
                 }}
                 onClose={close}
+                onUnreachable={tryAgain}
               />
             </div>
           </div>
@@ -134,6 +138,9 @@ export function ProjectPage() {
           issue={openIssue}
           query={issue}
           isLost={isLost}
+          isTrying={isTrying}
+          onTryAgain={tryAgain}
+          isArchived={isArchived}
           viewName={view}
           previousId={previousId}
           nextId={nextId}
@@ -148,6 +155,7 @@ export function ProjectPage() {
             showIssue(id, false);
           }}
           onClose={close}
+          onUnreachable={tryAgain}
         />
       )}
       </div>

@@ -6,6 +6,7 @@ import { useLoadMore } from '../../../utils/issues.ts';
 import { ISSUE_WINDOW_PROPS, SCROLL_PROPS } from '../../../utils/row-keys.ts';
 import { GLOWS } from '../../../utils/status-glows.ts';
 import { Icon } from '../../Icon/Icon.tsx';
+import { ConnectionStrip } from '../ConnectionStrip/ConnectionStrip.tsx';
 import { IssueDescription, IssueProperties, MissingIssue } from '../IssueDetails/IssueDetails.tsx';
 import { IssueMoreButton, useIssueMenu } from '../IssueMenu/IssueMenu.tsx';
 
@@ -14,8 +15,11 @@ interface LargeWindowProps {
   /** What is known already, which can be more than `query` has. */
   issue: KnownIssue | undefined;
   query: UseQueryResult;
-  /** Whether the server can't be reached, which the page says. */
+  /** Whether the server can't be reached, which the page says inside the window. */
   isLost: boolean;
+  isTrying: boolean;
+  onTryAgain: () => void;
+  isArchived: boolean;
   /** What it's over, such as “list”. */
   viewName: string;
   previousId: string | undefined;
@@ -27,6 +31,7 @@ interface LargeWindowProps {
   /** Goes back to the panel, adding no step to the browser's history. */
   onCollapse: () => void;
   onClose: () => void;
+  onUnreachable: () => void;
 }
 
 /**
@@ -38,6 +43,9 @@ export function LargeWindow({
   issue,
   query,
   isLost,
+  isTrying,
+  onTryAgain,
+  isArchived,
   viewName,
   previousId,
   nextId,
@@ -46,8 +54,10 @@ export function LargeWindow({
   onNext,
   onCollapse,
   onClose,
+  onUnreachable,
 }: LargeWindowProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const detailsRef = useRef<HTMLDivElement>(null);
   const { setIssueWindow } = useIssueMenu();
   const { stateOf, load } = useLoadMore();
   const [loadingFor, setLoadingFor] = useState<string | null>(null);
@@ -153,11 +163,17 @@ export function LargeWindow({
             <h2 className="mt-2 text-[36px]/[44px] font-medium tracking-[-0.02em] wrap-anywhere">{shown.title}</h2>
           )}
         </header>
+        {isLost && (
+          <div className="shrink-0 px-12 pb-3">
+            <ConnectionStrip isTrying={isTrying} onTry={onTryAgain} />
+          </div>
+        )}
         {isMissing ? (
           <MissingIssue viewName={viewName} onBack={onClose} />
         ) : (
           <div
             key={id}
+            ref={detailsRef}
             {...SCROLL_PROPS}
             role="group"
             aria-label="Details"
@@ -165,7 +181,15 @@ export function LargeWindow({
           >
             <div className="grid grid-cols-[minmax(0,1fr)_17.5rem] gap-12">
               <div className="min-w-0">
-                <IssueDescription issue={shown} query={query} isLost={isLost} />
+                <IssueDescription
+                  id={id}
+                  issue={shown}
+                  query={query}
+                  isLost={isLost}
+                  isArchived={isArchived}
+                  fallbackFocusRef={detailsRef}
+                  onUnreachable={onUnreachable}
+                />
               </div>
               {shown && (
                 <aside className="min-w-0">
