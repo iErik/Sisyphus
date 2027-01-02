@@ -1,10 +1,10 @@
 import { ISSUE_LIMITS, issueDetails } from '@sisyphus/shared';
-import { useEffect, useId, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '../../Button/Button.tsx';
 import { FieldNote } from '../../FieldNote/FieldNote.tsx';
 import { Notice } from '../../Notice/Notice.tsx';
 
-type EditorModule = typeof import('./MilkdownDescription.tsx');
+type EditorModule = typeof import('./MilkdownDescription/MilkdownDescription.tsx');
 type Loaded = 'loading' | 'failed' | { module: EditorModule; rich: boolean };
 
 const IS_APPLE = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
@@ -16,6 +16,7 @@ const CONTENT_LOOK = [
   '[&_>_*+*]:mt-3 [&_p]:leading-[1.55]',
   '[&_h1]:text-[22px]/7 [&_h1]:font-medium [&_h2]:text-[17px]/[23px] [&_h2]:font-medium [&_h3]:text-sm [&_h3]:font-semibold [&_h4]:text-sm [&_h4]:font-semibold [&_h5]:text-sm [&_h5]:font-semibold [&_h6]:text-sm [&_h6]:font-semibold',
   '[&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-1 [&_ul_ul]:list-[circle]',
+  "[&_li[data-item-type='task']]:relative [&_li[data-item-type='task']]:list-none [&_li[data-item-type='task']]:pl-7 [&_.milkdown-task-checkbox]:absolute [&_.milkdown-task-checkbox]:top-1.5 [&_.milkdown-task-checkbox]:left-0 [&_.milkdown-task-checkbox]:size-4 [&_.milkdown-task-checkbox]:accent-check",
   '[&_blockquote]:border-l-2 [&_blockquote]:border-quote-line [&_blockquote]:pl-3.5 [&_blockquote]:text-muted',
   '[&_pre]:overflow-x-auto [&_pre]:rounded-[14px] [&_pre]:border [&_pre]:border-line [&_pre]:bg-field [&_pre]:p-3.5 [&_code]:font-mono [&_code]:text-code',
   '[&_a]:text-primary [&_a]:underline [&_a]:underline-offset-3',
@@ -52,12 +53,13 @@ export function DescriptionEditor({
   const [attempt, setAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string>();
+  const savingRef = useRef(false);
   const noteId = useId();
   const problemId = `${noteId}-problem`;
 
   useEffect(() => {
     let active = true;
-    void import('./MilkdownDescription.tsx')
+    void import('./MilkdownDescription/MilkdownDescription.tsx')
       .then(async (module) => {
         const rich = await module.canEditInMilkdown(startingText);
         if (active) setLoaded({ module, rich });
@@ -77,9 +79,12 @@ export function DescriptionEditor({
   };
   const isChanged = text !== startingText;
   const problem = issueDetails.shape.description.safeParse(text).success ? undefined : PROBLEM;
+  const isLocked = isDisabled || isSaving;
+  const canSave = isChanged && !isLocked && problem === undefined;
 
   const save = async () => {
-    if (!isChanged || isSaving || isDisabled || problem) return;
+    if (!canSave || savingRef.current) return;
+    savingRef.current = true;
     setIsSaving(true);
     setError(undefined);
     try {
@@ -87,11 +92,16 @@ export function DescriptionEditor({
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The description couldn’t be saved.');
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
+  const cancel = () => {
+    if (!isSaving) onCancel();
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -111,25 +121,22 @@ export function DescriptionEditor({
         <kbd className="font-mono">{SHORTCUT}</kbd> to save
       </p>
       <div className="flex items-center gap-2">
-        <Button look="secondary" onClick={onCancel} isBusy={isSaving} disabled={isSaving}>
+        <Button look="secondary" onClick={cancel} isBusy={isSaving}>
           Cancel
         </Button>
-        <Button
-          look="main"
-          onClick={() => void save()}
-          isBusy={!isChanged || isSaving || isDisabled || problem !== undefined}
-          disabled={!isChanged || isSaving || isDisabled || problem !== undefined}
-        >
+        <Button look="main" onClick={() => void save()} isBusy={!canSave}>
           {isSaving ? 'Saving…' : 'Save'}
         </Button>
       </div>
     </div>
   );
 
+  const describedBy = problem ? `${noteId} ${problemId}` : noteId;
+
   return (
     <div role="group" aria-label="Edit description" className="grid gap-3" onKeyDownCapture={onKeyDown}>
       {loaded === 'loading' && (
-        <div className="grid gap-3 rounded-[22px] border border-input-line bg-input p-4">
+        <div className="field-box grid gap-3 rounded-[22px] p-4">
           <p role="status" className="text-muted">
             Loading the editor…
           </p>
@@ -148,19 +155,21 @@ export function DescriptionEditor({
             >
               Try again
             </Button>
-            <Button look="secondary" onClick={onCancel}>
+            <Button look="secondary" onClick={cancel}>
               Cancel
             </Button>
           </div>
         </div>
       )}
       {typeof loaded === 'object' && (
-        <div className="grid gap-4 rounded-[22px] border border-input-line bg-input p-4 focus-within:border-primary">
+        <div className="field-box grid gap-4 rounded-[22px] p-4">
           {loaded.rich ? (
             <div className={CONTENT_LOOK}>
               <loaded.module.MilkdownDescription
                 text={startingText}
-                isDisabled={isDisabled}
+                isDisabled={isLocked}
+                isInvalid={problem !== undefined}
+                describedBy={problem ? problemId : undefined}
                 onChange={change}
                 onUnavailable={() => {
                   setLoaded('failed');
@@ -174,19 +183,19 @@ export function DescriptionEditor({
               </p>
               <textarea
                 aria-label="Description"
-                aria-describedby={problem ? `${noteId} ${problemId}` : noteId}
+                aria-describedby={describedBy}
                 aria-invalid={problem !== undefined}
                 autoFocus
-                readOnly={isDisabled}
+                readOnly={isLocked}
                 value={text}
                 onChange={(event) => {
                   change(event.target.value);
                 }}
-                className="field-box min-h-48 w-full resize-y rounded-[14px] px-3.5 py-3 text-[14.5px]/[1.55] font-medium wrap-anywhere outline-none scrollbar-quiet"
+                className="min-h-48 w-full resize-y bg-transparent px-0 py-0 text-[14.5px]/[1.55] font-medium wrap-anywhere outline-none scrollbar-quiet"
               />
             </>
           )}
-          {problem && <FieldNote id={problemId} help={undefined} error={problem} />}
+          <FieldNote id={problemId} help={undefined} error={problem} />
           {error && <Notice kind="error" message={error} />}
           {actions}
         </div>

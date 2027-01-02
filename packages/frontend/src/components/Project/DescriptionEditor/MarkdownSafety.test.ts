@@ -20,6 +20,8 @@ test.each([
   ['an unused link definition', 'Text\n\n[unused]: https://example.com'],
   ['an empty list item', '- one\n- \n- three'],
   ['a GitHub alert', '> [!NOTE]\n> Watch this'],
+  ['a lowercase alert', '> [!note]\n> Watch this'],
+  ['an alert with trailing space', '> [!NOTE] \n> Watch this'],
   ['a tip alert', '> [!TIP]\n> Watch this'],
   ['a warning alert', '> [!WARNING]\n> Watch this'],
   ['a duplicate link definition', '[one][a]\n\n[a]: https://one.example\n[a]: https://two.example'],

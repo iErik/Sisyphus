@@ -5,8 +5,16 @@ import type { MarkdownNode } from '@milkdown/kit/transformer';
 
 let checker: Promise<Editor> | undefined;
 
-export function getChecker(): Promise<Editor> {
-  checker ??= Editor.make().enableView(false).use(commonmark).use(gfm).create();
+function getChecker(): Promise<Editor> {
+  checker ??= Editor.make()
+    .enableView(false)
+    .use(commonmark)
+    .use(gfm)
+    .create()
+    .catch((reason: unknown) => {
+      checker = undefined;
+      throw reason instanceof Error ? reason : new Error('The Markdown checker could not start.');
+    });
   return checker;
 }
 
@@ -31,7 +39,7 @@ export async function canEditInMilkdown(markdown: string): Promise<boolean> {
   });
 }
 
-const ALERT = /^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\r?\n|$)/;
+const ALERT = /^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\r?\n|$)/i;
 
 function hasExplicitDamage(root: MarkdownNode): boolean {
   const references = new Set<string>();

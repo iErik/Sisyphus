@@ -526,7 +526,7 @@
   &:hover {
     @apply border-input-line-hovered;
   }
-  &:is(textarea:focus, :has(> input:focus)) {
+  &:is(textarea:focus, :has(:is(input, textarea, [contenteditable='true']):focus)) {
     @apply border-primary bg-input-focused inset-ring-[0.5px] inset-ring-primary;
   }
 }
@@ -574,7 +574,7 @@
   }
 
   /* Shows that something can be used, fields too. Links do this on their own. */
-  :is(button, input, select, textarea, label:has(input), [role^='menuitem'], [role='option']):not(
+  :is(button, input, select, textarea, label:has(input), [contenteditable='true'], [role^='menuitem'], [role='option']):not(
       :disabled,
       [aria-disabled='true'],
       [readonly]
