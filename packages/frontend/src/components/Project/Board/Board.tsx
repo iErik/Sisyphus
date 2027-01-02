@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { slideForCard } from '../../../utils/board-scroll.ts';
-import type { StatusWithIssues } from '../../../utils/issues.ts';
+import { useLoadMoreAtEnd, type StatusWithIssues } from '../../../utils/issues.ts';
 import { showFocused, useRowKeys, useTabStop } from '../../../utils/row-keys.ts';
 import { FadedEdges } from '../FadedEdges/FadedEdges.tsx';
 import { NoIssues } from '../NoIssues/NoIssues.tsx';
@@ -19,7 +19,7 @@ interface BoardProps {
  */
 export function Board({ statuses, prefix, openId }: BoardProps) {
   const boardRef = useRef<HTMLDivElement>(null);
-  useRowKeys(boardRef);
+  useRowKeys(boardRef, useLoadMoreAtEnd());
   const shown = statuses.flatMap(({ issues }) => issues.issues.map(({ id }) => id));
   const { tabStop, onFocus } = useTabStop(shown, openId);
   const isEmpty = statuses.every(({ issueCount }) => issueCount === 0);

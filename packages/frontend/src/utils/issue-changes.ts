@@ -12,6 +12,7 @@ const ChangeIssue = graphql(`
       id
       title
       priority
+      canDelete
       assignee {
         name
         email
@@ -57,6 +58,7 @@ export async function applyIssueChange(queryClient: QueryClient, prefix: string,
     id: saved.id,
     title: saved.title,
     priority: saved.priority,
+    canDelete: saved.canDelete,
     assignee: saved.assignee,
   };
   const previousOpen = previousCategory !== undefined && isOpen(previousCategory);

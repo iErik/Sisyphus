@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LoadStatus } from '../../components/LoadStatus/LoadStatus.tsx';
 import { Board } from '../../components/Project/Board/Board.tsx';
 import { BoardPlaceholder } from '../../components/Project/BoardPlaceholder/BoardPlaceholder.tsx';
@@ -38,6 +38,26 @@ export function ProjectPage() {
   const { isLost, isTrying, tryAgain } = useConnection([project, issues, ...(id === undefined ? [] : [issue])]);
   useFocusAfterClosing(prefix, id);
   useFocusAfterCollapsing(isExpanded, id);
+  const pendingFocusRef = useRef<{ target: string | undefined; closesOpen: boolean } | null>(null);
+  const [focusRevision, setFocusRevision] = useState(0);
+  const onIssueDeleted = (deletedId: string, focusTarget: string | undefined) => {
+    const closesOpen = deletedId === id;
+    pendingFocusRef.current = { target: focusTarget, closesOpen };
+    setFocusRevision((revision) => revision + 1);
+    if (closesOpen) {
+      // The deleted issue must not come back with Back.
+      void navigate({ to: '/projects/$prefix', params: { prefix }, search: {}, replace: true, resetScroll: false });
+    }
+  };
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    if (pending.closesOpen && id !== undefined) return;
+    pendingFocusRef.current = null;
+    const target = pending.target ? document.getElementById(pending.target) : null;
+    if (target?.matches('[data-row]')) focusRow(target);
+    else document.querySelector<HTMLElement>('h1')?.focus();
+  }, [focusRevision, id]);
   // Only the project's own answer says that it doesn't exist.
   if (project.error instanceof RequestError && project.error.code === 'NOT_FOUND') return <NotFoundPage />;
   // The page needs both. Either one can fail alone, and trying again asks for whatever is missing.
@@ -54,6 +74,10 @@ export function ProjectPage() {
   const previousId = neighborOf(order, id, -1);
   const nextId = neighborOf(order, id, 1);
   const isArchived = project.data ? Boolean(project.data.archivedAt) : undefined;
+  const openStatus = id === undefined ? undefined : issues.data?.statuses.find((status) => status.issues.issues.some((issue) => issue.id === id));
+  const moreAfter = openStatus && id !== undefined && order.includes(id) && openStatus.issues.next !== null && openStatus.issues.issues.at(-1)?.id === id
+    ? { statusId: openStatus.id, name: openStatus.name }
+    : undefined;
   const missing = issue.error instanceof RequestError && issue.error.code === 'NOT_FOUND';
   const openIssue = id === undefined || missing ? undefined : issue.data ?? findListed(issues.data?.statuses ?? [], id);
   const showIssue = (target: string, expanded: boolean) => {
@@ -69,14 +93,14 @@ export function ProjectPage() {
     void navigate({ to: '/projects/$prefix', params: { prefix }, search: {}, resetScroll: false });
   };
   return (
-    <IssueMenuProvider prefix={prefix} issues={issues.data?.statuses ?? []} openIssue={openIssue}>
+    <IssueMenuProvider prefix={prefix} issues={issues.data?.statuses ?? []} openIssue={openIssue} isLost={isLost} order={order} onDeleted={onIssueDeleted}>
       <LoadMoreContext value={loadMore}>
       <div className="flex flex-1 flex-col gap-3">
       {project.data && <h1 tabIndex={-1} className="sr-only">{project.data.name}</h1>}
-      {isLost ? (
+      {isLost && !isExpanded ? (
         <ConnectionStrip isTrying={isTrying} onTry={tryAgain} />
       ) : (
-        <LoadStatus query={page} loading="Loading the issues…" isLoadingHidden />
+        !isLost && <LoadStatus query={page} loading="Loading the issues…" isLoadingHidden />
       )}
       {/* Without issues or their shapes, there's nothing to switch. */}
       {project.data && (page.data ?? isLoading) && <ViewSwitch view={view} onChoose={choose} />}
@@ -118,11 +142,13 @@ export function ProjectPage() {
                 statuses={issues.data?.statuses ?? []}
                 isLost={isLost}
                 isArchived={isArchived}
+                isActive={!isExpanded}
                 viewName={view}
                 onExpand={() => {
                   showIssue(id, true);
                 }}
                 onClose={close}
+                onUnreachable={tryAgain}
               />
             </div>
           </div>
@@ -136,20 +162,24 @@ export function ProjectPage() {
           query={issue}
           statuses={issues.data?.statuses ?? []}
           isLost={isLost}
+          isTrying={isTrying}
+          onTryAgain={tryAgain}
           isArchived={isArchived}
           viewName={view}
           previousId={previousId}
           nextId={nextId}
+          moreAfter={moreAfter}
           onPrevious={() => {
             if (previousId) showIssue(previousId, true);
           }}
-          onNext={() => {
-            if (nextId) showIssue(nextId, true);
+          onNext={(target) => {
+            showIssue(target, true);
           }}
           onCollapse={() => {
             showIssue(id, false);
           }}
           onClose={close}
+          onUnreachable={tryAgain}
         />
       )}
       </div>

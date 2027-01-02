@@ -210,31 +210,50 @@ export type ChangeIssueMutationVariables = Exact<{
 }>;
 
 
-export type ChangeIssueMutation = { changeIssue: { id: string, title: string, priority: Priority, assignee: { name: string, email: string } | null, status: { id: string, name: string, color: StatusColor, category: StatusCategory } } };
+export type ChangeIssueMutation = { changeIssue: { id: string, title: string, priority: Priority, canDelete: boolean, assignee: { name: string, email: string } | null, status: { id: string, name: string, color: StatusColor, category: StatusCategory } } };
+
+export type IssueFieldsFragment = { id: string, title: string, description: string, descriptionVersion: number, priority: Priority, canDelete: boolean, assignee: { name: string, email: string } | null, status: { id: string, name: string, color: StatusColor, category: StatusCategory } };
 
 export type IssueQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type IssueQuery = { issue: { id: string, title: string, description: string, priority: Priority, assignee: { name: string, email: string } | null, status: { id: string, name: string, color: StatusColor, category: StatusCategory } } };
+export type IssueQuery = { issue: { id: string, title: string, description: string, descriptionVersion: number, priority: Priority, canDelete: boolean, assignee: { name: string, email: string } | null, status: { id: string, name: string, color: StatusColor, category: StatusCategory } } };
 
-export type IssuePartFragment = { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, assignee: { name: string, email: string } | null }> };
+export type ChangeIssueDescriptionMutationVariables = Exact<{
+  id: string | number;
+  description: string;
+  descriptionVersion: number;
+}>;
+
+
+export type ChangeIssueDescriptionMutation = { changeIssue: { id: string, title: string, description: string, descriptionVersion: number, priority: Priority, canDelete: boolean, assignee: { name: string, email: string } | null, status: { id: string, name: string, color: StatusColor, category: StatusCategory } } };
+
+export type IssuePartFragment = { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, canDelete: boolean, assignee: { name: string, email: string } | null }> };
 
 export type ProjectIssuesQueryVariables = Exact<{
   prefix: string;
 }>;
 
 
-export type ProjectIssuesQuery = { project: { id: string, statuses: Array<{ id: string, name: string, category: StatusCategory, color: StatusColor, issueCount: number, issues: { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, assignee: { name: string, email: string } | null }> } }> } };
+export type ProjectIssuesQuery = { project: { id: string, statuses: Array<{ id: string, name: string, category: StatusCategory, color: StatusColor, issueCount: number, issues: { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, canDelete: boolean, assignee: { name: string, email: string } | null }> } }> } };
 
 export type MoreIssuesQueryVariables = Exact<{
   status: string | number;
   after?: string | null | undefined;
+  first?: number | null | undefined;
 }>;
 
 
-export type MoreIssuesQuery = { status: { issueCount: number, issues: { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, assignee: { name: string, email: string } | null }> } } };
+export type MoreIssuesQuery = { status: { issueCount: number, issues: { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, canDelete: boolean, assignee: { name: string, email: string } | null }> } } };
+
+export type DeleteIssueMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteIssueMutation = { deleteIssue: string };
 
 export type ProjectFieldsFragment = { id: string, name: string, color: ProjectColor, prefix: string, archivedAt: string | null, openIssueCount: number, links: Array<{ id: string, name: string | null, url: string }> };
 
@@ -325,12 +344,33 @@ export class TypedDocumentString<TResult, TVariables>
     return this.value;
   }
 }
+export const IssueFieldsFragmentDoc = new TypedDocumentString(`
+    fragment IssueFields on Issue {
+  id
+  title
+  description
+  descriptionVersion
+  priority
+  canDelete
+  assignee {
+    name
+    email
+  }
+  status {
+    id
+    name
+    color
+    category
+  }
+}
+    `, {"fragmentName":"IssueFields"}) as unknown as TypedDocumentString<IssueFieldsFragment, unknown>;
 export const IssuePartFragmentDoc = new TypedDocumentString(`
     fragment IssuePart on IssuePart {
   issues {
     id
     title
     priority
+    canDelete
     assignee {
       name
       email
@@ -672,6 +712,7 @@ export const ChangeIssueDocument = new TypedDocumentString(`
     id
     title
     priority
+    canDelete
     assignee {
       name
       email
@@ -688,23 +729,55 @@ export const ChangeIssueDocument = new TypedDocumentString(`
 export const IssueDocument = new TypedDocumentString(`
     query Issue($id: ID!) {
   issue(id: $id) {
-    id
-    title
-    description
-    priority
-    assignee {
-      name
-      email
-    }
-    status {
-      id
-      name
-      color
-      category
-    }
+    ...IssueFields
   }
 }
-    `) as unknown as TypedDocumentString<IssueQuery, IssueQueryVariables>;
+    fragment IssueFields on Issue {
+  id
+  title
+  description
+  descriptionVersion
+  priority
+  canDelete
+  assignee {
+    name
+    email
+  }
+  status {
+    id
+    name
+    color
+    category
+  }
+}`) as unknown as TypedDocumentString<IssueQuery, IssueQueryVariables>;
+export const ChangeIssueDescriptionDocument = new TypedDocumentString(`
+    mutation ChangeIssueDescription($id: ID!, $description: String!, $descriptionVersion: Int!) {
+  changeIssue(
+    id: $id
+    description: $description
+    descriptionVersion: $descriptionVersion
+  ) {
+    ...IssueFields
+  }
+}
+    fragment IssueFields on Issue {
+  id
+  title
+  description
+  descriptionVersion
+  priority
+  canDelete
+  assignee {
+    name
+    email
+  }
+  status {
+    id
+    name
+    color
+    category
+  }
+}`) as unknown as TypedDocumentString<ChangeIssueDescriptionMutation, ChangeIssueDescriptionMutationVariables>;
 export const ProjectIssuesDocument = new TypedDocumentString(`
     query ProjectIssues($prefix: String!) {
   project(prefix: $prefix) {
@@ -726,6 +799,7 @@ export const ProjectIssuesDocument = new TypedDocumentString(`
     id
     title
     priority
+    canDelete
     assignee {
       name
       email
@@ -734,10 +808,10 @@ export const ProjectIssuesDocument = new TypedDocumentString(`
   next
 }`) as unknown as TypedDocumentString<ProjectIssuesQuery, ProjectIssuesQueryVariables>;
 export const MoreIssuesDocument = new TypedDocumentString(`
-    query MoreIssues($status: ID!, $after: String) {
+    query MoreIssues($status: ID!, $after: String, $first: Int) {
   status(id: $status) {
     issueCount
-    issues(after: $after) {
+    issues(after: $after, first: $first) {
       ...IssuePart
     }
   }
@@ -747,6 +821,7 @@ export const MoreIssuesDocument = new TypedDocumentString(`
     id
     title
     priority
+    canDelete
     assignee {
       name
       email
@@ -754,6 +829,11 @@ export const MoreIssuesDocument = new TypedDocumentString(`
   }
   next
 }`) as unknown as TypedDocumentString<MoreIssuesQuery, MoreIssuesQueryVariables>;
+export const DeleteIssueDocument = new TypedDocumentString(`
+    mutation DeleteIssue($id: ID!) {
+  deleteIssue(id: $id)
+}
+    `) as unknown as TypedDocumentString<DeleteIssueMutation, DeleteIssueMutationVariables>;
 export const ProjectsDocument = new TypedDocumentString(`
     query Projects {
   projects(includeArchived: true) {

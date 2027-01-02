@@ -9,7 +9,7 @@ const fetchMock = mockFetch();
 
 const TODO = status('To do', 'NOT_STARTED', issues(1, 2));
 const CANCELED = status('Canceled', 'CANCELED', issues(3));
-const OTHER = status('In progress', 'ACTIVE', [{ id: 'LAB-4', title: 'Wire the rack', priority: 'MEDIUM', assignee: null }]);
+const OTHER = status('In progress', 'ACTIVE', [{ id: 'LAB-4', title: 'Wire the rack', priority: 'MEDIUM', canDelete: true, assignee: null }]);
 
 beforeAll(loadFormattedMarkdown);
 beforeEach(() => {

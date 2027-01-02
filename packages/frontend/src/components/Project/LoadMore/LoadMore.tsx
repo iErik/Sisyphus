@@ -14,7 +14,7 @@ interface LoadMoreProps {
 }
 
 export function LoadMore({ status, variant, listRef, fallbackRef, rootRef, isHidden = false }: LoadMoreProps) {
-  const { stateOf, load, clearError } = useLoadMore();
+  const { stateOf, load, clearError, isPaused } = useLoadMore();
   const { isLoading, error } = stateOf(status.id);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const retryRef = useRef<HTMLButtonElement>(null);
@@ -25,18 +25,18 @@ export function LoadMore({ status, variant, listRef, fallbackRef, rootRef, isHid
     if ((isHidden || !hasMore) && error) clearError(status.id);
   }, [isHidden, hasMore, error, clearError, status.id]);
   useEffect(() => {
-    if (isHidden || !hasMore || isLoading || error) return;
+    if (isHidden || !hasMore || isLoading || error || isPaused) return;
     const root = rootRef.current;
     const sentinel = sentinelRef.current;
     if (!root || !sentinel || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) void load(status.id); }, { root, rootMargin: '0px 0px 160px 0px' });
     observer.observe(sentinel);
     return () => { observer.disconnect(); };
-  }, [isHidden, hasMore, isLoading, error, rootRef, load, status.id]);
+  }, [isHidden, hasMore, isLoading, error, isPaused, rootRef, load, status.id]);
 
   const onRetry = async () => {
     const result = await load(status.id);
-    if (!result || isHiddenRef.current) return;
+    if (!result || 'error' in result || isHiddenRef.current) return;
     const focused = document.activeElement;
     if (focused !== document.body && focused !== retryRef.current) return;
     const item = result.after > result.before ? (listRef.current?.children[result.before] as HTMLElement | undefined) : undefined;

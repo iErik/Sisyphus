@@ -8,7 +8,7 @@ import { PROJECTS_KEY, type Project } from './projects.ts';
 
 const gray = 'GRAY' as const;
 const blue = 'BLUE' as const;
-const listed = (number: number) => ({ id: `BLDR-${number.toString()}`, title: `Push ${number.toString()}`, priority: 'NONE' as const, assignee: null });
+const listed = (number: number) => ({ id: `BLDR-${number.toString()}`, title: `Push ${number.toString()}`, priority: 'NONE' as const, canDelete: true, assignee: null });
 const status = (id: string, name: string, category: ProjectIssues['statuses'][number]['category'], count: number, nums: number[]) => ({
   id,
   name,
@@ -22,6 +22,7 @@ const saved = (statusId: string, category: ProjectIssues['statuses'][number]['ca
   id: 'BLDR-1',
   title: 'Push 1',
   priority: 'NONE' as const,
+  canDelete: true,
   assignee: null,
   status: { id: statusId, name, color: gray, category },
 });
@@ -29,7 +30,9 @@ const fullIssue = (): Issue => ({
   id: 'BLDR-1',
   title: 'Push 1',
   description: 'About Push 1',
+  descriptionVersion: 1,
   priority: 'NONE',
+  canDelete: true,
   assignee: null,
   status: { id: 'todo', name: 'To do', color: gray, category: 'NOT_STARTED' },
 });

@@ -60,8 +60,15 @@ export function IssueGroup({ status, prefix, tabStop, isCollapsed, onToggle, roo
       </h2>
       {!isCollapsed && (
         <ul ref={listRef} aria-labelledby={id}>
-          {status.issues.issues.map((issue) => (
-            <IssueRow key={issue.id} issue={issue} status={status} prefix={prefix} isTabStop={issue.id === tabStop} />
+          {status.issues.issues.map((issue, index) => (
+            <IssueRow
+              key={issue.id}
+              issue={issue}
+              status={status}
+              prefix={prefix}
+              isTabStop={issue.id === tabStop}
+              moreAfter={status.issues.next !== null && index === status.issues.issues.length - 1 ? status.id : undefined}
+            />
           ))}
         </ul>
       )}

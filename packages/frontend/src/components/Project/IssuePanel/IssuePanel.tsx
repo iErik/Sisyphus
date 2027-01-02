@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useEffect, useEffectEvent } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { RequestError } from '../../../utils/api.ts';
 import type { KnownIssue } from '../../../utils/issue.ts';
 import type { StatusWithIssues } from '../../../utils/issues.ts';
@@ -21,16 +21,20 @@ interface IssuePanelProps {
   isLost: boolean;
   /** Undefined until the project is known. */
   isArchived: boolean | undefined;
+  /** Whether this panel is the one showing the editor, rather than behind the large window. */
+  isActive: boolean;
   /** What it's next to, such as “list”. */
   viewName: string;
   onExpand: () => void;
   onClose: () => void;
+  onUnreachable: () => void;
 }
 
 /** One issue, next to any view. Escape closes it, wherever the focus is. */
-export function IssuePanel({ id, prefix, issue, query, statuses, isLost, isArchived, viewName, onExpand, onClose }: IssuePanelProps) {
+export function IssuePanel({ id, prefix, issue, query, statuses, isLost, isArchived, isActive, viewName, onExpand, onClose, onUnreachable }: IssuePanelProps) {
   const isMissing = query.error instanceof RequestError && query.error.code === 'NOT_FOUND';
   const shown = isMissing ? undefined : issue;
+  const detailsRef = useRef<HTMLDivElement>(null);
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === 'Escape' && isFree(event)) onClose();
   });
@@ -77,6 +81,7 @@ export function IssuePanel({ id, prefix, issue, query, statuses, isLost, isArchi
             <h2 className="px-6 pt-5 pb-5.5 text-[27px]/[31px] font-medium tracking-[-0.02em] wrap-anywhere">{shown.title}</h2>
           )}
           <div
+            ref={detailsRef}
             {...SCROLL_PROPS}
             role="group"
             aria-label="Details"
@@ -91,7 +96,17 @@ export function IssuePanel({ id, prefix, issue, query, statuses, isLost, isArchi
                 isLost={isLost}
               />
             )}
-            <IssueDescription issue={shown} query={query} isLost={isLost} />
+            <IssueDescription
+              key={`${id}-${isActive ? 'active' : 'hidden'}`}
+              id={id}
+              issue={shown}
+              query={query}
+              isLost={isLost}
+              isArchived={isArchived}
+              isActive={isActive}
+              fallbackFocusRef={detailsRef}
+              onUnreachable={onUnreachable}
+            />
           </div>
         </>
       )}

@@ -1,35 +1,51 @@
 import { isIssuePrefix } from '@sisyphus/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import type { IssueQuery } from '../graphql/graphql.ts';
 import { graphql } from '../graphql/index.ts';
-import { RequestError, useApi } from './api.ts';
+import { RequestError, useApi, type Api } from './api.ts';
 import type { StatusWithIssues } from './issues.ts';
 import { PROJECTS_KEY } from './projects.ts';
+
+graphql(`
+  fragment IssueFields on Issue {
+    id
+    title
+    description
+    descriptionVersion
+    priority
+    canDelete
+    assignee {
+      name
+      email
+    }
+    status {
+      id
+      name
+      color
+      category
+    }
+  }
+`);
 
 const OneIssue = graphql(`
   query Issue($id: ID!) {
     issue(id: $id) {
-      id
-      title
-      description
-      priority
-      assignee {
-        name
-        email
-      }
-      status {
-        id
-        name
-        color
-        category
-      }
+      ...IssueFields
+    }
+  }
+`);
+
+const ChangeIssueDescription = graphql(`
+  mutation ChangeIssueDescription($id: ID!, $description: String!, $descriptionVersion: Int!) {
+    changeIssue(id: $id, description: $description, descriptionVersion: $descriptionVersion) {
+      ...IssueFields
     }
   }
 `);
 
 export type Issue = IssueQuery['issue'];
 /** An issue without its description while only the list or the board knows it. */
-export type KnownIssue = Omit<Issue, 'description'> & Partial<Issue>;
+export type KnownIssue = Omit<Issue, 'description' | 'descriptionVersion'> & Partial<Issue>;
 
 /** Where one issue's full details live in the cache. */
 export const issueKeyFor = (prefix: string, id: string) => [...PROJECTS_KEY, prefix, 'issue', id];
@@ -53,6 +69,24 @@ export function useIssue(prefix: string, id = '') {
       return (await api.query(OneIssue, { id }, signal)).issue;
     },
   });
+}
+
+/** Saves a new description based on the version someone started with, and shows the answer everywhere. */
+export async function changeIssueDescription(
+  api: Api,
+  queryClient: QueryClient,
+  id: string,
+  description: string,
+  descriptionVersion: number,
+): Promise<Issue> {
+  const { changeIssue } = await api.query(ChangeIssueDescription, { id, description, descriptionVersion });
+  const parsed = readIssueId(changeIssue.id);
+  if (parsed) {
+    const key = issueKeyFor(parsed.prefix, changeIssue.id);
+    await queryClient.cancelQueries({ queryKey: key });
+    queryClient.setQueryData(key, changeIssue);
+  }
+  return changeIssue;
 }
 
 /** What the list or the board knows already about an issue. */

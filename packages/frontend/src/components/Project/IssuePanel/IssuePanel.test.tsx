@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { pressEscape } from '../../../testing/dialogs.ts';
-import { issues, status } from '../../../testing/issues.ts';
-import { ADA, mockFetch, openApp, project, readQuery } from '../../../testing/open-app.tsx';
+import { issues, partOf, status } from '../../../testing/issues.ts';
+import { mockIntersectionObserver } from '../../../testing/intersection-observer.ts';
+import { ADA, answerMoreIssues, mockFetch, openApp, project, readQuery, refusal } from '../../../testing/open-app.tsx';
 import { answerProjects } from '../../../testing/projects.ts';
 import { loadFormattedMarkdown } from '../Markdown/Markdown.tsx';
 
@@ -13,10 +14,12 @@ TODO.issues[0] = first;
 const DONE = status('Done', 'DONE', issues(9));
 
 beforeAll(loadFormattedMarkdown);
+let intersection: ReturnType<typeof mockIntersectionObserver>;
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem('sisyphus.project-view.BLDR', 'list');
   Element.prototype.scrollIntoView = vi.fn();
+  intersection = mockIntersectionObserver();
 });
 
 type Answers = Partial<Record<string, () => Promise<Response>>>;
@@ -176,7 +179,7 @@ test('says why an issue failed to load, and can try again', async () => {
   open('/projects/BLDR/issue/BLDR-1', answers, '2027-01-31T12:00:00.000Z');
   const opened = within(await panel());
   expect((await opened.findByRole('alert')).textContent).toContain('Refused');
-  answers['Issue'] = () => Promise.resolve(Response.json({ data: { issue: { ...first, description: '', status: TODO } } }));
+  answers['Issue'] = () => Promise.resolve(Response.json({ data: { issue: { ...first, description: '', descriptionVersion: 1, status: TODO } } }));
   fireEvent.click(opened.getByRole('button', { name: 'Try again' }));
   await waitFor(() => {
     expect(opened.getByRole('status').textContent).toBe('');
@@ -283,6 +286,111 @@ test('steps through the view in the large window without adding history steps', 
   window.history.back();
   await waitFor(noPanel);
   expect(address()).toBe('/projects/BLDR');
+});
+
+test('Next loads the current status first at its loaded end, and keeps the focus on Next', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5));
+  const backlog = status('Backlog', 'NOT_STARTED', issues(9));
+  answerProjects(fetchMock, [project('Boulder', 'BLDR')], [backlog, todo]);
+  answerMoreIssues(fetchMock, [{ data: { status: partOf(todo, '3') } }]);
+  openApp('/projects/BLDR/issue/BLDR-3?expanded=true');
+  const opened = within(await windowFor('BLDR-3'));
+  await opened.findByRole('heading', { name: 'Push 3' });
+  const next = opened.getByRole('button', { name: 'Next issue' });
+  next.focus();
+  fireEvent.click(next);
+  await waitFor(() => { expect(address()).toBe('/projects/BLDR/issue/BLDR-4?expanded=true'); });
+  const nextWindow = within(await windowFor('BLDR-4'));
+  await nextWindow.findByRole('heading', { name: 'Push 4' });
+  expect(document.activeElement).toBe(nextWindow.getByRole('button', { name: 'Next issue' }));
+  const asked = fetchMock.mock.calls.filter(([, init]) => readQuery(init).name === 'MoreIssues');
+  expect(asked).toHaveLength(1);
+});
+
+test('Next shows busy, ignores repeated presses, announces failure and can try again', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5));
+  const late = Promise.withResolvers<object>();
+  answerProjects(fetchMock, [project('Boulder', 'BLDR')], [todo]);
+  answerMoreIssues(fetchMock, [late.promise, { data: { status: partOf(todo, '3') } }]);
+  openApp('/projects/BLDR/issue/BLDR-3?expanded=true');
+  const opened = within(await windowFor('BLDR-3'));
+  await opened.findByRole('heading', { name: 'Push 3' });
+  const next = opened.getByRole('button', { name: 'Next issue' });
+  next.focus();
+  fireEvent.click(next);
+  fireEvent.click(next);
+  await waitFor(() => {
+    expect(next.getAttribute('aria-busy')).toBe('true');
+    expect(next.getAttribute('aria-disabled')).toBe('true');
+  });
+  const asked = () => fetchMock.mock.calls.filter(([, init]) => readQuery(init).name === 'MoreIssues');
+  expect(asked()).toHaveLength(1);
+  late.resolve(refusal('INTERNAL_SERVER_ERROR'));
+  await waitFor(() => {
+    expect(opened.getByText('Couldn’t load more issues in To do: Refused')).toBeTruthy();
+  });
+  expect(address()).toBe('/projects/BLDR/issue/BLDR-3?expanded=true');
+  expect(next.hasAttribute('disabled')).toBe(false);
+  expect(next.getAttribute('aria-busy')).toBeNull();
+  expect(document.activeElement).toBe(next);
+  fireEvent.click(next);
+  await waitFor(() => { expect(address()).toBe('/projects/BLDR/issue/BLDR-4?expanded=true'); });
+  expect(asked()).toHaveLength(2);
+});
+
+test('moving Previous while Next is loading clears busy and stale loading notice', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5));
+  const late = Promise.withResolvers<object>();
+  answerProjects(fetchMock, [project('Boulder', 'BLDR')], [todo]);
+  answerMoreIssues(fetchMock, [late.promise]);
+  openApp('/projects/BLDR/issue/BLDR-3?expanded=true');
+  const opened = within(await windowFor('BLDR-3'));
+  await opened.findByRole('heading', { name: 'Push 3' });
+  const next = opened.getByRole('button', { name: 'Next issue' });
+  next.focus();
+  fireEvent.click(next);
+  await waitFor(() => { expect(next.getAttribute('aria-busy')).toBe('true'); });
+  fireEvent.click(opened.getByRole('button', { name: 'Previous issue' }));
+  await waitFor(() => { expect(address()).toBe('/projects/BLDR/issue/BLDR-2?expanded=true'); });
+  const second = within(await windowFor('BLDR-2'));
+  await second.findByRole('heading', { name: 'Push 2' });
+  const secondNext = second.getByRole('button', { name: 'Next issue' });
+  expect(secondNext.getAttribute('aria-busy')).toBeNull();
+  expect(secondNext.hasAttribute('disabled')).toBe(false);
+  late.resolve({ data: { status: partOf(todo, '3') } });
+  await screen.findByText('Push 4');
+  await waitFor(() => {
+    expect(address()).toBe('/projects/BLDR/issue/BLDR-2?expanded=true');
+    expect(secondNext.getAttribute('aria-busy')).toBeNull();
+  });
+  fireEvent.click(secondNext);
+  await waitFor(() => { expect(address()).toBe('/projects/BLDR/issue/BLDR-3?expanded=true'); });
+  const returned = within(await windowFor('BLDR-3'));
+  await returned.findByRole('heading', { name: 'Push 3' });
+  const returnedNext = returned.getByRole('button', { name: 'Next issue' });
+  expect(returnedNext.getAttribute('aria-busy')).toBeNull();
+  expect(returnedNext.hasAttribute('disabled')).toBe(false);
+  expect(returned.getByText('Issue BLDR-3: Push 3')).toBeTruthy();
+  fireEvent.click(returnedNext);
+  await waitFor(() => { expect(address()).toBe('/projects/BLDR/issue/BLDR-4?expanded=true'); });
+});
+
+test('Next does nothing when the status already has an error from elsewhere', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
+  answerProjects(fetchMock, [project('Boulder', 'BLDR')], [todo]);
+  answerMoreIssues(fetchMock, [refusal('INTERNAL_SERVER_ERROR')]);
+  openApp('/projects/BLDR/issue/BLDR-3?expanded=true');
+  const opened = within(await windowFor('BLDR-3'));
+  await opened.findByRole('heading', { name: 'Push 3' });
+  const section = screen.getByRole('list', { name: 'To do' }).closest('section') as Element;
+  intersection.show(section);
+  await screen.findByRole('alert');
+  const next = opened.getByRole('button', { name: 'Next issue' });
+  fireEvent.click(next);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(address()).toBe('/projects/BLDR/issue/BLDR-3?expanded=true');
+  const asked = fetchMock.mock.calls.filter(([, init]) => readQuery(init).name === 'MoreIssues');
+  expect(asked).toHaveLength(1);
 });
 
 test('shows the loading and missing states in the large window', async () => {

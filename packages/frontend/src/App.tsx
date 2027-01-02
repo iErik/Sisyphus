@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { TooltipGroup } from './components/Tooltip/Tooltip.tsx';
 import { createAppRouter } from './router.tsx';
 import { createApi, ApiContext, useApi } from './utils/api.ts';
+import { createDescriptionDrafts, DescriptionDraftsContext } from './utils/description-drafts.ts';
 import { listenToOtherTabs } from './utils/other-tabs.ts';
 import { createQueryClient } from './utils/query-client.ts';
 import { guardSession } from './utils/session-guard.ts';
@@ -49,6 +50,7 @@ interface PagesProps {
 function Pages({ lastSession, onNewVisit }: PagesProps) {
   const serverApi = useApi();
   const [queryClient] = useState(createQueryClient);
+  const [descriptionDrafts] = useState(createDescriptionDrafts);
   const [api] = useState(() =>
     guardSession(serverApi, queryClient, () => {
       onNewVisit('ended');
@@ -83,9 +85,11 @@ function Pages({ lastSession, onNewVisit }: PagesProps) {
   return (
     <ApiContext value={api}>
       <QueryClientProvider client={queryClient}>
-        <TooltipGroup>
-          <RouterProvider router={router} />
-        </TooltipGroup>
+        <DescriptionDraftsContext value={descriptionDrafts}>
+          <TooltipGroup>
+            <RouterProvider router={router} />
+          </TooltipGroup>
+        </DescriptionDraftsContext>
       </QueryClientProvider>
     </ApiContext>
   );
