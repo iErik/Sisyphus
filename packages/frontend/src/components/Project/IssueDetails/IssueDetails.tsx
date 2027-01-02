@@ -1,8 +1,9 @@
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { RequestError, useApi } from '../../../utils/api.ts';
 import { useDescriptionDraft, useDescriptionDrafts } from '../../../utils/description-drafts.ts';
 import { changeIssueDescription, type KnownIssue } from '../../../utils/issue.ts';
+import { isFree } from '../../../utils/row-keys.ts';
 import { Avatar } from '../../Avatar/Avatar.tsx';
 import { Button } from '../../Button/Button.tsx';
 import { Icon } from '../../Icon/Icon.tsx';
@@ -39,6 +40,8 @@ export function IssueDescription({
   const draft = useDescriptionDraft(id);
   const [isEditing, setIsEditing] = useState(() => drafts.get(id) !== undefined);
   const [start, setStart] = useState<{ text: string; version: number }>();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const refocusTriggerRef = useRef(false);
   const hasDescription = issue !== undefined && typeof issue.description === 'string';
   const canStart = isActive
     && !isArchived
@@ -78,18 +81,46 @@ export function IssueDescription({
       throw error;
     }
     drafts.delete(id);
+    refocusTriggerRef.current = true;
     setStart(undefined);
     setIsEditing(false);
   };
   const close = () => {
+    refocusTriggerRef.current = true;
     setStart(undefined);
     setIsEditing(false);
   };
   const cancel = () => {
     drafts.delete(id);
+    refocusTriggerRef.current = true;
     setStart(undefined);
     setIsEditing(false);
   };
+  const hasUnsavedText = draft !== undefined;
+  const onEscape = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !showEditor || !isFree(event, { allowIssueWindow: true })) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!hasUnsavedText) close();
+  });
+  useEffect(() => {
+    if (!showEditor) return;
+    document.addEventListener('keydown', onEscape, true);
+    return () => {
+      document.removeEventListener('keydown', onEscape, true);
+    };
+  }, [showEditor]);
+  useEffect(() => {
+    if (showEditor || !refocusTriggerRef.current) return;
+    triggerRef.current?.focus();
+    // The saved issue arrives from the query cache a moment later, which can swap Edit and Add.
+    const timer = window.setTimeout(() => {
+      refocusTriggerRef.current = false;
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  });
 
   return (
     <>
@@ -106,23 +137,27 @@ export function IssueDescription({
       ) : (
         <>
           {hasDescription && (
-            <div className="group/description relative">
+            <div className="group/description">
               {issue.description ? (
                 <>
-                  <Markdown text={issue.description} placeholder={<DescriptionPlaceholder />} />
                   {canStart && (
-                    <button
-                      type="button"
-                      onClick={startEdit}
-                      className="glass absolute -top-1 right-0 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs opacity-0 transition-opacity outline-primary group-hover/description:opacity-100 group-focus-within/description:opacity-100 focus-visible:opacity-100 focus-visible:outline-2"
-                    >
-                      <Icon name="edit" />
-                      Edit description
-                    </button>
+                    <div className="mb-1.5 flex h-8 justify-end">
+                      <button
+                        ref={triggerRef}
+                        type="button"
+                        onClick={startEdit}
+                        className="glass pointer-events-none inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs opacity-0 transition-opacity outline-primary group-hover/description:pointer-events-auto group-hover/description:opacity-100 group-focus-within/description:pointer-events-auto group-focus-within/description:opacity-100 focus-visible:outline-2"
+                      >
+                        <Icon name="edit" />
+                        Edit description
+                      </button>
+                    </div>
                   )}
+                  <Markdown text={issue.description} placeholder={<DescriptionPlaceholder />} />
                 </>
               ) : canStart ? (
                 <button
+                  ref={triggerRef}
                   type="button"
                   onClick={startEdit}
                   className="inline-flex w-fit items-center gap-1.5 rounded-full py-1 text-sm text-muted outline-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2"

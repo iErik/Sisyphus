@@ -108,6 +108,9 @@ test('edits and saves a description, sends the version it started with, and send
     expect(opened.queryByRole('group', { name: 'Edit description' })).toBeNull();
   });
   await opened.findByText('First change');
+  await waitFor(() => {
+    expect(document.activeElement).toBe(opened.getByRole('button', { name: 'Edit description' }));
+  });
 
   fireEvent.click(opened.getByRole('button', { name: 'Edit description' }));
   const again = await editorIn(await panel());
@@ -161,6 +164,7 @@ test('closes the editor on Escape only when unchanged, and Cancel throws the dra
   fireEvent.keyDown(editor, { key: 'Escape' });
   expect(opened.queryByRole('group', { name: 'Edit description' })).toBeNull();
   expect(screen.getByRole('region', { name: 'Issue BLDR-1' })).toBeDefined();
+  expect(document.activeElement).toBe(opened.getByRole('button', { name: 'Edit description' }));
 
   fireEvent.click(opened.getByRole('button', { name: 'Edit description' }));
   const changed = await editorIn(await panel());
@@ -171,15 +175,68 @@ test('closes the editor on Escape only when unchanged, and Cancel throws the dra
 
   fireEvent.click(opened.getByRole('button', { name: 'Cancel' }));
   expect(opened.queryByRole('group', { name: 'Edit description' })).toBeNull();
+  expect(document.activeElement).toBe(opened.getByRole('button', { name: 'Edit description' }));
   fireEvent.click(opened.getByRole('button', { name: 'Edit description' }));
   const fresh = await editorIn(await panel());
   expect(fresh).toHaveProperty('value', UNSAFE);
 
   fireEvent.keyDown(fresh, { key: 'Escape' });
   expect(opened.queryByRole('group', { name: 'Edit description' })).toBeNull();
+  expect(document.activeElement).toBe(opened.getByRole('button', { name: 'Edit description' }));
   fireEvent.keyDown(document.body, { key: 'Escape' });
   await waitFor(() => {
     expect(screen.queryByRole('region', { name: 'Issue BLDR-1' })).toBeNull();
+  });
+});
+
+test('keeps Escape from closing the surface while the editor has unsaved text, wherever the focus is', async () => {
+  open('/projects/BLDR/issue/BLDR-1');
+  const opened = within(await panel());
+  await opened.findByText('Text');
+  fireEvent.click(opened.getByRole('button', { name: 'Edit description' }));
+  const editor = await editorIn(await panel());
+  fireEvent.change(editor, { target: { value: 'Draft from the header' } });
+
+  const expand = opened.getByRole('button', { name: 'Expand issue' });
+  expand.focus();
+  fireEvent.keyDown(expand, { key: 'Escape' });
+  expect(screen.getByRole('region', { name: 'Issue BLDR-1' })).toBeDefined();
+  expect(opened.getByRole('group', { name: 'Edit description' })).toBeDefined();
+
+  const details = opened.getByRole('group', { name: 'Details' });
+  details.focus();
+  fireEvent.keyDown(details, { key: 'Escape' });
+  expect(screen.getByRole('region', { name: 'Issue BLDR-1' })).toBeDefined();
+  expect(opened.getByRole('group', { name: 'Edit description' })).toBeDefined();
+});
+
+test('closes the editor on Escape from outside while unchanged, without closing the panel', async () => {
+  open('/projects/BLDR/issue/BLDR-1');
+  const opened = within(await panel());
+  await opened.findByText('Text');
+  fireEvent.click(opened.getByRole('button', { name: 'Edit description' }));
+  await editorIn(await panel());
+  const expand = opened.getByRole('button', { name: 'Expand issue' });
+  expand.focus();
+  fireEvent.keyDown(expand, { key: 'Escape' });
+  expect(screen.getByRole('region', { name: 'Issue BLDR-1' })).toBeDefined();
+  expect(opened.queryByRole('group', { name: 'Edit description' })).toBeNull();
+  expect(document.activeElement).toBe(opened.getByRole('button', { name: 'Edit description' }));
+});
+
+test('returns focus to Add a description when the editor saves an emptied description', async () => {
+  open('/projects/BLDR/issue/BLDR-1', {
+    ChangeIssueDescription: () => Promise.resolve(saved('', 2)),
+  });
+  const opened = within(await panel());
+  await opened.findByText('Text');
+  fireEvent.click(opened.getByRole('button', { name: 'Edit description' }));
+  const editor = await editorIn(await panel());
+  fireEvent.change(editor, { target: { value: '' } });
+  fireEvent.click(opened.getByRole('button', { name: 'Save' }));
+  const add = await opened.findByRole('button', { name: 'Add a description' });
+  await waitFor(() => {
+    expect(document.activeElement).toBe(add);
   });
 });
 
@@ -283,10 +340,66 @@ test('keeps the large window open on Escape while the editor has changed, and go
   expect(screen.getByRole('dialog', { name: 'Issue BLDR-1' })).toBeDefined();
   expect(opened.getByRole('group', { name: 'Edit description' })).toBeDefined();
 
+  const close = opened.getByRole('button', { name: 'Close issue' });
+  close.focus();
+  fireEvent.keyDown(close, { key: 'Escape' });
+  expect(screen.getByRole('dialog', { name: 'Issue BLDR-1' })).toBeDefined();
+  expect(opened.getByRole('group', { name: 'Edit description' })).toBeDefined();
+
   fireEvent.click(opened.getByRole('button', { name: 'Cancel' }));
+  expect(document.activeElement).toBe(opened.getByRole('button', { name: 'Edit description' }));
   pressEscape((await windowFor()) as HTMLDialogElement);
   await waitFor(() => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
   await panel('BLDR-1');
+});
+
+test('closes the large window editor on Escape from outside while unchanged, without collapsing the window', async () => {
+  open('/projects/BLDR/issue/BLDR-1?expanded=true');
+  const opened = within(await windowFor());
+  await opened.findByText('Text');
+  fireEvent.click(opened.getByRole('button', { name: 'Edit description' }));
+  await editorIn(await windowFor());
+  const close = opened.getByRole('button', { name: 'Close issue' });
+  close.focus();
+  fireEvent.keyDown(close, { key: 'Escape' });
+  expect(screen.getByRole('dialog', { name: 'Issue BLDR-1' })).toBeDefined();
+  expect(opened.queryByRole('group', { name: 'Edit description' })).toBeNull();
+  expect(document.activeElement).toBe(opened.getByRole('button', { name: 'Edit description' }));
+});
+
+test('keeps the connection strip visible and usable inside the large window when saving is unreachable', async () => {
+  let offline = false;
+  const answers: Answers = {
+    Issue: (variables) => {
+      if (offline) return Promise.reject(new TypeError('Failed to fetch'));
+      return answerIssue((variables as { id: string }).id)(variables);
+    },
+    ChangeIssueDescription: () => {
+      offline = true;
+      return Promise.reject(new TypeError('Failed to fetch'));
+    },
+  };
+  open('/projects/BLDR/issue/BLDR-1?expanded=true', answers);
+  const opened = within(await windowFor());
+  await opened.findByText('Text');
+  fireEvent.click(opened.getByRole('button', { name: 'Edit description' }));
+  const editor = await editorIn(await windowFor());
+  fireEvent.change(editor, { target: { value: 'Unsaved in window' } });
+  fireEvent.click(opened.getByRole('button', { name: 'Save' }));
+
+  const retry = await opened.findByRole('button', { name: 'Try again' });
+  expect(screen.getAllByRole('button', { name: 'Try again' })).toEqual([retry]);
+  expect(editor).toHaveProperty('value', 'Unsaved in window');
+  expect(ariaDisabled(opened.getByRole('button', { name: 'Save' }))).toBe('true');
+
+  offline = false;
+  fireEvent.click(retry);
+  await waitFor(() => {
+    expect(opened.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+  expect(screen.getByRole('dialog', { name: 'Issue BLDR-1' })).toBeDefined();
+  expect(ariaDisabled(opened.getByRole('button', { name: 'Save' }))).toBe('false');
+  expect(editor).toHaveProperty('value', 'Unsaved in window');
 });

@@ -5,6 +5,7 @@ import type { KnownIssue } from '../../../utils/issue.ts';
 import { ISSUE_WINDOW_PROPS, SCROLL_PROPS } from '../../../utils/row-keys.ts';
 import { GLOWS } from '../../../utils/status-glows.ts';
 import { Icon } from '../../Icon/Icon.tsx';
+import { ConnectionStrip } from '../ConnectionStrip/ConnectionStrip.tsx';
 import { IssueDescription, IssueProperties, MissingIssue } from '../IssueDetails/IssueDetails.tsx';
 import { IssueMoreButton, useIssueMenu } from '../IssueMenu/IssueMenu.tsx';
 
@@ -13,8 +14,10 @@ interface LargeWindowProps {
   /** What is known already, which can be more than `query` has. */
   issue: KnownIssue | undefined;
   query: UseQueryResult;
-  /** Whether the server can't be reached, which the page says. */
+  /** Whether the server can't be reached, which the page says inside the window. */
   isLost: boolean;
+  isTrying: boolean;
+  onTryAgain: () => void;
   isArchived: boolean;
   /** What it's over, such as “list”. */
   viewName: string;
@@ -37,6 +40,8 @@ export function LargeWindow({
   issue,
   query,
   isLost,
+  isTrying,
+  onTryAgain,
   isArchived,
   viewName,
   previousId,
@@ -97,6 +102,11 @@ export function LargeWindow({
             <h2 className="mt-2 text-[36px]/[44px] font-medium tracking-[-0.02em] wrap-anywhere">{shown.title}</h2>
           )}
         </header>
+        {isLost && (
+          <div className="shrink-0 px-12 pb-3">
+            <ConnectionStrip isTrying={isTrying} onTry={onTryAgain} />
+          </div>
+        )}
         {isMissing ? (
           <MissingIssue viewName={viewName} onBack={onClose} />
         ) : (
