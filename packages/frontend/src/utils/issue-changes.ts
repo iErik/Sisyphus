@@ -465,44 +465,84 @@ function writeOpenCounts(queryClient: QueryClient, store: ChangeStore, prefix: s
   }
 }
 
+interface SnapshotChange {
+  entry: OpenEntry;
+  delta: number;
+  apply: () => void;
+}
+
+/**
+ * Attributes a snapshot's count movement to same-direction entry changes, splitting a larger movement
+ * when it covers only some of them. Whatever remains is left for another snapshot to explain.
+ */
+function matchSnapshotChanges(remaining: number, changes: readonly SnapshotChange[]): number {
+  if (remaining === 0) return 0;
+  const direction = Math.sign(remaining);
+  let needed = Math.abs(remaining);
+  for (const change of changes) {
+    if (needed === 0) break;
+    if (Math.sign(change.delta) !== direction) continue;
+    const size = Math.abs(change.delta);
+    if (size > needed) continue;
+    change.apply();
+    needed -= size;
+  }
+  return direction * needed;
+}
+
 /** Applies a fresh server snapshot without guessing which pending changes it might already include. */
 function applyOpenSnapshot(store: ChangeStore, ledger: OpenLedger, count: number, fetchSeq: number): void {
   const oldCount = ledger.serverCount;
+  const hasBaseline = oldCount !== undefined;
   let remaining = oldCount === undefined ? 0 : count - oldCount;
   const entries = [...ledger.entries.values()];
   for (const entry of entries) {
     if (entry.confirmedSeq > entry.snapshotSeq && entry.confirmedSeq <= fetchSeq) {
       const change = Number(entry.confirmedOpen) - Number(entry.snapshotOpen);
-      remaining -= change;
+      if (hasBaseline) remaining -= change;
       entry.snapshotOpen = entry.confirmedOpen;
       entry.assumed = false;
       entry.snapshotSeq = entry.confirmedSeq;
     }
   }
-  const uncertain = entries.filter((entry) => entry.confirmedSeq > entry.snapshotSeq && entry.confirmedSeq > fetchSeq);
-  if (uncertain.length === 1) {
-    const entry = uncertain[0];
-    if (entry && fetchSeq > entry.sinceSeq) {
-      const change = Number(entry.confirmedOpen) - Number(entry.snapshotOpen);
-      if (change !== 0 && remaining === change) {
-        remaining -= change;
+  const eligible = (entry: OpenEntry) => fetchSeq > entry.sinceSeq;
+  const uncertain: SnapshotChange[] = [];
+  for (const entry of entries) {
+    if (entry.confirmedSeq <= entry.snapshotSeq || entry.confirmedSeq <= fetchSeq || !eligible(entry)) continue;
+    const change = Number(entry.confirmedOpen) - Number(entry.snapshotOpen);
+    if (change === 0) {
+      entry.assumed = false;
+      entry.snapshotSeq = entry.confirmedSeq;
+      continue;
+    }
+    uncertain.push({
+      entry,
+      delta: change,
+      apply: () => {
         entry.snapshotOpen = entry.confirmedOpen;
         entry.assumed = false;
         entry.snapshotSeq = entry.confirmedSeq;
-      }
-    }
+      },
+    });
   }
-  if (oldCount !== undefined && remaining !== 0) {
-    const pending = entries.filter((entry) => entry.desiredOpen !== entry.confirmedOpen);
-    const entry = pending.length === 1 ? pending[0] : undefined;
-    if (entry && fetchSeq > entry.sinceSeq) {
+  if (hasBaseline) {
+    uncertain.sort((one, other) => one.entry.confirmedSeq - other.entry.confirmedSeq);
+    remaining = matchSnapshotChanges(remaining, uncertain);
+    const pending: SnapshotChange[] = [];
+    for (const entry of entries) {
+      if (entry.desiredOpen === entry.confirmedOpen || !eligible(entry)) continue;
       const change = Number(entry.desiredOpen) - Number(entry.snapshotOpen);
-      if (change !== 0 && change === remaining) {
-        remaining -= change;
-        entry.snapshotOpen = entry.desiredOpen;
-        entry.assumed = true;
-      }
+      if (change === 0) continue;
+      pending.push({
+        entry,
+        delta: change,
+        apply: () => {
+          entry.snapshotOpen = entry.desiredOpen;
+          entry.assumed = true;
+        },
+      });
     }
+    remaining = matchSnapshotChanges(remaining, pending);
   }
   ledger.serverCount = count;
   if (remaining !== 0 && fetchSeq > 0) {
@@ -697,30 +737,29 @@ function matchSettledChanges(ledger: OpenLedger, changes: readonly SettledChange
     }
   };
   const combined = pending.reduce((sum, change) => sum + change.delta, 0);
-  const sinceSeq = Math.max(...pending.map((change) => change.entry.sinceSeq));
-  if (combined !== 0 && matchMovements(ledger, sinceSeq, combined)) {
-    mark(pending);
-    return;
+  if (combined !== 0) {
+    const sinceSeq = Math.max(...pending.map((change) => change.entry.sinceSeq));
+    if (matchMovements(ledger, sinceSeq, combined)) {
+      mark(pending);
+      return;
+    }
   }
   const positive = pending.filter((change) => change.delta > 0);
   const negative = pending.filter((change) => change.delta < 0);
   if (positive.length > 0 && negative.length > 0) {
     const saved = ledger.movements.map((movement) => ({ ...movement }));
+    const positiveSeq = Math.max(...positive.map((change) => change.entry.sinceSeq));
+    const negativeSeq = Math.max(...negative.map((change) => change.entry.sinceSeq));
     const positiveDelta = positive.reduce((sum, change) => sum + change.delta, 0);
     const negativeDelta = negative.reduce((sum, change) => sum + change.delta, 0);
-    if (matchMovements(ledger, sinceSeq, positiveDelta) && matchMovements(ledger, sinceSeq, negativeDelta)) {
+    if (matchMovements(ledger, positiveSeq, positiveDelta) && matchMovements(ledger, negativeSeq, negativeDelta)) {
       mark(pending);
-    } else {
-      ledger.movements = saved;
+      return;
     }
-    return;
+    ledger.movements = saved;
   }
-  if (pending.length === 1) {
-    const change = pending[0];
-    if (change && matchMovements(ledger, change.entry.sinceSeq, change.delta)) mark([change]);
-    return;
-  }
-  for (const change of pending) {
+  const ordered = [...pending].sort((one, other) => other.entry.sinceSeq - one.entry.sinceSeq);
+  for (const change of ordered) {
     if (matchMovements(ledger, change.entry.sinceSeq, change.delta)) mark([change]);
   }
 }

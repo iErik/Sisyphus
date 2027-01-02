@@ -1477,3 +1477,306 @@ test.each(['list', 'issue'] as const)('splits an aggregate open movement across 
   expect(await closingC).toBe(false);
   expect(openCounts(queryClient)).toEqual([3, 3]);
 });
+
+test.each(['list', 'issue'] as const)('splits an aggregate open movement across settled issues when a %s snapshot resolves before the project count fetch that started first', async (snapshot) => {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData<ProjectIssues>(issuesKeyFor('BLDR'), {
+    id: 'p1',
+    statuses: [
+      status('todo', 'To do', 'NOT_STARTED', 3, [1, 2, 3]),
+      status('done', 'Done', 'DONE', 0, []),
+    ],
+  });
+  for (const number of [1, 2, 3]) {
+    queryClient.setQueryData<Issue>(issueKeyFor('BLDR', `BLDR-${number.toString()}`), {
+      ...fullIssue(),
+      id: `BLDR-${number.toString()}`,
+      title: `Push ${number.toString()}`,
+    });
+  }
+  const three = { ...project(), openIssueCount: 3 };
+  queryClient.setQueryData<Project>([...PROJECTS_KEY, 'BLDR'], three);
+  queryClient.setQueryData<Project[]>(PROJECTS_KEY, [three]);
+
+  const heldC = Promise.withResolvers<unknown>();
+  const { api } = mockApi([
+    heldC.promise,
+    Promise.resolve({ changeIssue: { ...savedStatus('done', 'DONE'), id: 'BLDR-1', title: 'Push 1' } }),
+    Promise.resolve({ changeIssue: { ...savedStatus('done', 'DONE'), id: 'BLDR-2', title: 'Push 2' } }),
+  ]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+  const closingC = changeIssue(queryClient, api, 'BLDR', 'BLDR-3', { status: 'done' }, { statuses });
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses })).toBe(true);
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-2', { status: 'done' }, { statuses })).toBe(true);
+
+  const afterCloses = { ...project(), openIssueCount: 1 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], afterCloses);
+  await refetch(queryClient, PROJECTS_KEY, [afterCloses]);
+  expect(openCounts(queryClient)).toEqual([0, 0]);
+
+  const reopened = { ...project(), openIssueCount: 3 };
+  const singleStarted = Promise.withResolvers<undefined>();
+  const singleResult = Promise.withResolvers<Project>();
+  const singleQuery = queryClient.query({
+    queryKey: [...PROJECTS_KEY, 'BLDR'],
+    queryFn: () => {
+      singleStarted.resolve(undefined);
+      return singleResult.promise;
+    },
+    staleTime: -1,
+  }).catch(() => undefined);
+  await singleStarted.promise;
+  const projectsStarted = Promise.withResolvers<undefined>();
+  const projectsResult = Promise.withResolvers<Project[]>();
+  const projectsQuery = queryClient.query({
+    queryKey: PROJECTS_KEY,
+    queryFn: () => {
+      projectsStarted.resolve(undefined);
+      return projectsResult.promise;
+    },
+    staleTime: -1,
+  }).catch(() => undefined);
+  await projectsStarted.promise;
+
+  if (snapshot === 'list') {
+    await refetch(queryClient, issuesKeyFor('BLDR'), {
+      id: 'p1',
+      statuses: [
+        status('todo', 'To do', 'NOT_STARTED', 3, [1, 2, 3]),
+        status('done', 'Done', 'DONE', 0, []),
+      ],
+    });
+  } else {
+    await refetch(queryClient, issueKeyFor('BLDR', 'BLDR-1'), { ...fullIssue(), id: 'BLDR-1', title: 'Push 1' });
+    await refetch(queryClient, issueKeyFor('BLDR', 'BLDR-2'), { ...fullIssue(), id: 'BLDR-2', title: 'Push 2' });
+  }
+  expect(openCounts(queryClient)).toEqual([2, 2]);
+
+  singleResult.resolve(reopened);
+  projectsResult.resolve([reopened]);
+  await Promise.all([singleQuery, projectsQuery]);
+  expect(openCounts(queryClient)).toEqual([2, 2]);
+
+  heldC.reject(new RequestError('refused', 'No.', { code: 'NOT_ALLOWED' }));
+  expect(await closingC).toBe(false);
+  expect(openCounts(queryClient)).toEqual([3, 3]);
+});
+
+test('splits a mixed uncertain snapshot movement across settled issues when the project count fetch resolves last', async () => {
+  const queryClient = new QueryClient();
+  const four = (): ProjectIssues => ({
+    id: 'p1',
+    statuses: [
+      status('todo', 'To do', 'NOT_STARTED', 4, [1, 2, 3, 4]),
+      status('done', 'Done', 'DONE', 0, []),
+    ],
+  });
+  queryClient.setQueryData<ProjectIssues>(issuesKeyFor('BLDR'), four());
+  for (const number of [1, 2, 3, 4]) {
+    queryClient.setQueryData<Issue>(issueKeyFor('BLDR', `BLDR-${number.toString()}`), {
+      ...fullIssue(),
+      id: `BLDR-${number.toString()}`,
+      title: `Push ${number.toString()}`,
+    });
+  }
+  const fourProject = { ...project(), openIssueCount: 4 };
+  queryClient.setQueryData<Project>([...PROJECTS_KEY, 'BLDR'], fourProject);
+  queryClient.setQueryData<Project[]>(PROJECTS_KEY, [fourProject]);
+  const statuses = four().statuses;
+
+  const heldKeeper = Promise.withResolvers<unknown>();
+  const { api } = mockApi([
+    heldKeeper.promise,
+    Promise.resolve({ changeIssue: { ...savedStatus('done', 'DONE'), id: 'BLDR-1', title: 'Push 1' } }),
+    Promise.resolve({ changeIssue: { ...savedStatus('done', 'DONE'), id: 'BLDR-2', title: 'Push 2' } }),
+    Promise.resolve({ changeIssue: { ...savedStatus('todo', 'NOT_STARTED'), id: 'BLDR-3', title: 'Push 3', priority: 'HIGH' } }),
+  ]);
+  const keeper = changeIssue(queryClient, api, 'BLDR', 'BLDR-4', { priority: 'HIGH' }, { statuses });
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses })).toBe(true);
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-2', { status: 'done' }, { statuses })).toBe(true);
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-3', { priority: 'HIGH' }, { statuses })).toBe(true);
+
+  const afterCloses = { ...project(), openIssueCount: 2 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], afterCloses);
+  await refetch(queryClient, PROJECTS_KEY, [afterCloses]);
+  expect(openCounts(queryClient)).toEqual([2, 2]);
+
+  const afterServerChanges = { ...project(), openIssueCount: 3 };
+  const singleStarted = Promise.withResolvers<undefined>();
+  const singleResult = Promise.withResolvers<Project>();
+  const singleQuery = queryClient.query({
+    queryKey: [...PROJECTS_KEY, 'BLDR'],
+    queryFn: () => {
+      singleStarted.resolve(undefined);
+      return singleResult.promise;
+    },
+    staleTime: -1,
+  }).catch(() => undefined);
+  await singleStarted.promise;
+  const projectsStarted = Promise.withResolvers<undefined>();
+  const projectsResult = Promise.withResolvers<Project[]>();
+  const projectsQuery = queryClient.query({
+    queryKey: PROJECTS_KEY,
+    queryFn: () => {
+      projectsStarted.resolve(undefined);
+      return projectsResult.promise;
+    },
+    staleTime: -1,
+  }).catch(() => undefined);
+  await projectsStarted.promise;
+
+  await refetch(queryClient, issuesKeyFor('BLDR'), {
+    id: 'p1',
+    statuses: [
+      status('todo', 'To do', 'NOT_STARTED', 3, [1, 2, 4]),
+      status('done', 'Done', 'DONE', 1, [3]),
+    ],
+  });
+  expect(openCounts(queryClient)).toEqual([3, 3]);
+
+  singleResult.resolve(afterServerChanges);
+  projectsResult.resolve([afterServerChanges]);
+  await Promise.all([singleQuery, projectsQuery]);
+  expect(openCounts(queryClient)).toEqual([3, 3]);
+
+  heldKeeper.resolve({ changeIssue: { ...savedStatus('todo', 'NOT_STARTED'), id: 'BLDR-4', title: 'Push 4', priority: 'HIGH' } });
+  expect(await keeper).toBe(true);
+  expect(openCounts(queryClient)).toEqual([3, 3]);
+});
+
+test('matches mixed settled changes individually after a newer entry cannot use an older movement', async () => {
+  const queryClient = new QueryClient();
+  const four = (): ProjectIssues => ({
+    id: 'p1',
+    statuses: [
+      status('todo', 'To do', 'NOT_STARTED', 4, [1, 2, 3, 4]),
+      status('done', 'Done', 'DONE', 0, []),
+    ],
+  });
+  queryClient.setQueryData<ProjectIssues>(issuesKeyFor('BLDR'), four());
+  for (const number of [1, 2, 3, 4]) {
+    queryClient.setQueryData<Issue>(issueKeyFor('BLDR', `BLDR-${number.toString()}`), {
+      ...fullIssue(),
+      id: `BLDR-${number.toString()}`,
+      title: `Push ${number.toString()}`,
+    });
+  }
+  const fourProject = { ...project(), openIssueCount: 4 };
+  queryClient.setQueryData<Project>([...PROJECTS_KEY, 'BLDR'], fourProject);
+  queryClient.setQueryData<Project[]>(PROJECTS_KEY, [fourProject]);
+  const statuses = four().statuses;
+
+  const heldKeeper = Promise.withResolvers<unknown>();
+  const { api } = mockApi([
+    heldKeeper.promise,
+    Promise.resolve({ changeIssue: { ...savedStatus('done', 'DONE'), id: 'BLDR-1', title: 'Push 1' } }),
+    Promise.resolve({ changeIssue: { ...savedStatus('done', 'DONE'), id: 'BLDR-2', title: 'Push 2' } }),
+    Promise.resolve({ changeIssue: { ...savedStatus('todo', 'NOT_STARTED'), id: 'BLDR-3', title: 'Push 3', priority: 'HIGH' } }),
+    Promise.resolve({ changeIssue: { ...savedStatus('done', 'DONE'), id: 'BLDR-2', title: 'Push 2', priority: 'HIGH' } }),
+    Promise.resolve({ changeIssue: { ...savedStatus('todo', 'NOT_STARTED'), id: 'BLDR-3', title: 'Push 3', priority: 'HIGH' } }),
+  ]);
+  const keeper = changeIssue(queryClient, api, 'BLDR', 'BLDR-4', { priority: 'HIGH' }, { statuses });
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses })).toBe(true);
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-2', { status: 'done' }, { statuses })).toBe(true);
+
+  const afterCloses = { ...project(), openIssueCount: 2 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], afterCloses);
+  await refetch(queryClient, PROJECTS_KEY, [afterCloses]);
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-3', { priority: 'HIGH' }, { statuses })).toBe(true);
+
+  // The server has applied the two later reopens and the close of BLDR-3, for a net increase of one.
+  const afterServerChanges = { ...project(), openIssueCount: 3 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], afterServerChanges);
+  await refetch(queryClient, PROJECTS_KEY, [afterServerChanges]);
+  expect(openCounts(queryClient)).toEqual([3, 3]);
+
+  // Reusing the other entries moves their since sequence past that movement, so only BLDR-1 can consume it.
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-2', { priority: 'HIGH' }, { statuses })).toBe(true);
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-3', { priority: 'HIGH' }, { statuses })).toBe(true);
+
+  await refetch(queryClient, issuesKeyFor('BLDR'), {
+    id: 'p1',
+    statuses: [
+      status('todo', 'To do', 'NOT_STARTED', 3, [1, 2, 4]),
+      status('done', 'Done', 'DONE', 1, [3]),
+    ],
+  });
+  expect(openCounts(queryClient)).toEqual([3, 3]);
+
+  heldKeeper.resolve({ changeIssue: { ...savedStatus('todo', 'NOT_STARTED'), id: 'BLDR-4', title: 'Push 4', priority: 'HIGH' } });
+  expect(await keeper).toBe(true);
+  expect(openCounts(queryClient)).toEqual([3, 3]);
+});
+
+test('does not record a phantom movement from the first project count snapshot', async () => {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData<ProjectIssues>(issuesKeyFor('BLDR'), {
+    id: 'p1',
+    statuses: [
+      status('todo', 'To do', 'NOT_STARTED', 2, [1, 2]),
+      status('done', 'Done', 'DONE', 1, [3]),
+    ],
+  });
+  queryClient.setQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'), fullIssue());
+  queryClient.setQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-2'), { ...fullIssue(), id: 'BLDR-2', title: 'Push 2' });
+  const heldKeeper = Promise.withResolvers<unknown>();
+  const { api } = mockApi([
+    heldKeeper.promise,
+    Promise.resolve({ changeIssue: savedStatus('done', 'DONE') }),
+  ]);
+  const keeper = changeIssue(queryClient, api, 'BLDR', 'BLDR-2', { priority: 'HIGH' });
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' })).toBe(true);
+
+  const afterClose = { ...project(), openIssueCount: 1 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], afterClose);
+  await refetch(queryClient, PROJECTS_KEY, [afterClose]);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  // Reopening it elsewhere must show one more open issue than the snapshot, not consume a phantom movement.
+  await refetch(queryClient, issueKeyFor('BLDR', 'BLDR-1'), fullIssue());
+  expect(openCounts(queryClient)).toEqual([2, 2]);
+
+  heldKeeper.resolve({ changeIssue: { ...savedStatus('todo', 'NOT_STARTED'), id: 'BLDR-2', title: 'Push 2', priority: 'HIGH' } });
+  expect(await keeper).toBe(true);
+});
+
+test('matches multiple pending optimistic changes to a project count snapshot', async () => {
+  const queryClient = new QueryClient();
+  const closedIssue = (number: number): Issue => ({
+    ...fullIssue(),
+    id: `BLDR-${number.toString()}`,
+    title: `Push ${number.toString()}`,
+    status: { id: 'done', name: 'Done', color: gray, category: 'DONE' },
+  });
+  queryClient.setQueryData<ProjectIssues>(issuesKeyFor('BLDR'), {
+    id: 'p1',
+    statuses: [
+      status('todo', 'To do', 'NOT_STARTED', 0, []),
+      status('done', 'Done', 'DONE', 2, [1, 2]),
+    ],
+  });
+  queryClient.setQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'), closedIssue(1));
+  queryClient.setQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-2'), closedIssue(2));
+  const none = { ...project(), openIssueCount: 0 };
+  queryClient.setQueryData<Project>([...PROJECTS_KEY, 'BLDR'], none);
+  queryClient.setQueryData<Project[]>(PROJECTS_KEY, [none]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+
+  const first = Promise.withResolvers<unknown>();
+  const second = Promise.withResolvers<unknown>();
+  const { api } = mockApi([first.promise, second.promise]);
+  const one = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'todo' }, { statuses });
+  const two = changeIssue(queryClient, api, 'BLDR', 'BLDR-2', { status: 'todo' }, { statuses });
+  expect(openCounts(queryClient)).toEqual([2, 2]);
+
+  const reopened = { ...project(), openIssueCount: 2 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], reopened);
+  await refetch(queryClient, PROJECTS_KEY, [reopened]);
+  expect(openCounts(queryClient)).toEqual([2, 2]);
+
+  first.resolve({ changeIssue: { ...savedStatus('todo', 'NOT_STARTED'), id: 'BLDR-1', title: 'Push 1' } });
+  second.resolve({ changeIssue: { ...savedStatus('todo', 'NOT_STARTED'), id: 'BLDR-2', title: 'Push 2' } });
+  expect(await one).toBe(true);
+  expect(await two).toBe(true);
+  expect(openCounts(queryClient)).toEqual([2, 2]);
+});
