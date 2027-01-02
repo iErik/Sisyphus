@@ -1414,3 +1414,66 @@ test('reconciles a settled issue in the ledger after another client reopens it, 
   await refetch(queryClient, PROJECTS_KEY, [settledProject]);
   expect(openCounts(queryClient)).toEqual([1, 1]);
 });
+
+test.each(['list', 'issue'] as const)('splits an aggregate open movement across settled issues when a confirmed %s snapshot reopens them', async (snapshot) => {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData<ProjectIssues>(issuesKeyFor('BLDR'), {
+    id: 'p1',
+    statuses: [
+      status('todo', 'To do', 'NOT_STARTED', 3, [1, 2, 3]),
+      status('done', 'Done', 'DONE', 0, []),
+    ],
+  });
+  for (const number of [1, 2, 3]) {
+    queryClient.setQueryData<Issue>(issueKeyFor('BLDR', `BLDR-${number.toString()}`), {
+      ...fullIssue(),
+      id: `BLDR-${number.toString()}`,
+      title: `Push ${number.toString()}`,
+    });
+  }
+  const three = { ...project(), openIssueCount: 3 };
+  queryClient.setQueryData<Project>([...PROJECTS_KEY, 'BLDR'], three);
+  queryClient.setQueryData<Project[]>(PROJECTS_KEY, [three]);
+
+  const heldC = Promise.withResolvers<unknown>();
+  const { api } = mockApi([
+    heldC.promise,
+    Promise.resolve({ changeIssue: { ...savedStatus('done', 'DONE'), id: 'BLDR-1', title: 'Push 1' } }),
+    Promise.resolve({ changeIssue: { ...savedStatus('done', 'DONE'), id: 'BLDR-2', title: 'Push 2' } }),
+  ]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+  const closingC = changeIssue(queryClient, api, 'BLDR', 'BLDR-3', { status: 'done' }, { statuses });
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses })).toBe(true);
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-2', { status: 'done' }, { statuses })).toBe(true);
+
+  // The server applied the first two closes while BLDR-3 is still pending here.
+  const afterCloses = { ...project(), openIssueCount: 1 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], afterCloses);
+  await refetch(queryClient, PROJECTS_KEY, [afterCloses]);
+  expect(openCounts(queryClient)).toEqual([0, 0]);
+
+  // Another client reopens both closed issues; the project count moves by two before their snapshots arrive.
+  const reopened = { ...project(), openIssueCount: 3 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], reopened);
+  await refetch(queryClient, PROJECTS_KEY, [reopened]);
+  expect(openCounts(queryClient)).toEqual([2, 2]);
+
+  if (snapshot === 'list') {
+    await refetch(queryClient, issuesKeyFor('BLDR'), {
+      id: 'p1',
+      statuses: [
+        status('todo', 'To do', 'NOT_STARTED', 3, [1, 2, 3]),
+        status('done', 'Done', 'DONE', 0, []),
+      ],
+    });
+  } else {
+    await refetch(queryClient, issueKeyFor('BLDR', 'BLDR-1'), { ...fullIssue(), id: 'BLDR-1', title: 'Push 1' });
+    await refetch(queryClient, issueKeyFor('BLDR', 'BLDR-2'), { ...fullIssue(), id: 'BLDR-2', title: 'Push 2' });
+  }
+  expect(openCounts(queryClient)).toEqual([2, 2]);
+
+  // Refusing the pending close returns to the fully open server state without leftover movement.
+  heldC.reject(new RequestError('refused', 'No.', { code: 'NOT_ALLOWED' }));
+  expect(await closingC).toBe(false);
+  expect(openCounts(queryClient)).toEqual([3, 3]);
+});

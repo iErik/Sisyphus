@@ -511,9 +511,9 @@ function applyOpenSnapshot(store: ChangeStore, ledger: OpenLedger, count: number
   ledger.movements = ledger.movements.filter((movement) => !movement.consumed);
 }
 
-function matchOpenMovement(ledger: OpenLedger, entry: OpenEntry, delta: number): boolean {
+function matchMovements(ledger: OpenLedger, sinceSeq: number, delta: number): boolean {
   if (delta === 0) return false;
-  const eligible = ledger.movements.filter((movement) => !movement.consumed && movement.seq > entry.sinceSeq);
+  const eligible = ledger.movements.filter((movement) => !movement.consumed && movement.seq > sinceSeq);
   if (eligible.length === 0) return false;
   const total = eligible.reduce((sum, movement) => sum + movement.delta, 0);
   if (total === delta) {
@@ -521,9 +521,27 @@ function matchOpenMovement(ledger: OpenLedger, entry: OpenEntry, delta: number):
     return true;
   }
   const one = eligible.find((movement) => movement.delta === delta);
-  if (!one) return false;
-  one.consumed = true;
+  if (one) {
+    one.consumed = true;
+    return true;
+  }
+  const direction = Math.sign(delta);
+  const matching = eligible.filter((movement) => Math.sign(movement.delta) === direction);
+  const available = matching.reduce((sum, movement) => sum + Math.abs(movement.delta), 0);
+  if (available < Math.abs(delta)) return false;
+  let remaining = Math.abs(delta);
+  for (const movement of matching) {
+    if (remaining === 0) break;
+    const take = Math.min(Math.abs(movement.delta), remaining);
+    movement.delta -= direction * take;
+    remaining -= take;
+    if (movement.delta === 0) movement.consumed = true;
+  }
   return true;
+}
+
+function matchOpenMovement(ledger: OpenLedger, entry: OpenEntry, delta: number): boolean {
+  return matchMovements(ledger, entry.sinceSeq, delta);
 }
 
 /** Records a confirmed open-state change in an entry, using snapshot evidence only for this issue. */
@@ -661,6 +679,52 @@ function hasActiveQueueForIssue(store: ChangeStore, prefix: string, id: string):
   return state !== undefined && !state.aborted && (state.pending.length > 0 || state.failed !== undefined);
 }
 
+interface SettledChange {
+  entry: OpenEntry;
+  nextOpen: boolean;
+  seq: number;
+  delta: number;
+}
+
+/** Attributes settled changes from one snapshot to aggregate movements, splitting them when needed. */
+function matchSettledChanges(ledger: OpenLedger, changes: readonly SettledChange[]): void {
+  const pending = changes.filter((change) => change.entry.snapshotOpen !== change.nextOpen);
+  if (pending.length === 0) return;
+  const mark = (items: readonly SettledChange[]): void => {
+    for (const change of items) {
+      change.entry.snapshotOpen = change.nextOpen;
+      change.entry.snapshotSeq = change.seq;
+    }
+  };
+  const combined = pending.reduce((sum, change) => sum + change.delta, 0);
+  const sinceSeq = Math.max(...pending.map((change) => change.entry.sinceSeq));
+  if (combined !== 0 && matchMovements(ledger, sinceSeq, combined)) {
+    mark(pending);
+    return;
+  }
+  const positive = pending.filter((change) => change.delta > 0);
+  const negative = pending.filter((change) => change.delta < 0);
+  if (positive.length > 0 && negative.length > 0) {
+    const saved = ledger.movements.map((movement) => ({ ...movement }));
+    const positiveDelta = positive.reduce((sum, change) => sum + change.delta, 0);
+    const negativeDelta = negative.reduce((sum, change) => sum + change.delta, 0);
+    if (matchMovements(ledger, sinceSeq, positiveDelta) && matchMovements(ledger, sinceSeq, negativeDelta)) {
+      mark(pending);
+    } else {
+      ledger.movements = saved;
+    }
+    return;
+  }
+  if (pending.length === 1) {
+    const change = pending[0];
+    if (change && matchMovements(ledger, change.entry.sinceSeq, change.delta)) mark([change]);
+    return;
+  }
+  for (const change of pending) {
+    if (matchMovements(ledger, change.entry.sinceSeq, change.delta)) mark([change]);
+  }
+}
+
 /** Reconciles entries for finished issues from a confirmed issue or list snapshot while their ledger is alive. */
 function reconcileSettledSnapshot(
   queryClient: QueryClient,
@@ -694,6 +758,7 @@ function reconcileSettledSnapshot(
   } else {
     return;
   }
+  const changes = new Map<OpenKind, SettledChange[]>();
   let touched = false;
   for (const [id, status] of updates) {
     if (hasActiveQueueForIssue(store, prefix, id)) continue;
@@ -703,10 +768,34 @@ function reconcileSettledSnapshot(
       const ledger = store.ledgers.get(ledgerKey(prefix, kind));
       const entry = ledger?.entries.get(id);
       if (!ledger || !entry) continue;
-      confirmEntryOpen(ledger, entry, nextOpen, () => (seq ??= ++store.nextSeq), true);
+      if (entry.confirmedOpen !== nextOpen) {
+        if (seq === undefined) seq = ++store.nextSeq;
+        const changeSeq = seq;
+        const delta = Number(nextOpen) - Number(entry.confirmedOpen);
+        entry.confirmedOpen = nextOpen;
+        entry.confirmedSeq = changeSeq;
+        entry.assumed = false;
+        if (entry.snapshotOpen === nextOpen) {
+          entry.snapshotSeq = changeSeq;
+        } else {
+          const list = changes.get(kind) ?? [];
+          list.push({ entry, nextOpen, seq: changeSeq, delta });
+          changes.set(kind, list);
+        }
+      } else if (entry.assumed) {
+        entry.snapshotOpen = nextOpen;
+        entry.assumed = false;
+        entry.snapshotSeq = entry.confirmedSeq;
+      }
       entry.desiredOpen = nextOpen;
       touched = true;
     }
+  }
+  for (const kind of OPEN_KINDS) {
+    const list = changes.get(kind);
+    if (!list) continue;
+    const ledger = store.ledgers.get(ledgerKey(prefix, kind));
+    if (ledger) matchSettledChanges(ledger, list);
   }
   if (!touched) return;
   store.writing += 1;
