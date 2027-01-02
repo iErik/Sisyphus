@@ -1,7 +1,7 @@
-import { useId, useRef } from 'react';
+import { useId, useRef, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { StatusWithIssues } from '../../../../utils/issues.ts';
-import { ShowMore } from '../../ShowMore/ShowMore.tsx';
+import { LoadMore } from '../../LoadMore/LoadMore.tsx';
 import { StatusDot } from '../../StatusDot/StatusDot.tsx';
 import { IssueRow } from '../IssueRow/IssueRow.tsx';
 
@@ -12,6 +12,8 @@ interface IssueGroupProps {
   tabStop: string | undefined;
   isCollapsed: boolean;
   onToggle: () => void;
+  /** What scrolls the groups, so that the end of a group can tell when it comes into view. */
+  rootRef: RefObject<HTMLElement | null>;
 }
 
 const groupIdOf = ({ id }: StatusWithIssues) => `group-${id}`;
@@ -24,7 +26,7 @@ export function goToGroup(status: StatusWithIssues): void {
 }
 
 /** The issues of one status. Its heading collapses and opens it, and stays in view above them. */
-export function IssueGroup({ status, prefix, tabStop, isCollapsed, onToggle }: IssueGroupProps) {
+export function IssueGroup({ status, prefix, tabStop, isCollapsed, onToggle, rootRef }: IssueGroupProps) {
   const { name, color, issueCount } = status;
   const id = useId();
   const groupRef = useRef<HTMLElement>(null);
@@ -63,7 +65,14 @@ export function IssueGroup({ status, prefix, tabStop, isCollapsed, onToggle }: I
           ))}
         </ul>
       )}
-      <ShowMore status={status} prefix={prefix} listRef={listRef} fallbackRef={headingRef} isHidden={isCollapsed} />
+      <LoadMore
+        status={status}
+        variant="list"
+        listRef={listRef}
+        fallbackRef={headingRef}
+        rootRef={rootRef}
+        isHidden={isCollapsed}
+      />
     </section>
   );
 }

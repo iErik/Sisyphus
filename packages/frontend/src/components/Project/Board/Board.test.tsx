@@ -2,16 +2,19 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '../../../testing/dialogs.ts';
 import { issues, partOf, status, type FakeStatus } from '../../../testing/issues.ts';
-import { ADA, mockFetch, openApp, project, readQuery } from '../../../testing/open-app.tsx';
+import { mockIntersectionObserver } from '../../../testing/intersection-observer.ts';
+import { ADA, answerMoreIssues, mockFetch, openApp, project, refusal } from '../../../testing/open-app.tsx';
 import { answerProjects } from '../../../testing/projects.ts';
 
 const fetchMock = mockFetch();
 const BOULDER = project('Boulder', 'BLDR');
+let intersection: ReturnType<typeof mockIntersectionObserver>;
 
 beforeEach(() => {
   // jsdom can't scroll.
   Element.prototype.scrollIntoView = () => undefined;
   localStorage.clear();
+  intersection = mockIntersectionObserver();
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -65,19 +68,7 @@ test('shows the priority, ID, title and assignee, and lets only active cards glo
   expect(screen.getByText('Push 4').className).toContain('line-through');
 });
 
-test('shows more issues of a column, and moves the focus to the first new one', async () => {
-  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5));
-  await openBoard([todo]);
-  fetchMock.mockImplementation(() => Promise.resolve(Response.json({ data: { status: partOf(todo, '3') } })));
-  const button = screen.getByRole('button', { name: 'Show more issues in To do' });
-  button.focus();
-  fireEvent.click(button);
-  await waitFor(() => {
-    expect(document.activeElement).toBe(cardLink('To do', 3));
-  });
-  expect(cardsOf('To do')).toHaveLength(5);
-  expect(screen.queryByRole('button', { name: /^Show more/ })).toBeNull();
-});
+const loadMore = (name = 'To do') => { intersection.show(screen.getByRole('region', { name: new RegExp(`^${name}`) })); };
 
 test('opens a card in the panel when it is clicked', async () => {
   await openBoard([status('To do', 'NOT_STARTED', issues(1, 2))]);
@@ -94,14 +85,13 @@ test('keeps the columns of a project without issues, and says that there are non
   screen.getByRole('heading', { name: 'No issues yet' });
 });
 
-test('moves the focus to the column when all its issues are gone', async () => {
+test('moves the focus to the column when a retry finds all its issues are gone', async () => {
   const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
   await openBoard([todo]);
-  const empty = { data: { status: partOf(status('To do', 'NOT_STARTED')) } };
-  const changed = { errors: [{ message: 'Refused', extensions: { code: 'ORDER_CHANGED' } }] };
-  fetchMock.mockImplementationOnce(() => Promise.resolve(Response.json(changed)));
-  fetchMock.mockImplementationOnce(() => Promise.resolve(Response.json(empty)));
-  const button = screen.getByRole('button', { name: 'Show more issues in To do' });
+  answerMoreIssues(fetchMock, [refusal('INTERNAL_SERVER_ERROR'), refusal('ORDER_CHANGED'), { data: { status: partOf(status('To do', 'NOT_STARTED')) } }]);
+  loadMore();
+  await screen.findByRole('alert');
+  const button = screen.getByRole('button', { name: 'Try again loading more issues in To do' });
   button.focus();
   fireEvent.click(button);
   await screen.findByRole('heading', { name: 'To do 0' });
@@ -110,22 +100,18 @@ test('moves the focus to the column when all its issues are gone', async () => {
   });
 });
 
-test('keeps an open card in view when Show more brings it in after the panel opened', async () => {
+test('keeps an open card in view when more issues load after the panel opened', async () => {
   const done = status('Done', 'DONE', issues(1, 2, 3, 4));
   await openBoard([done], '/projects/BLDR/issue/BLDR-4');
   const board = screen.getByRole('region', { name: 'Board' });
   expect(screen.queryByRole('link', { name: /BLDR-4/ })).toBeNull();
-  const answer = fetchMock.getMockImplementation();
-  fetchMock.mockImplementation((url, init) => {
-    if (readQuery(init).name === 'MoreIssues') return Promise.resolve(Response.json({ data: { status: partOf(done, '3') } }));
-    return answer?.(url, init) ?? Promise.reject(new Error('Unexpected request'));
-  });
+  answerMoreIssues(fetchMock, [{ data: { status: partOf(done, '3') } }]);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     if (this === board) return new DOMRect(0, 0, 400, 400);
     if (this.id === 'BLDR-4') return new DOMRect(350, 0, 100, 100);
     return new DOMRect();
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Show more issues in Done' }));
+  loadMore('Done');
   await screen.findByRole('link', { name: /BLDR-4/ });
   expect(board.scrollLeft).toBe(54);
 });

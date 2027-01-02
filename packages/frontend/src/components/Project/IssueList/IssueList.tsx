@@ -94,6 +94,7 @@ export function IssueList({
               onToggle={() => {
                 setCollapsed(status, !isCollapsed(status));
               }}
+              rootRef={groupsRef}
             />
           ))}
         </div>

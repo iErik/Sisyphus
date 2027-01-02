@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
 import { createAccount } from './accounts.ts';
 import { test } from './installation.ts';
-import { createIssue, createProject, createStatus } from './projects.ts';
+import { createIssue, createProject, createStatus, interceptMoreIssues } from './projects.ts';
 
 const boxOf = async (element: Locator) => {
   const box = await element.boundingBox();
@@ -189,11 +189,12 @@ test('keeps faded edges inside the focus outline of an empty board', async ({ pa
   await expect.poll(() => fadedIn(board)).toEqual(['right']);
 });
 
-test('keeps the Show more button and its outline clear of the sticky heading', async ({ page }) => {
+test('keeps a failed load’s Try again and its outline clear of the sticky heading', async ({ page }) => {
   await createAccount(page);
   await createProject(page, 'Boulder', 'BLDR');
   for (let number = 1; number <= 51; number += 1) await createIssue(page, 'BLDR', `Push ${String(number)}`, 'In progress');
   for (let number = 1; number <= 15; number += 1) await createIssue(page, 'BLDR', `Wait ${String(number)}`, 'Backlog');
+  await interceptMoreIssues(page);
   await page.setViewportSize({ width: 960, height: 640 });
   await page.goto('/projects/BLDR');
   await page.getByRole('button', { name: 'List', exact: true }).click();
@@ -201,17 +202,22 @@ test('keeps the Show more button and its outline clear of the sticky heading', a
   const tiles = page.getByRole('list', { name: 'Statuses' });
   const heading = page.getByRole('heading', { name: 'In progress', exact: true });
   const backlog = page.getByRole('heading', { name: 'Backlog', exact: true }).getByRole('button');
-  const showMore = page.getByRole('button', { name: 'Show more issues in In progress' });
+  const retry = page.getByRole('button', { name: 'Try again loading more issues in In progress' });
 
-  // Jump to Backlog so In progress's Show more button is scrolled out of view above.
+  // Scroll to the end of In progress so its failed load shows Try again there.
+  await page.getByRole('list', { name: 'In progress' }).getByRole('listitem').last().scrollIntoViewIfNeeded();
+  await expect(retry).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Something went wrong.');
+
+  // Jump to Backlog so the retry button is scrolled out of view above.
   await tiles.getByRole('button', { name: 'Backlog 15', exact: true }).click();
   await expect(backlog).toBeFocused();
   const list = await boxOf(backlog.locator('xpath=ancestor::section/..'));
-  expect((await boxOf(showMore)).bottom).toBeLessThanOrEqual(list.y);
+  expect((await boxOf(retry)).bottom).toBeLessThanOrEqual(list.y);
 
-  // Shift+Tab brings Show more back with its whole 4px outer outline below the sticky heading.
+  // Shift+Tab brings Try again back with its whole 4px outer outline below the sticky heading.
   await page.keyboard.press('Shift+Tab');
-  await expect(showMore).toBeFocused();
-  const [buttonBox, headingBox] = await Promise.all([boxOf(showMore), boxOf(heading)]);
+  await expect(retry).toBeFocused();
+  const [buttonBox, headingBox] = await Promise.all([boxOf(retry), boxOf(heading)]);
   expect(buttonBox.y - 4).toBeGreaterThanOrEqual(headingBox.bottom);
 });

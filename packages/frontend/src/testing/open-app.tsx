@@ -1,5 +1,5 @@
 import { cleanup, render } from '@testing-library/react';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, vi, type Mock } from 'vitest';
 import { App } from '../App.tsx';
 import type { Project } from '../utils/projects.ts';
 import type { Account } from '../utils/session.ts';
@@ -77,6 +77,15 @@ export function readQuery(init?: RequestInit) {
 /** What the server answers when it refuses a request, or fails. */
 export const errorResponse = (status: number, code: string, message: string) =>
   Response.json({ error: { code, message } }, { status });
+
+/** A refused GraphQL request, as a test's fake server answers it. */
+export const refusal = (code: string, message = 'Refused') => ({ errors: [{ message, extensions: { code } }] });
+
+/** Answers each MoreIssues query with the next answer, letting other queries through. */
+export function answerMoreIssues(fetchMock: Mock<typeof fetch>, answers: (object | Promise<object>)[]) {
+  const answerRest = fetchMock.getMockImplementation();
+  fetchMock.mockImplementation(async (url, init) => readQuery(init).name === 'MoreIssues' ? Response.json(await answers.shift()) : ((await answerRest?.(url, init)) ?? Response.error()));
+}
 
 export function openApp(path = '/', serverAddress = 'https://sisyphus.example.com') {
   window.history.replaceState(null, '', path);
