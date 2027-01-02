@@ -3,6 +3,7 @@ import type { ListedIssue, StatusWithIssues } from '../../../../utils/issues.ts'
 import { ROW_PROPS } from '../../../../utils/row-keys.ts';
 import { GLOWS } from '../../../../utils/status-glows.ts';
 import { Assignee } from '../../Assignee/Assignee.tsx';
+import { useIssueMenu } from '../../IssueMenu/IssueMenu.tsx';
 import { IssueTitle } from '../../IssueTitle/IssueTitle.tsx';
 import { PriorityIcon } from '../../PriorityIcon/PriorityIcon.tsx';
 
@@ -17,6 +18,7 @@ interface IssueRowProps {
 /** One issue in the list, which opens it in the panel. */
 export function IssueRow({ issue, status, prefix, isTabStop }: IssueRowProps) {
   const { id, title, priority, assignee } = issue;
+  const { openAtPointer } = useIssueMenu();
   return (
     <li>
       <Link
@@ -27,6 +29,9 @@ export function IssueRow({ issue, status, prefix, isTabStop }: IssueRowProps) {
         activeOptions={{ includeSearch: false }}
         resetScroll={false}
         tabIndex={isTabStop ? 0 : -1}
+        onContextMenu={(event) => {
+          openAtPointer(issue, event);
+        }}
         className={`glass-issue-row flex h-10 items-center gap-3 rounded-[20px] px-3.25 -outline-offset-2 outline-primary focus-visible:outline-2 ${GLOWS[status.color]}`}
       >
         <PriorityIcon priority={priority} />

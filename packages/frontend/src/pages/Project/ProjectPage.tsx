@@ -6,6 +6,7 @@ import { Board } from '../../components/Project/Board/Board.tsx';
 import { BoardPlaceholder } from '../../components/Project/BoardPlaceholder/BoardPlaceholder.tsx';
 import { ConnectionStrip } from '../../components/Project/ConnectionStrip/ConnectionStrip.tsx';
 import { IssueList } from '../../components/Project/IssueList/IssueList.tsx';
+import { IssueMenuProvider } from '../../components/Project/IssueMenu/IssueMenu.tsx';
 import { IssuePanel } from '../../components/Project/IssuePanel/IssuePanel.tsx';
 import { LargeWindow } from '../../components/Project/LargeWindow/LargeWindow.tsx';
 import { ListPlaceholder } from '../../components/Project/ListPlaceholder/ListPlaceholder.tsx';
@@ -52,6 +53,8 @@ export function ProjectPage() {
   const order = issueOrder(issues.data?.statuses ?? [], view, isCollapsed);
   const previousId = neighborOf(order, id, -1);
   const nextId = neighborOf(order, id, 1);
+  const missing = issue.error instanceof RequestError && issue.error.code === 'NOT_FOUND';
+  const openIssue = id === undefined || missing ? undefined : issue.data ?? findListed(issues.data?.statuses ?? [], id);
   const showIssue = (target: string, expanded: boolean) => {
     void navigate({
       to: '/projects/$prefix/issue/$id',
@@ -65,7 +68,8 @@ export function ProjectPage() {
     void navigate({ to: '/projects/$prefix', params: { prefix }, search: {}, resetScroll: false });
   };
   return (
-    <LoadMoreContext value={loadMore}>
+    <IssueMenuProvider prefix={prefix} issues={issues.data?.statuses ?? []} openIssue={openIssue}>
+      <LoadMoreContext value={loadMore}>
       <div className="flex flex-1 flex-col gap-3">
       {project.data && <h1 tabIndex={-1} className="sr-only">{project.data.name}</h1>}
       {isLost ? (
@@ -107,7 +111,7 @@ export function ProjectPage() {
               <IssuePanel
                 key={id}
                 id={id}
-                issue={issue.data ?? findListed(issues.data?.statuses ?? [], id)}
+                issue={openIssue}
                 query={issue}
                 isLost={isLost}
                 viewName={view}
@@ -123,7 +127,7 @@ export function ProjectPage() {
       {isExpanded && (
         <LargeWindow
           id={id}
-          issue={issue.data ?? findListed(issues.data?.statuses ?? [], id)}
+          issue={openIssue}
           query={issue}
           isLost={isLost}
           viewName={view}
@@ -142,7 +146,8 @@ export function ProjectPage() {
         />
       )}
       </div>
-    </LoadMoreContext>
+      </LoadMoreContext>
+    </IssueMenuProvider>
   );
 }
 

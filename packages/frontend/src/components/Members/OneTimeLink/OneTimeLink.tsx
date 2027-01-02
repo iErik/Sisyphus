@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { copyText } from '../../../utils/copy-text.ts';
+import { copyField } from '../../../utils/copy-text.ts';
 import { Button } from '../../Button/Button.tsx';
 import { Icon } from '../../Icon/Icon.tsx';
 import { Notice } from '../../Notice/Notice.tsx';
@@ -27,7 +27,7 @@ export function OneTimeLink({ title, description, label, link, email, onClose }:
   // Or nobody would learn that the email failed.
   const isBusy = emailing === 'busy';
   const copy = async () => {
-    if (fieldRef.current) setCopying((await copyText(fieldRef.current)) ? 'done' : 'failed');
+    if (fieldRef.current) setCopying((await copyField(fieldRef.current)) ? 'done' : 'failed');
   };
   return (
     <SmallWindow title={title} description={description} staysOpen={isBusy || !isShared} onClose={onClose}>

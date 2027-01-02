@@ -11,13 +11,17 @@ const STEPS: Partial<Record<string, Step>> = {
 };
 
 const FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
-const MENUS_AND_WINDOWS = 'dialog[open], [role="dialog"], [role="menu"]';
+const DIALOGS_AND_MENUS = '[role="dialog"], [role="menu"]';
+const MENUS_AND_WINDOWS = `dialog[open], ${DIALOGS_AND_MENUS}`;
 
 /** What an element needs so that `useRowKeys` can move to it. */
 export const ROW_PROPS = { 'data-row': true, tabIndex: -1 };
 
 /** For an element with rows of its own next to others. Up and down stay in it, left and right leave it. */
 export const COLUMN_PROPS = { 'data-column': true };
+
+/** For the large window of an issue, which doesn't block the issue keys. */
+export const ISSUE_WINDOW_PROPS = { 'data-issue-window': true };
 
 /** For an element that scrolls with the arrow keys while it has the focus. */
 export const SCROLL_PROPS = { 'data-scrolls': true, tabIndex: 0 };
@@ -106,10 +110,16 @@ export function useTabStop(shown: string[], openId: string | undefined) {
   };
 }
 
-/** Whether a key isn't meant for something else, such as a field, a menu or a shortcut of the browser. */
-export function isFree(event: KeyboardEvent): boolean {
+/**
+ * Whether a key isn't meant for something else, such as a field, a menu or a shortcut of the browser.
+ * With `allowIssueWindow`, the large window of an issue doesn't count as a window that blocks keys.
+ */
+export function isFree(event: KeyboardEvent, { allowIssueWindow = false } = {}): boolean {
   if (event.defaultPrevented || event.isComposing) return false;
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
   if (event.target instanceof Element && event.target.closest(FIELDS)) return false;
-  return document.querySelector(MENUS_AND_WINDOWS) === null;
+  const blocked = allowIssueWindow
+    ? `dialog[open]:not([data-issue-window]), ${DIALOGS_AND_MENUS}`
+    : MENUS_AND_WINDOWS;
+  return document.querySelector(blocked) === null;
 }

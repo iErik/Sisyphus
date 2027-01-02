@@ -2,10 +2,11 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { useLayoutEffect, useRef } from 'react';
 import { RequestError } from '../../../utils/api.ts';
 import type { KnownIssue } from '../../../utils/issue.ts';
-import { SCROLL_PROPS } from '../../../utils/row-keys.ts';
+import { ISSUE_WINDOW_PROPS, SCROLL_PROPS } from '../../../utils/row-keys.ts';
 import { GLOWS } from '../../../utils/status-glows.ts';
 import { Icon } from '../../Icon/Icon.tsx';
 import { IssueDescription, IssueProperties, MissingIssue } from '../IssueDetails/IssueDetails.tsx';
+import { IssueMoreButton, useIssueMenu } from '../IssueMenu/IssueMenu.tsx';
 
 interface LargeWindowProps {
   id: string;
@@ -43,13 +44,16 @@ export function LargeWindow({
   onClose,
 }: LargeWindowProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const { setIssueWindow } = useIssueMenu();
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     dialog?.showModal();
+    if (dialog) setIssueWindow(dialog);
     return () => {
       dialog?.close();
+      setIssueWindow(null);
     };
-  }, []);
+  }, [setIssueWindow]);
   const isMissing = query.error instanceof RequestError && query.error.code === 'NOT_FOUND';
   const shown = isMissing ? undefined : issue;
   const announcement = isMissing
@@ -61,6 +65,7 @@ export function LargeWindow({
     <dialog
       ref={dialogRef}
       aria-label={`Issue ${id}`}
+      {...ISSUE_WINDOW_PROPS}
       data-status={shown ? 'true' : undefined}
       onCancel={(event) => {
         // Escape goes back to the panel, rather than closing the browser's dialog by itself.
@@ -79,6 +84,7 @@ export function LargeWindow({
             <div className="flex items-center gap-1.5">
               <WindowButton label="Previous issue" icon="back" onClick={onPrevious} disabled={!previousId} />
               <WindowButton label="Next issue" icon="next" onClick={onNext} disabled={!nextId} />
+              {shown && <IssueMoreButton issue={shown} />}
               <WindowButton label="Back to panel" icon="collapse" onClick={onCollapse} />
               <WindowButton label="Close issue" icon="close" onClick={onClose} />
             </div>
