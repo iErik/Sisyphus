@@ -6,17 +6,16 @@ import { flushSync } from 'react-dom';
 import type { StatusCategory, StatusColor } from '../../../graphql/graphql.ts';
 import { RequestError, useApi } from '../../../utils/api.ts';
 import { PROJECTS_KEY, type ProjectSettings } from '../../../utils/projects.ts';
-import { addStatusToCache, AddStatus, changeStatusInCache, ChangeStatus, DEFAULT_STATUS_COLORS, deleteStatusKey, nameStatusColor, STATUS_CATEGORIES, STATUS_CATEGORY_NAMES, STATUS_COLORS, type Status } from '../../../utils/statuses.ts';
+import { addStatusToCache, AddStatus, changeStatusInCache, ChangeStatus, DEFAULT_STATUS_COLORS, deleteStatusKey, formatIssueCount, nameStatusColor, STATUS_CATEGORIES, STATUS_CATEGORY_NAMES, STATUS_COLORS, type Status } from '../../../utils/statuses.ts';
 import { Button } from '../../Button/Button.tsx';
 import { FieldNote } from '../../FieldNote/FieldNote.tsx';
 import { Icon } from '../../Icon/Icon.tsx';
 import { PageSection } from '../../PageSection/PageSection.tsx';
 import { Tooltip } from '../../Tooltip/Tooltip.tsx';
-import { DeleteStatusWindow } from './DeleteStatusWindow.tsx';
-import { StatusSwatch } from './StatusSwatch.tsx';
+import { DeleteStatusWindow } from './DeleteStatusWindow/DeleteStatusWindow.tsx';
+import { StatusSwatch } from './StatusSwatch/StatusSwatch.tsx';
 
 const ITEM_LOOK = 'rounded-2xl px-3.5 py-2.75 outline-none data-highlighted:bg-menu-highlight data-disabled:text-disabled';
-const DELETE_LOOK = 'rounded-2xl px-3.5 py-2.75 outline-none data-highlighted:bg-menu-highlight';
 const LIMIT_NOTE = `A project can have at most ${STATUS_LIMITS.perProject.toString()} statuses.`;
 const NAME_PROBLEM = `The name must have 1 to ${STATUS_LIMITS.name.max.toString()} characters, on one line.`;
 
@@ -146,7 +145,7 @@ export function StatusSection({ project, canChange }: { project: ProjectSettings
                         }} className="z-10 grid w-44 gap-0.5 rounded-3xl glass-menu p-2 outline-none">
                           <DropdownMenu.Item disabled={isSaving} className={ITEM_LOOK} onSelect={() => { openEditor({ kind: 'rename', status }); }}>Rename</DropdownMenu.Item>
                           <DropdownMenu.Item disabled={isSaving} className={ITEM_LOOK} onSelect={() => { openEditor({ kind: 'color', status }); }}>Change color</DropdownMenu.Item>
-                          <DropdownMenu.Item disabled={isSaving || status.isBacklog} className={`${DELETE_LOOK} ${isSaving || status.isBacklog ? 'text-disabled' : ''}`} onSelect={() => { skipMenuFocus.current = openDelete(status); }}>
+                          <DropdownMenu.Item disabled={isSaving || status.isBacklog} className={ITEM_LOOK} onSelect={() => { skipMenuFocus.current = openDelete(status); }}>
                             <span>Delete</span>
                             {status.isBacklog && <span className="mt-0.5 block text-xs text-muted">A project needs at least one status.</span>}
                           </DropdownMenu.Item>
@@ -277,5 +276,3 @@ function StatusForm({ editing, statuses, save, saveKey, onClose }: { editing: Ed
     </form>
   );
 }
-
-const issueNumber = new Intl.NumberFormat('en'), formatIssueCount = (count: number) => `${issueNumber.format(count)} ${count === 1 ? 'issue' : 'issues'}`;

@@ -1,11 +1,13 @@
-import { focusManager } from '@tanstack/react-query';
+import { focusManager, QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
-import '../../testing/dialogs.ts';
+import { pressEscape } from '../../testing/dialogs.ts';
 import { field, noteOf, sendForm } from '../../testing/forms.ts';
+import { issues as listedIssues } from '../../testing/issues.ts';
 import { ADA, mockFetch, openApp, project, readQuery, server } from '../../testing/open-app.tsx';
-import type { ProjectLink, ProjectSettings } from '../../utils/projects.ts';
-import type { Status } from '../../utils/statuses.ts';
+import type { ProjectIssuesQuery } from '../../graphql/graphql.ts';
+import { PROJECTS_KEY, type ProjectLink, type ProjectSettings } from '../../utils/projects.ts';
+import { deleteStatusInCache, type Status } from '../../utils/statuses.ts';
 
 const fetchMock = mockFetch();
 const PREFIX = 'Issue prefix';
@@ -951,9 +953,15 @@ test('moves a deleted status’s issues to the nearest status by default, or to 
   within(dialog).getByText('3 issues have this status. Choose whether to move them to another status or delete them too.');
   expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: /^Move them/ }).checked).toBe(true);
   expect(within(dialog).getByRole('button', { name: /Move issues to/ }).textContent).toContain('Backlog');
-  fireEvent.keyDown(within(dialog).getByRole('button', { name: /Move issues to/ }), { key: 'Enter' });
+  const picker = within(dialog).getByRole('button', { name: /Move issues to/ });
+  fireEvent.keyDown(picker, { key: 'Enter' });
+  expect(screen.getByRole('menuitemradio', { name: 'Backlog' })).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+  await waitFor(() => { expect(screen.queryByRole('menuitemradio', { name: 'Backlog' })).toBeNull(); });
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  fireEvent.keyDown(picker, { key: 'Enter' });
   fireEvent.click(screen.getByRole('menuitemradio', { name: 'In progress' }));
-  expect(within(dialog).getByRole('button', { name: /Move issues to/ }).textContent).toContain('In progress');
+  expect(picker.textContent).toContain('In progress');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Move 3 issues and delete' }));
   await waitFor(() => {
     expect(screen.queryByText('To do', { selector: 'li span' })).toBeNull();
@@ -970,6 +978,7 @@ test('deletes a status together with its issues only after confirming the exact 
   openStatusDelete('In progress');
   const dialog = deleteDialog();
   within(dialog).getByText('2 issues have this status. Choose whether to move them to another status or delete them too.');
+  expect(within(dialog).getByRole('button', { name: /Move issues to/ }).textContent).toContain('In review');
   fireEvent.click(within(dialog).getByRole('radio', { name: /^Delete the 2 issues too/ }));
   within(dialog).getByText('They can’t be restored.');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Delete status and 2 issues' }));
@@ -1003,15 +1012,18 @@ test('asks again when the number of issues changed, resets to moving them, and k
   ]);
 });
 
-test('asks again when issues arrive on a status that had none', async () => {
+test('asks again when issues arrive on a status that had none, and updates the suggested target', async () => {
   const { sent, stored } = await openSettings();
   openStatusDelete('Canceled');
   const dialog = deleteDialog();
-  stored.statuses = stored.statuses.map((one) => (one.id === 'canceled' ? { ...one, issueCount: 1 } : one));
+  stored.statuses = [
+    ...stored.statuses.map((one) => (one.id === 'canceled' ? { ...one, issueCount: 1 } : one)),
+    makeStatus('dropped', 'Dropped', 'CANCELED', 'RED', 0),
+  ];
   fireEvent.click(within(dialog).getByRole('button', { name: 'Delete status' }));
   await within(dialog).findByText('1 issue has this status. Choose whether to move it to another status or delete it too.');
   expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: /^Move it/ }).checked).toBe(true);
-  expect(within(dialog).getByRole('button', { name: /Move issues to/ }).textContent).toContain('Backlog');
+  expect(within(dialog).getByRole('button', { name: /Move issues to/ }).textContent).toContain('Dropped');
   await within(dialog).findByRole('alert');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Move issue and delete' }));
   await waitFor(() => {
@@ -1019,28 +1031,99 @@ test('asks again when issues arrive on a status that had none', async () => {
   });
   expect(sent).toEqual([
     { mutation: 'DeleteStatus', id: 'canceled' },
-    { mutation: 'DeleteStatus', id: 'canceled', moveTo: 'backlog' },
+    { mutation: 'DeleteStatus', id: 'canceled', moveTo: 'dropped' },
   ]);
 });
 
-test('keeps the delete window open when the server is unreachable, and sends once on a double click', async () => {
+test('keeps the delete window open when the server is unreachable, disables its controls, and sends once', async () => {
   const waiting = Promise.withResolvers<object>();
   const { sent } = await openSettings({ refusals: ['lost', waiting.promise] });
-  openStatusDelete('Canceled');
+  openStatusDelete('In progress');
   const dialog = deleteDialog();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete status' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Move 2 issues and delete' }));
   expect((await within(dialog).findByRole('alert')).textContent).toContain('Can’t reach the server');
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete status' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Move 2 issues and delete' }));
   await within(dialog).findByRole('button', { name: 'Deleting…' });
   expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Deleting…' }).getAttribute('aria-disabled')).toBe('true');
+  expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: /^Move them/ }).disabled).toBe(true);
+  expect(within(dialog).getByRole('button', { name: 'Cancel' }).getAttribute('aria-disabled')).toBe('true');
+  pressEscape(dialog as HTMLDialogElement);
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByRole('dialog')).toBeTruthy();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Deleting…' }));
-  await waitFor(() => {
-    expect(sent).toHaveLength(2);
-  });
+  await waitFor(() => { expect(sent).toHaveLength(2); });
   waiting.resolve(refusal('NOT_ALLOWED', 'Only admins can do this.'));
   await within(dialog).findByText('Only admins can do this.');
   expect(screen.getByRole('dialog')).toBeTruthy();
   expect(sent).toHaveLength(2);
+});
+
+test('cancel and Escape close the delete window and return the focus to its menu button', async () => {
+  await openSettings();
+  openStatusDelete('Canceled');
+  fireEvent.click(within(deleteDialog()).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Canceled' }));
+  openStatusDelete('Canceled');
+  pressEscape(deleteDialog() as HTMLDialogElement);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Canceled' }));
+});
+
+test('refreshes the target picker when the chosen target disappears before deleting', async () => {
+  const { sent, stored } = await openSettings();
+  openStatusDelete('In progress');
+  const dialog = deleteDialog();
+  fireEvent.keyDown(within(dialog).getByRole('button', { name: /Move issues to/ }), { key: 'Enter' });
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'In review' }));
+  stored.statuses = stored.statuses.filter((one) => one.id !== 'review');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Move 2 issues and delete' }));
+  expect((await within(dialog).findByRole('alert')).textContent).toContain('There is no such status.');
+  expect(within(dialog).getByRole('button', { name: /Move issues to/ }).textContent).toContain('Backlog');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Move 2 issues and delete' }));
+  await waitFor(() => { expect(screen.queryByText('In progress', { selector: 'li span' })).toBeNull(); });
+  expect(sent).toEqual([
+    { mutation: 'DeleteStatus', id: 'progress', moveTo: 'review' },
+    { mutation: 'DeleteStatus', id: 'progress', moveTo: 'backlog' },
+  ]);
+});
+
+test('keeps partially loaded issue caches consistent when a status is deleted', () => {
+  const queryClient = new QueryClient();
+  const settings: ProjectSettings = {
+    ...project('Boulder', 'BLDR'),
+    description: null,
+    hasIssues: true,
+    archivedAt: null,
+    links: [],
+    statuses: [
+      makeStatus('backlog', 'Backlog', 'NOT_STARTED', 'GRAY', 5, true),
+      makeStatus('progress', 'In progress', 'ACTIVE', 'YELLOW', 2),
+      makeStatus('review', 'In review', 'ACTIVE', 'PURPLE', 9),
+    ],
+  };
+  const issuesData: NonNullable<ProjectIssuesQuery['project']> = {
+    id: settings.id,
+    statuses: [
+      { ...makeStatus('backlog', 'Backlog', 'NOT_STARTED', 'GRAY', 5), issues: { issues: listedIssues(1, 2), next: 'more' } },
+      { ...makeStatus('progress', 'In progress', 'ACTIVE', 'YELLOW', 2), issues: { issues: listedIssues(3, 4), next: null } },
+      { ...makeStatus('review', 'In review', 'ACTIVE', 'PURPLE', 4), issues: { issues: listedIssues(5, 6), next: 'more' } },
+    ],
+  };
+  const key = (part: string) => [...PROJECTS_KEY, 'BLDR', part];
+  queryClient.setQueryData(key('settings'), settings);
+  queryClient.setQueryData(key('issues'), issuesData);
+  deleteStatusInCache(queryClient, 'BLDR', { id: 'review', issueCount: 9 }, 'backlog');
+  expect(queryClient.getQueryData<ProjectSettings>(key('settings'))?.statuses.find((one) => one.id === 'backlog')?.issueCount).toBe(14);
+  const cachedIssues = queryClient.getQueryData<NonNullable<ProjectIssuesQuery['project']>>(key('issues'));
+  expect(cachedIssues?.statuses.map((one) => [one.id, one.issueCount, one.issues.next])).toEqual([
+    ['backlog', 9, 'more'],
+    ['progress', 2, null],
+  ]);
+  queryClient.setQueryData(key('settings'), { ...settings, hasIssues: true, openIssueCount: 1, statuses: [makeStatus('progress', 'In progress', 'ACTIVE', 'YELLOW', 1)] });
+  deleteStatusInCache(queryClient, 'BLDR', { id: 'progress', issueCount: 1 });
+  expect(queryClient.getQueryData<ProjectSettings>(key('settings'))).toMatchObject({ hasIssues: false, openIssueCount: 0 });
 });
 
 test('closes the delete window and moves the focus when the status disappears meanwhile', async () => {

@@ -16,6 +16,18 @@ const linkHrefs = (page: Page) =>
 const menuLinkHrefs = (page: Page) =>
   page.locator('[role="option"][target="_blank"]').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
 
+async function chooseDeleteStatus(page: Page, name: string) {
+  const { keyboard } = page;
+  await page.getByRole('button', { name: `Actions for ${name}` }).focus();
+  await keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
+  await keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: 'Change color' })).toBeFocused();
+  await keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /^Delete/ })).toBeFocused();
+  await keyboard.press('Enter');
+}
+
 async function addLink(page: Page, name: string, address: string) {
   await page.getByRole('button', { name: 'Add link' }).click();
   await page.getByLabel('Address').fill(address);
@@ -446,14 +458,7 @@ test('deletes statuses with the keyboard, moving or deleting their issues under 
   await expect(page.getByRole('button', { name: 'Actions for Backlog' })).toBeFocused();
 
   // Delete To do, moving its two issues to In progress from the picker.
-  await page.getByRole('button', { name: 'Actions for To do' }).focus();
-  await keyboard.press('Enter');
-  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
-  await keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: 'Change color' })).toBeFocused();
-  await keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: /^Delete/ })).toBeFocused();
-  await keyboard.press('Enter');
+  await chooseDeleteStatus(page, 'To do');
   const dialog = page.getByRole('dialog', { name: 'Delete To do?' });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('2 issues have this status.');
@@ -493,14 +498,7 @@ test('deletes statuses with the keyboard, moving or deleting their issues under 
   // Delete Canceled together with its issue, through the second choice.
   await page.getByRole('button', { name: 'Boulder, project menu' }).click();
   await page.getByRole('option', { name: /^Project settings/ }).click();
-  await page.getByRole('button', { name: 'Actions for Canceled' }).focus();
-  await keyboard.press('Enter');
-  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
-  await keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: 'Change color' })).toBeFocused();
-  await keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: /^Delete/ })).toBeFocused();
-  await keyboard.press('Enter');
+  await chooseDeleteStatus(page, 'Canceled');
   const withIssues = page.getByRole('dialog', { name: 'Delete Canceled?' });
   await withIssues.getByRole('radio', { name: /^Delete the issue too/ }).focus();
   await keyboard.press('Space');
@@ -523,14 +521,7 @@ test('asks again when an issue arrives while the delete window is open', async (
   await createStatus(page, 'BLDR', 'Waiting');
   await page.goto('/projects/BLDR/settings');
   const { keyboard } = page;
-  await page.getByRole('button', { name: 'Actions for Waiting' }).focus();
-  await keyboard.press('Enter');
-  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
-  await keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: 'Change color' })).toBeFocused();
-  await keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: /^Delete/ })).toBeFocused();
-  await keyboard.press('Enter');
+  await chooseDeleteStatus(page, 'Waiting');
   const dialog = page.getByRole('dialog', { name: 'Delete Waiting?' });
   await expect(dialog).toContainText('This status has no issues.');
   await createIssue(page, 'BLDR', 'Arrived', 'Waiting');
