@@ -16,6 +16,18 @@ const linkHrefs = (page: Page) =>
 const menuLinkHrefs = (page: Page) =>
   page.locator('[role="option"][target="_blank"]').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
 
+async function chooseDeleteStatus(page: Page, name: string) {
+  const { keyboard } = page;
+  await page.getByRole('button', { name: `Actions for ${name}` }).focus();
+  await keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
+  await keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: 'Change color' })).toBeFocused();
+  await keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /^Delete/ })).toBeFocused();
+  await keyboard.press('Enter');
+}
+
 async function addLink(page: Page, name: string, address: string) {
   await page.getByRole('button', { name: 'Add link' }).click();
   await page.getByLabel('Address').fill(address);
@@ -557,4 +569,114 @@ test('shows a status move at once, and undoes it with a reason if the server ref
   await expect.poll(() => rows.allTextContents()).toEqual(['Backlog', 'To do', 'In progress', 'In review', 'Done', 'Canceled']);
   await expect(page.getByRole('button', { name: 'Reorder In progress' })).toHaveAttribute('aria-disabled', 'false');
   await expect(add).toHaveAttribute('aria-disabled', 'false');
+});
+test('deletes statuses with the keyboard, moving or deleting their issues under the security policy', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createIssue(page, 'BLDR', 'Wait 1', 'To do');
+  await createIssue(page, 'BLDR', 'Wait 2', 'To do');
+  await createIssue(page, 'BLDR', 'Push 1', 'In progress');
+  await createIssue(page, 'BLDR', 'Go around', 'Canceled');
+  await page.goto('/projects/BLDR');
+  await expect(page.getByRole('region', { name: 'Board' }).getByText('Wait 1')).toBeVisible();
+  await page.getByRole('button', { name: 'Boulder, project menu' }).click();
+  await page.getByRole('option', { name: /^Project settings/ }).click();
+  await expect(page).toHaveURL('/projects/BLDR/settings');
+  const { keyboard } = page;
+  const focused = page.locator(':focus');
+
+  // Backlog's Delete is disabled, with the reason from the design.
+  await page.getByRole('button', { name: 'Actions for Backlog' }).focus();
+  await keyboard.press('Enter');
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: /^Delete/ })).toHaveAttribute('aria-disabled', 'true');
+  await expect(menu).toContainText('A project needs at least one status.');
+  await keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Actions for Backlog' })).toBeFocused();
+
+  // Delete To do, moving its two issues to In progress from the picker.
+  await chooseDeleteStatus(page, 'To do');
+  const dialog = page.getByRole('dialog', { name: 'Delete To do?' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('2 issues have this status.');
+  await expect(dialog.getByRole('button', { name: /Move issues to/ })).toContainText('Backlog');
+  await expectAccessible(page);
+  const picker = dialog.getByRole('button', { name: /Move issues to/ });
+  await picker.focus();
+  await keyboard.press('Enter');
+  await expect(page.getByRole('menuitemradio', { name: 'Backlog' })).toBeFocused();
+  await keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitemradio', { name: 'In progress' })).toBeFocused();
+  await keyboard.press('Enter');
+  await expect(picker).toContainText('In progress');
+  await dialog.getByRole('button', { name: 'Move 2 issues and delete' }).focus();
+  await keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(focused).toHaveAccessibleName('Statuses');
+  await expect(page.getByRole('listitem').filter({ hasText: 'To do' })).toHaveCount(0);
+
+  // The board and list update in this tab without reloading, even with no refetch.
+  await page.route('**/graphql', async (route) => {
+    const { query } = route.request().postDataJSON() as { query: string };
+    if (query.includes('query ProjectIssues')) await route.abort();
+    else await route.continue();
+  });
+  await page.goBack();
+  await expect(page).toHaveURL('/projects/BLDR');
+  await expect(page.getByRole('region', { name: /^To do/ })).toHaveCount(0);
+  const progress = page.getByRole('region', { name: /^In progress/ });
+  for (const title of ['Push 1', 'Wait 2', 'Wait 1']) await expect(progress.getByText(title, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Statuses' }).getByRole('button', { name: 'In progress 3' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'To do' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'In progress' }).getByRole('listitem')).toHaveCount(3);
+  await page.unroute('**/graphql');
+
+  // Delete Canceled together with its issue, through the second choice.
+  await page.getByRole('button', { name: 'Boulder, project menu' }).click();
+  await page.getByRole('option', { name: /^Project settings/ }).click();
+  await chooseDeleteStatus(page, 'Canceled');
+  const withIssues = page.getByRole('dialog', { name: 'Delete Canceled?' });
+  await withIssues.getByRole('radio', { name: /^Delete the issue too/ }).focus();
+  await keyboard.press('Space');
+  await expect(withIssues).toContainText('They can’t be restored.');
+  await expectAccessible(page);
+  const deleteBoth = withIssues.getByRole('button', { name: 'Delete status and 1 issue' });
+  await deleteBoth.focus();
+  await keyboard.press('Enter');
+  await expect(withIssues).toBeHidden();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Canceled' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Statuses' })).toBeFocused();
+  await page.goBack();
+  await expect(page.getByRole('list', { name: 'Canceled' })).toHaveCount(0);
+  await expect(page.getByText('Go around')).toHaveCount(0);
+});
+
+test('asks again when an issue arrives while the delete window is open', async ({ page }) => {
+  await createAccount(page);
+  await createProject(page, 'Boulder', 'BLDR');
+  await createStatus(page, 'BLDR', 'Waiting');
+  await page.goto('/projects/BLDR/settings');
+  const { keyboard } = page;
+  await chooseDeleteStatus(page, 'Waiting');
+  const dialog = page.getByRole('dialog', { name: 'Delete Waiting?' });
+  await expect(dialog).toContainText('This status has no issues.');
+  await createIssue(page, 'BLDR', 'Arrived', 'Waiting');
+  await dialog.getByRole('button', { name: 'Delete status' }).focus();
+  await keyboard.press('Enter');
+  await expect(dialog.getByRole('alert')).toContainText('This status now has 1 issue. Nothing was deleted.');
+  await expect(dialog).toContainText('1 issue has this status.');
+  await expect(dialog.getByRole('radio', { name: /^Move it/ })).toBeChecked();
+  await expect(dialog.getByRole('button', { name: /Move issues to/ })).toContainText('In review');
+  await expectAccessible(page);
+  const move = dialog.getByRole('button', { name: 'Move issue and delete' });
+  await move.focus();
+  await keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Statuses' })).toBeFocused();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Waiting' })).toHaveCount(0);
+  await page.goto('/projects/BLDR');
+  await expect(page.getByRole('region', { name: /^In review/ }).getByText('Arrived')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Waiting/ })).toHaveCount(0);
 });

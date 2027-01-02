@@ -30,7 +30,20 @@ export const MoveStatus = graphql(`
   }
 `);
 
+export const DeleteStatus = graphql(`
+  mutation DeleteStatus($id: ID!, $moveTo: ID, $expectedIssues: Int) {
+    deleteStatus(id: $id, moveTo: $moveTo, expectedIssues: $expectedIssues) {
+      ...StatusFields
+    }
+  }
+`);
+
 export type Status = StatusFieldsFragment;
+
+/** Same for every window and mutation that deletes a status of the project. */
+export function deleteStatusKey(projectId: string): string[] {
+  return ['delete-status', projectId];
+}
 
 export const STATUS_CATEGORIES = ['NOT_STARTED', 'ACTIVE', 'DONE', 'CANCELED'] as const satisfies StatusCategory[];
 
@@ -42,6 +55,14 @@ export const STATUS_COLORS = ['GRAY', 'BLUE', 'GREEN', 'YELLOW', 'ORANGE', 'PINK
 export const nameStatusColor = (color: StatusColor) => color.charAt(0) + color.slice(1).toLowerCase();
 
 export const DEFAULT_STATUS_COLORS: Record<StatusCategory, StatusColor> = { NOT_STARTED: 'GRAY', ACTIVE: 'YELLOW', DONE: 'GREEN', CANCELED: 'RED' };
+
+const issueNumber = new Intl.NumberFormat('en');
+
+/** Just the number of issues, such as `1,234`, for labels that supply their own words. */
+export const formatIssueNumber = (count: number) => issueNumber.format(count);
+
+/** How many issues, such as `3 issues`. */
+export const formatIssueCount = (count: number) => `${formatIssueNumber(count)} ${count === 1 ? 'issue' : 'issues'}`;
 
 type ProjectIssues = NonNullable<ProjectIssuesQuery['project']>;
 const settingsKey = (prefix: string) => [...PROJECTS_KEY, prefix, 'settings'];
@@ -76,6 +97,43 @@ export function changeStatusInCache(queryClient: QueryClient, prefix: string, st
   const change = <T extends { id: string }>(statuses: T[]) => statuses.map((one) => (one.id === status.id ? { ...one, ...status } : one));
   updateStatusCaches(queryClient, prefix, { settings: change, issues: change });
   void queryClient.invalidateQueries({ queryKey: [...PROJECTS_KEY, prefix] });
+}
+
+/** Removes a deleted status, giving its issues to `targetId` or removing them too. */
+export function deleteStatusInCache(queryClient: QueryClient, prefix: string, status: Pick<Status, 'id' | 'issueCount'>, targetId?: string): void {
+  void queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
+  const changeSettings = (old: ProjectSettings): ProjectSettings => {
+    const statuses = old.statuses.flatMap((one) => {
+      if (one.id === status.id) return [];
+      return one.id === targetId ? [{ ...one, issueCount: one.issueCount + status.issueCount }] : [one];
+    });
+    return {
+      ...old,
+      statuses,
+      hasIssues: statuses.some((one) => one.issueCount > 0),
+      openIssueCount: statuses.filter((one) => one.category === 'NOT_STARTED' || one.category === 'ACTIVE').reduce((sum, one) => sum + one.issueCount, 0),
+    };
+  };
+  notifyManager.batch(() => {
+    queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, prefix, 'settings'], (old) => old && changeSettings(old));
+    queryClient.setQueryData<ProjectIssues>([...PROJECTS_KEY, prefix, 'issues'], (old) => {
+      if (!old) return old;
+      const removed = old.statuses.find((one) => one.id === status.id);
+      const statuses = old.statuses.flatMap((one) => {
+        if (one.id === status.id) return [];
+        if (one.id !== targetId || !removed) return [one];
+        if (one.issues.next !== null) return [{ ...one, issueCount: one.issueCount + removed.issueCount }];
+        if (removed.issues.next !== null) return [one];
+        return [{
+          ...one,
+          issueCount: one.issueCount + removed.issueCount,
+          issues: { issues: [...one.issues.issues, ...removed.issues.issues], next: null },
+        }];
+      });
+      return { ...old, statuses };
+    });
+  });
+  void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
 }
 
 /**

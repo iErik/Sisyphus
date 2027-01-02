@@ -288,6 +288,15 @@ export type MoveStatusMutationVariables = Exact<{
 
 export type MoveStatusMutation = { moveStatus: { id: string, name: string, category: StatusCategory, color: StatusColor, isBacklog: boolean, issueCount: number } };
 
+export type DeleteStatusMutationVariables = Exact<{
+  id: string | number;
+  moveTo?: string | number | null | undefined;
+  expectedIssues?: number | null | undefined;
+}>;
+
+
+export type DeleteStatusMutation = { deleteStatus: { id: string, name: string, category: StatusCategory, color: StatusColor, isBacklog: boolean, issueCount: number } };
+
 export class TypedDocumentString<TResult, TVariables>
   extends String
   implements DocumentTypeDecoration<TResult, TVariables>
@@ -852,3 +861,17 @@ export const MoveStatusDocument = new TypedDocumentString(`
   isBacklog
   issueCount
 }`) as unknown as TypedDocumentString<MoveStatusMutation, MoveStatusMutationVariables>;
+export const DeleteStatusDocument = new TypedDocumentString(`
+    mutation DeleteStatus($id: ID!, $moveTo: ID, $expectedIssues: Int) {
+  deleteStatus(id: $id, moveTo: $moveTo, expectedIssues: $expectedIssues) {
+    ...StatusFields
+  }
+}
+    fragment StatusFields on Status {
+  id
+  name
+  category
+  color
+  isBacklog
+  issueCount
+}`) as unknown as TypedDocumentString<DeleteStatusMutation, DeleteStatusMutationVariables>;
