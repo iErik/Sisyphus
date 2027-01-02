@@ -128,7 +128,7 @@ export function DescriptionEditor({ initialText, savedText = initialText, isDisa
         </div>
       )}
       {typeof loaded === 'object' && (
-        <div className="field-box grid gap-4 rounded-[22px] p-4">
+        <div className={`field-box grid gap-4 rounded-[22px] ${loaded.rich ? 'p-0' : 'p-4'}`}>
           {loaded.rich ? (
             <loaded.module.MilkdownDescription
               text={startingText}
@@ -155,9 +155,11 @@ export function DescriptionEditor({ initialText, savedText = initialText, isDisa
               />
             </>
           )}
-          <FieldNote id={problemId} help={undefined} error={problem} />
-          {error && isChanged && <Notice kind="error" message={error} />}
-          {actions}
+          <div className={loaded.rich ? 'grid gap-4 px-4 pb-4' : 'contents'}>
+            <FieldNote id={problemId} help={undefined} error={problem} />
+            {error && isChanged && <Notice kind="error" message={error} />}
+            {actions}
+          </div>
         </div>
       )}
     </div>

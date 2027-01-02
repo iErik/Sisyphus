@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { DescriptionEditor, type DescriptionEditorProps } from './DescriptionEditor.tsx';
 import { canEditInMilkdown } from './MarkdownSafety.ts';
@@ -203,4 +203,114 @@ test('marks the rich editor invalid and describes it when validation fails', asy
   const { editor } = await show('x'.repeat(100_001));
   expect(editor.getAttribute('aria-invalid')).toBe('true');
   expect(descriptionOf(editor)).toContain('Use up to 100,000 characters');
+});
+
+function selectAllIn(editor: HTMLElement) {
+  editor.focus();
+  fireEvent.keyDown(editor, { key: 'a', ctrlKey: true });
+}
+
+test.each([
+  ['Bold', 'text', 'strong'],
+  ['Italic', 'text', 'em'],
+  ['Strikethrough', 'text', 'del, s'],
+  ['Code', 'text', 'code'],
+] as const)('applies %s from the formatting bar and marks it active', async (name, typed, selector) => {
+  const { editor } = await show(typed);
+  selectAllIn(editor);
+  const button = await screen.findByRole('button', { name });
+  fireEvent.click(button);
+  await waitFor(() => { expect(editor.querySelector(selector)).not.toBeNull(); });
+  expect(button.getAttribute('aria-pressed')).toBe('true');
+});
+
+test('toggles bulleted, numbered and task lists from the formatting bar', async () => {
+  const { editor } = await show('Item');
+  selectAllIn(editor);
+  fireEvent.click(await screen.findByRole('button', { name: 'Bulleted list' }));
+  await waitFor(() => { expect(editor.querySelector('ul li')).not.toBeNull(); });
+  fireEvent.click(screen.getByRole('button', { name: 'Numbered list' }));
+  await waitFor(() => { expect(editor.querySelector('ol li')).not.toBeNull(); });
+  fireEvent.click(screen.getByRole('button', { name: 'Checklist' }));
+  await waitFor(() => { expect(editor.querySelector('input[type="checkbox"]')).not.toBeNull(); });
+  expect(screen.getByRole('button', { name: 'Checklist' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('toggles quotes and code blocks from the formatting bar', async () => {
+  const quoted = await show('Quote');
+  selectAllIn(quoted.editor);
+  fireEvent.click(await screen.findByRole('button', { name: 'Quote' }));
+  await waitFor(() => { expect(quoted.editor.querySelector('blockquote')).not.toBeNull(); });
+  expect(screen.getByRole('button', { name: 'Quote' }).getAttribute('aria-pressed')).toBe('true');
+  quoted.view.unmount();
+
+  const coded = await show('Code');
+  selectAllIn(coded.editor);
+  fireEvent.click(await screen.findByRole('button', { name: 'Code block' }));
+  await waitFor(() => { expect(coded.editor.querySelector('pre')).not.toBeNull(); });
+  expect(screen.getByRole('button', { name: 'Code block' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('chooses a heading from the bar, and smaller headings keep their level when saved', async () => {
+  const { editor, onSave, view } = await show('Big');
+  selectAllIn(editor);
+  const heading = await screen.findByRole('button', { name: 'Heading' });
+  fireEvent.pointerDown(heading, { button: 0, pointerType: 'mouse' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Heading 2' }));
+  await waitFor(() => { expect(editor.querySelector('h2')?.textContent).toBe('Big'); });
+  await waitFor(() => { expect(heading.getAttribute('aria-pressed')).toBe('true'); });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => { expect(onSave).toHaveBeenCalledWith(expect.stringContaining('## Big')); });
+  view.unmount();
+
+  const smaller = await show('#### Small');
+  await waitFor(() => { expect(smaller.editor.querySelector('h4')).not.toBeNull(); });
+  selectAllIn(smaller.editor);
+  fireEvent.click(await screen.findByRole('button', { name: 'Bold' }));
+  await waitFor(() => { expect(smaller.editor.querySelector('h4 strong')?.textContent).toBe('Small'); });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => { expect(smaller.onSave.mock.calls[0]?.[0]).toMatch(/^####\s+\*\*Small\*\*/); });
+});
+
+test('adds, changes and removes a link from the bar, and refuses a script address', async () => {
+  const { editor } = await show('Example');
+  selectAllIn(editor);
+  fireEvent.click(await screen.findByRole('button', { name: 'Link' }));
+  const field = await screen.findByLabelText('Link address');
+  fireEvent.change(field, { target: { value: 'javascript:alert(1)' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+  expect(screen.getByText(/Use an http, https or mailto address/)).toBeTruthy();
+  expect(field.getAttribute('aria-invalid')).toBe('true');
+  expect(editor.querySelector('a')).toBeNull();
+
+  fireEvent.change(field, { target: { value: 'https://example.com' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+  await waitFor(() => {
+    expect(editor.querySelector('a[href^="https://example.com"]')?.textContent).toBe('Example');
+  });
+  await waitFor(() => { expect(screen.getByRole('button', { name: 'Link' }).getAttribute('aria-pressed')).toBe('true'); });
+
+  selectAllIn(editor);
+  fireEvent.click(screen.getByRole('button', { name: 'Link' }));
+  const change = await screen.findByLabelText('Link address');
+  expect(change).toHaveProperty('value', 'https://example.com/');
+  fireEvent.change(change, { target: { value: 'https://other.test/a' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Update link' }));
+  await waitFor(() => {
+    expect(editor.querySelector('a[href="https://other.test/a"]')).not.toBeNull();
+  });
+
+  selectAllIn(editor);
+  fireEvent.click(screen.getByRole('button', { name: 'Link' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove link' }));
+  await waitFor(() => { expect(editor.querySelector('a')).toBeNull(); });
+});
+
+test('the formatting bar has a toolbar with named toggle buttons', async () => {
+  await show('text');
+  const toolbar = screen.getByRole('toolbar', { name: 'Formatting' });
+  expect(within(toolbar).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
+    'Heading', 'Bold', 'Italic', 'Strikethrough', 'Code', 'Link',
+    'Bulleted list', 'Numbered list', 'Checklist', 'Quote', 'Code block',
+  ]);
 });
