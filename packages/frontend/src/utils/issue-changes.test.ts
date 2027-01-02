@@ -1,8 +1,10 @@
 import { QueryClient } from '@tanstack/react-query';
 
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import type { Api } from './api.ts';
+import { RequestError } from './api.ts';
 import { issueKeyFor, type Issue } from './issue.ts';
-import { applyIssueChange } from './issue-changes.ts';
+import { applyIssueChange, changeIssue, retryFailedIssueChange } from './issue-changes.ts';
 import { issuesKeyFor, type ProjectIssues } from './issues.ts';
 import { PROJECTS_KEY, type Project } from './projects.ts';
 
@@ -140,4 +142,100 @@ test('updates the issue and project open count when only the issue cache exists'
   expect(queryClient.getQueryData<Project>([...PROJECTS_KEY, 'BLDR'])?.openIssueCount).toBe(1);
   expect(queryClient.getQueryData<Project[]>(PROJECTS_KEY)?.[0]?.openIssueCount).toBe(1);
   expect(queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))).toBeUndefined();
+});
+
+const savedStatus = (statusId: string, category: ProjectIssues['statuses'][number]['category'], name = statusId === 'todo' ? 'To do' : 'Done') =>
+  saved(statusId, category, name);
+
+function mockApi(answers: Array<Promise<unknown> | (() => Promise<unknown>)>) {
+  const query = vi.fn();
+  for (const answer of answers) {
+    query.mockImplementationOnce(() => (typeof answer === 'function' ? answer() : answer));
+  }
+  return { query, api: { query } as unknown as Api };
+}
+
+test('shows a status and the next property at once, saves them in order, and keeps both changes', async () => {
+  const queryClient = setUp();
+  const first = Promise.withResolvers<unknown>();
+  const second = Promise.withResolvers<unknown>();
+  const { query, api } = mockApi([first.promise, second.promise]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+
+  const one = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses });
+  expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.status.id).toBe('done');
+  const issues = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'));
+  expect(issues?.statuses.map((one) => [one.id, one.issueCount, one.issues.issues.map((issue) => issue.id)])).toEqual([
+    ['todo', 1, ['BLDR-2']],
+    ['done', 2, ['BLDR-1', 'BLDR-3']],
+  ]);
+  expect(queryClient.getQueryData<Project>([...PROJECTS_KEY, 'BLDR'])?.openIssueCount).toBe(1);
+  expect(queryClient.getQueryData<Project[]>(PROJECTS_KEY)?.[0]?.openIssueCount).toBe(1);
+
+  const two = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { priority: 'HIGH' }, { statuses });
+  expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.priority).toBe('HIGH');
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(query.mock.calls[0]?.[1]).toEqual({ id: 'BLDR-1', status: 'done' });
+
+  first.resolve({ changeIssue: { ...savedStatus('done', 'DONE'), priority: 'NONE' } });
+  expect(await one).toBe(true);
+  await vi.waitFor(() => { expect(query).toHaveBeenCalledTimes(2); });
+  expect(query.mock.calls[1]?.[1]).toEqual({ id: 'BLDR-1', priority: 'HIGH' });
+  expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.priority).toBe('HIGH');
+  expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.status.id).toBe('done');
+
+  second.resolve({ changeIssue: { ...savedStatus('done', 'DONE'), priority: 'HIGH' } });
+  expect(await two).toBe(true);
+  expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.priority).toBe('HIGH');
+});
+
+test('rolls back only a refused change, restores its old place and counts, and keeps a later change', async () => {
+  const queryClient = setUp();
+  const first = Promise.withResolvers<unknown>();
+  const second = Promise.withResolvers<unknown>();
+  const { query, api } = mockApi([first.promise, second.promise]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+
+  const one = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses });
+  const two = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { priority: 'HIGH' }, { statuses });
+  first.reject(new RequestError('refused', 'The project is archived.', { code: 'PROJECT_ARCHIVED' }));
+  expect(await one).toBe(false);
+
+  await vi.waitFor(() => { expect(query).toHaveBeenCalledTimes(2); });
+  expect(query.mock.calls[1]?.[1]).toEqual({ id: 'BLDR-1', priority: 'HIGH' });
+  expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.status.id).toBe('todo');
+  expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.priority).toBe('HIGH');
+  const issues = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'));
+  expect(issues?.statuses.map((one) => [one.id, one.issueCount, one.issues.issues.map((issue) => issue.id)])).toEqual([
+    ['todo', 2, ['BLDR-1', 'BLDR-2']],
+    ['done', 1, ['BLDR-3']],
+  ]);
+  expect(queryClient.getQueryData<Project>([...PROJECTS_KEY, 'BLDR'])?.openIssueCount).toBe(2);
+  expect(queryClient.getQueryData<Project[]>(PROJECTS_KEY)?.[0]?.openIssueCount).toBe(2);
+
+  second.resolve({ changeIssue: { ...savedStatus('todo', 'NOT_STARTED'), priority: 'HIGH' } });
+  expect(await two).toBe(true);
+  expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.priority).toBe('HIGH');
+});
+
+test('sends a failed change again on retry and shows it at once', async () => {
+  const queryClient = setUp();
+  const retry = Promise.withResolvers<unknown>();
+  const { query, api } = mockApi([
+    () => Promise.reject(new RequestError('refused', 'The server had a problem.', { code: 'INTERNAL_SERVER_ERROR' })),
+    retry.promise,
+  ]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses })).toBe(false);
+  expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.status.id).toBe('todo');
+  expect(queryClient.getQueryData<Project>([...PROJECTS_KEY, 'BLDR'])?.openIssueCount).toBe(2);
+
+  const retrying = retryFailedIssueChange(queryClient, 'BLDR', 'BLDR-1');
+  expect(query).toHaveBeenCalledTimes(2);
+  expect(query.mock.calls[1]?.[1]).toEqual({ id: 'BLDR-1', status: 'done' });
+  expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.status.id).toBe('done');
+  expect(queryClient.getQueryData<Project>([...PROJECTS_KEY, 'BLDR'])?.openIssueCount).toBe(1);
+  retry.resolve({ changeIssue: savedStatus('done', 'DONE') });
+  expect(await retrying).toBe(true);
 });
