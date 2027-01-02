@@ -24,6 +24,8 @@ const COPY_ACTIONS = [
 ] as const;
 type CopyAction = (typeof COPY_ACTIONS)[number];
 const isOpenCategory = (category: StatusWithIssues['category']) => category === 'NOT_STARTED' || category === 'ACTIVE';
+const IS_APPLE = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+const DELETE_SHORTCUT = IS_APPLE ? '⌫' : 'Backspace';
 const IssueMenuContext = createContext<MenuValue | undefined>(undefined);
 
 interface IssueMenuProviderProps {
@@ -88,7 +90,7 @@ export function IssueMenuProvider({ prefix, issues, openIssue, isLost, order, on
     const meta = byId.get(issue.id);
     if (!meta || !issue.canDelete || isLost) return;
     const index = order.indexOf(issue.id);
-    const focusTarget = order[index + 1] ?? order[index - 1];
+    const focusTarget = index === -1 ? undefined : (order[index + 1] ?? order[index - 1]);
     restoreRef.current = restore;
     if (menu) skipMenuFocusRef.current = true;
     setMenu(undefined);
@@ -185,7 +187,7 @@ export function IssueMenuProvider({ prefix, issues, openIssue, isLost, order, on
                   >
                     <span className="grid size-5 shrink-0 place-content-center"><Icon name="trash" /></span>
                     <span className="min-w-0 flex-1 text-sm">Delete issue</span>
-                    <span className={`shrink-0 text-xs ${isLost ? 'text-disabled' : 'text-muted'}`}>⌫</span>
+                    <span className={`shrink-0 text-xs ${isLost ? 'text-disabled' : 'text-muted'}`}>{DELETE_SHORTCUT}</span>
                   </DropdownMenu.Item>
                 </>
               )}

@@ -10,6 +10,7 @@ const BOULDER = project('Boulder', 'BLDR');
 const TODO = status('To do', 'NOT_STARTED', issues(1, 2));
 const DONE = status('Done', 'DONE', issues(3));
 const LINK = 'https://sisyphus.example.com/projects/BLDR/issue/BLDR-1';
+const DELETE_SHORTCUT = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? '⌫' : 'Backspace';
 const setClipboard = (value: object | undefined) => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value }); };
 const copyWithClipboard = () => { const writeText = vi.fn().mockResolvedValue(undefined); setClipboard({ writeText }); return writeText; };
 beforeEach(() => {
@@ -41,7 +42,7 @@ test('opens from the panel with its copy actions and keys, and copies each one',
   open('/projects/BLDR/issue/BLDR-1');
   const writeText = copyWithClipboard();
   const first = await menuFromMore();
-  expect(within(first.menu).getAllByRole('menuitem').map(({ textContent }) => textContent)).toEqual(['Copy linkU', 'Copy IDI', 'Copy branch nameB', 'Delete issue⌫']);
+  expect(within(first.menu).getAllByRole('menuitem').map(({ textContent }) => textContent)).toEqual(['Copy linkU', 'Copy IDI', 'Copy branch nameB', `Delete issue${DELETE_SHORTCUT}`]);
   expect(screen.getAllByRole('button', { name: 'Actions for BLDR-1' })).toEqual([first.button]);
   fireEvent.keyDown(first.menu, { key: 'Escape' });
   await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull(); });

@@ -31,7 +31,8 @@ test('opens the issue menu from the panel, rows and the large window, with the m
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu');
   await expect(menu.getByRole('menuitem')).toHaveCount(4);
-  for (const text of ['Copy link', 'U', 'Copy ID', 'I', 'Copy branch name', 'B', 'Delete issue', '⌫']) {
+  const deleteShortcut = await page.evaluate(() => (/Mac|iPhone|iPad|iPod/.test(navigator.platform) ? '⌫' : 'Backspace'));
+  for (const text of ['Copy link', 'U', 'Copy ID', 'I', 'Copy branch name', 'B', 'Delete issue', deleteShortcut]) {
     await expect(menu.getByText(text, { exact: true })).toBeVisible();
   }
   await expectAccessible(page);

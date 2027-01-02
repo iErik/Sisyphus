@@ -157,6 +157,32 @@ test('focuses the previous issue after the last one, or the project heading when
   expect(await screen.findByRole('heading', { name: 'Boulder' })).toBe(document.activeElement);
 });
 
+test.each([
+  {
+    name: 'in a collapsed group',
+    statuses: [status('To do', 'NOT_STARTED', issues(1, 2)), status('Done', 'DONE', issues(3))],
+    number: 3,
+  },
+  {
+    name: 'beyond the loaded part',
+    statuses: [status('To do', 'NOT_STARTED', issues(1, 2, 3, 4))],
+    number: 4,
+  },
+])('focuses the project heading when the deleted open issue is $name, outside the loaded order', async ({ statuses, number }) => {
+  const id = `BLDR-${number.toString()}`;
+  open({ statuses, path: `/projects/BLDR/issue/${id}` });
+  await within(await panel(id)).findByRole('heading', { name: `Push ${number.toString()}` });
+  await row(1);
+  press('Delete', document.body);
+  await deleteNow(id);
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  await waitFor(() => {
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Boulder' }));
+  });
+});
+
 test('focuses the previous issue when there is no next one', async () => {
   open({ statuses: [status('To do', 'NOT_STARTED', issues(1, 2))] });
   const second = await row(2);
