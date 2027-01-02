@@ -6,9 +6,9 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { Api } from './api.ts';
 import { RequestError } from './api.ts';
 import { changeIssueDescription, issueKeyFor, type Issue } from './issue.ts';
-import { applyIssueChange, changeIssue, clearIssueChanges, retryFailedIssueChange, useFailedIssueChange } from './issue-changes.ts';
+import { changeIssue, clearIssueChanges, retryFailedIssueChange, useFailedIssueChange } from './issue-changes.ts';
 import { issuesKeyFor, removeIssueFromCache, type ProjectIssues } from './issues.ts';
-import { PROJECTS_KEY, type Project } from './projects.ts';
+import { PROJECTS_KEY, updateProject, updateProjectLinks, type Project, type ProjectSettings } from './projects.ts';
 import { endSession, refreshSession, startSession } from './session.ts';
 
 afterEach(cleanup);
@@ -61,7 +61,8 @@ function setUp() {
 
 test('moves an issue to the top of its new status and adjusts counts from the server’s answer', async () => {
   const queryClient = setUp();
-  await applyIssueChange(queryClient, 'BLDR', saved('done', 'DONE'));
+  const { api } = mockApi([Promise.resolve({ changeIssue: saved('done', 'DONE') })]);
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' })).toBe(true);
   const issues = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'));
   expect(issues?.statuses.map((one) => [one.id, one.issueCount, one.issues.issues.map((issue) => issue.id)])).toEqual([
     ['todo', 1, ['BLDR-2']],
@@ -74,15 +75,26 @@ test('moves an issue to the top of its new status and adjusts counts from the se
 
 test('opens an issue again when it moves into an open status, and keeps counts when only priority changes', async () => {
   const queryClient = setUp();
-  await applyIssueChange(queryClient, 'BLDR', saved('done', 'DONE'));
-  await applyIssueChange(queryClient, 'BLDR', { ...saved('todo', 'NOT_STARTED'), priority: 'HIGH' });
+  const { api } = mockApi([
+    Promise.resolve({ changeIssue: saved('done', 'DONE') }),
+    Promise.resolve({ changeIssue: { ...saved('todo', 'NOT_STARTED'), priority: 'HIGH' } }),
+    Promise.resolve({
+      changeIssue: {
+        ...saved('todo', 'NOT_STARTED'),
+        priority: 'LOW',
+        assignee: { name: 'Ada', email: 'ada@example.com' },
+      },
+    }),
+  ]);
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' })).toBe(true);
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'todo' })).toBe(true);
   expect(queryClient.getQueryData<Project>([...PROJECTS_KEY, 'BLDR'])?.openIssueCount).toBe(2);
   const issues = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'));
   expect(issues?.statuses[0]?.issues.issues.map((issue) => [issue.id, issue.priority])).toEqual([
     ['BLDR-1', 'HIGH'],
     ['BLDR-2', 'NONE'],
   ]);
-  await applyIssueChange(queryClient, 'BLDR', { ...saved('todo', 'NOT_STARTED'), priority: 'LOW', assignee: { name: 'Ada', email: 'ada@example.com' } });
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { priority: 'LOW' })).toBe(true);
   expect(queryClient.getQueryData<Project>([...PROJECTS_KEY, 'BLDR'])?.openIssueCount).toBe(2);
   expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))).toMatchObject({
     priority: 'LOW',
@@ -104,12 +116,18 @@ test('cancels an in-flight project query before writing the new open count', asy
     },
   }).catch(() => undefined);
   await isStarted;
-  await applyIssueChange(queryClient, 'BLDR', saved('done', 'DONE'));
+  const held = Promise.withResolvers<unknown>();
+  const { api } = mockApi([held.promise]);
+  const result = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' });
   expect(queryClient.getQueryData<Project>([...PROJECTS_KEY, 'BLDR'])?.openIssueCount).toBe(1);
+  await new Promise((resolve) => setTimeout(resolve, 0));
   finish(project());
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(queryClient.getQueryData<Project>([...PROJECTS_KEY, 'BLDR'])?.openIssueCount).toBe(1);
   expect(queryClient.getQueryData<Project[]>(PROJECTS_KEY)?.[0]?.openIssueCount).toBe(1);
+  held.resolve({ changeIssue: saved('done', 'DONE') });
+  expect(await result).toBe(true);
+  expect(queryClient.getQueryData<Project>([...PROJECTS_KEY, 'BLDR'])?.openIssueCount).toBe(1);
 });
 
 test('moves an issue outside the loaded page into an empty partial target status', async () => {
@@ -122,14 +140,18 @@ test('moves an issue outside the loaded page into an empty partial target status
     ],
   });
   queryClient.setQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-99'), { ...fullIssue(), id: 'BLDR-99', title: 'Push 99' });
-  await applyIssueChange(queryClient, 'BLDR', { ...saved('partial', 'DONE', 'Partial'), id: 'BLDR-99', title: 'Push 99' });
+  const { api } = mockApi([
+    Promise.resolve({ changeIssue: { ...saved('partial', 'DONE', 'Partial'), id: 'BLDR-99', title: 'Push 99' } }),
+    Promise.resolve({ changeIssue: { ...saved('partial', 'DONE', 'Partial'), id: 'BLDR-2', title: 'Push 2' } }),
+  ]);
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-99', { status: 'partial' })).toBe(true);
   let issues = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'));
   expect(issues?.statuses[0]).toMatchObject({ issueCount: 49 });
   expect(issues?.statuses[0]?.issues.issues.map((issue) => issue.id)).toEqual(['BLDR-1', 'BLDR-2']);
   expect(issues?.statuses[1]?.issueCount).toBe(4);
   expect(issues?.statuses[1]?.issues).toEqual({ issues: [listed(99)], next: 'cursor' });
 
-  await applyIssueChange(queryClient, 'BLDR', { ...saved('partial', 'DONE', 'Partial'), id: 'BLDR-2', title: 'Push 2' });
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-2', { status: 'partial' })).toBe(true);
   issues = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'));
   expect(issues?.statuses[0]?.issueCount).toBe(48);
   expect(issues?.statuses[1]?.issueCount).toBe(5);
@@ -142,7 +164,8 @@ test('updates the issue and project open count when only the issue cache exists'
   queryClient.setQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'), fullIssue());
   queryClient.setQueryData<Project>([...PROJECTS_KEY, 'BLDR'], project());
   queryClient.setQueryData<Project[]>(PROJECTS_KEY, [project()]);
-  await applyIssueChange(queryClient, 'BLDR', saved('done', 'DONE'));
+  const { api } = mockApi([Promise.resolve({ changeIssue: saved('done', 'DONE') })]);
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' })).toBe(true);
   expect(queryClient.getQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-1'))?.status.id).toBe('done');
   expect(queryClient.getQueryData<Project>([...PROJECTS_KEY, 'BLDR'])?.openIssueCount).toBe(1);
   expect(queryClient.getQueryData<Project[]>(PROJECTS_KEY)?.[0]?.openIssueCount).toBe(1);
@@ -1182,4 +1205,67 @@ test('keeps open-count tracking when deleting another issue while a status chang
   delayed.reject(new Error('unreachable'));
   await refresh;
   expect(openCounts(queryClient)).toEqual([2, 2]);
+});
+
+test.each(['project', 'projects'] as const)('keeps the open count when a post-save %s refresh is followed by an unreachable rollback and another refresh', async (which) => {
+  const queryClient = setUp();
+  const held = Promise.withResolvers<unknown>();
+  const { api } = mockApi([held.promise]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+  const result = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses });
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  // The server already saved the change, so the project query reflects it while the mutation is pending.
+  const savedProject = { ...project(), openIssueCount: 1 };
+  if (which === 'project') await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], savedProject);
+  else await refetch(queryClient, PROJECTS_KEY, [savedProject]);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  held.reject(new RequestError('unreachable', 'Can’t reach the server.'));
+  expect(await result).toBe(false);
+  expect(openCounts(queryClient)).toEqual([2, 2]);
+
+  // The follow-up refresh from the failed change answers before the issue refetch.
+  if (which === 'project') await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], savedProject);
+  else await refetch(queryClient, PROJECTS_KEY, [savedProject]);
+  expect(openCounts(queryClient)).toEqual([2, 2]);
+
+  const moved = { ...fullIssue(), status: { id: 'done', name: 'Done', color: gray, category: 'DONE' as const } };
+  await refetch(queryClient, issueKeyFor('BLDR', 'BLDR-1'), moved);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+});
+
+test.each(['settings', 'links'] as const)('keeps the optimistic open count when %s replace the project cache during a pending status change', async (which) => {
+  const queryClient = setUp();
+  const held = Promise.withResolvers<unknown>();
+  const { api } = mockApi([held.promise]);
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+  const result = changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses });
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  if (which === 'settings') {
+    const settings: ProjectSettings = {
+      ...project(),
+      description: 'About Boulder',
+      hasIssues: true,
+      statuses: [
+        { id: 'todo', name: 'To do', category: 'NOT_STARTED', color: gray, isBacklog: false, issueCount: 2 },
+        { id: 'done', name: 'Done', category: 'DONE', color: gray, isBacklog: false, issueCount: 1 },
+      ],
+    };
+    const router = { state: { location: { href: '/projects/BLDR/settings' } } } as unknown as Parameters<typeof updateProject>[1];
+    await updateProject(queryClient, router, 'BLDR', settings);
+  } else {
+    updateProjectLinks(queryClient, project(), (links) => [...links, { id: 'l1', name: 'Docs', url: 'https://example.com' }]);
+  }
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  held.resolve({ changeIssue: saved('done', 'DONE') });
+  expect(await result).toBe(true);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  const savedProject = { ...project(), openIssueCount: 1 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], savedProject);
+  await refetch(queryClient, PROJECTS_KEY, [savedProject]);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
 });

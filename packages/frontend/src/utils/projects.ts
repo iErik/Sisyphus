@@ -4,6 +4,7 @@ import type { AnyRouter } from '@tanstack/react-router';
 import type { ProjectSettingsQuery, ProjectsQuery } from '../graphql/graphql.ts';
 import { graphql } from '../graphql/index.ts';
 import { RequestError, useApi, type Api } from './api.ts';
+import { writeProjectSnapshot } from './project-snapshot-write.ts';
 
 // What the app shows of a project everywhere. Every query of a project uses it by its name.
 graphql(`
@@ -159,13 +160,15 @@ export async function updateProject(
 ): Promise<void> {
   await queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
   // Together, so that no part of the page is ahead of another.
-  notifyManager.batch(() => {
-    queryClient.setQueryData<Project[]>(
-      PROJECTS_KEY,
-      (old) => old && sortByName([...old.filter(({ id }) => id !== project.id), project]),
-    );
-    queryClient.setQueryData<Project>([...PROJECTS_KEY, project.prefix], project);
-    queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, project.prefix, 'settings'], project);
+  writeProjectSnapshot(queryClient, () => {
+    notifyManager.batch(() => {
+      queryClient.setQueryData<Project[]>(
+        PROJECTS_KEY,
+        (old) => old && sortByName([...old.filter(({ id }) => id !== project.id), project]),
+      );
+      queryClient.setQueryData<Project>([...PROJECTS_KEY, project.prefix], project);
+      queryClient.setQueryData<ProjectSettings>([...PROJECTS_KEY, project.prefix, 'settings'], project);
+    });
   });
   if (project.prefix !== oldPrefix) {
     const { href } = router.state.location;

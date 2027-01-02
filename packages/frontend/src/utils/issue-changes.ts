@@ -6,6 +6,7 @@ import { ACCOUNTS_KEY, type Person } from './accounts.ts';
 import { RequestError, type Api } from './api.ts';
 import { issueKeyFor, type Issue } from './issue.ts';
 import { issuesKeyFor, type ListedIssue, type ProjectIssues, type StatusWithIssues } from './issues.ts';
+import { isProjectSnapshotWrite } from './project-snapshot-write.ts';
 import { PROJECTS_KEY, type Project } from './projects.ts';
 
 const ChangeIssue = graphql(`
@@ -33,7 +34,7 @@ const ChangeIssue = graphql(`
 export type IssueChange = { status: string } | { priority: Priority } | { assignee: string | null };
 
 /** What a picker knows that the change itself doesn't carry: the project's statuses and everyone who can be assigned. */
-export interface IssueChangeOptions {
+interface IssueChangeOptions {
   statuses?: readonly StatusWithIssues[];
   accounts?: readonly Person[];
 }
@@ -54,7 +55,7 @@ const PRIORITY_LABELS: Record<Priority, string> = {
 const FALLBACK_REASON = 'The server had a problem, so the change wasn’t saved.';
 
 /** What the failed-change notice shows. Only one is shown at a time; a newer failure replaces an older one. */
-export interface FailedChangeNotice {
+interface FailedChangeNotice {
   id: number;
   prefix: string;
   issueId: string;
@@ -124,15 +125,18 @@ interface IssueQueueState {
   /** Whether the project snapshot taken from the server included this issue as open. */
   baselineOpenSingle: boolean;
   baselineOpenList: boolean;
+  /** The open state at the queue's base snapshot, which confirmed changes are measured from. */
+  anchorOpenSingle: boolean;
+  anchorOpenList: boolean;
+  /** Cumulative change in each project query's open count since the queue's base snapshot. */
+  serverOpenSingle: number;
+  serverOpenList: number;
   /** The difference applied to each project's open count from its server snapshot so far. */
   appliedOpenSingle: number;
   appliedOpenList: number;
   /** Whether a fresh server snapshot of each project query arrived while changes were pending. */
   projectRefreshed: boolean;
   projectsRefreshed: boolean;
-  /** How much each refreshed query's server count differed from the snapshot before it. */
-  refreshOpenSingle: number;
-  refreshOpenList: number;
 }
 
 interface ChangeStore {
@@ -363,15 +367,22 @@ function looksLikeIncrementalRemoval(previous: StatusWithIssues, status: StatusW
 /** Changes the baseline when the refreshed snapshot already carried the newly confirmed status, not when it predated it. */
 function adoptConfirmedStatus(state: IssueQueueState, previous: IssueStatus, status: IssueStatus): void {
   if (previous.id === status.id && previous.category === status.category) return;
-  const openChange = Number(isOpen(status.category)) - Number(isOpen(previous.category));
+  const statusOpen = isOpen(status.category);
   if (state.projectRefreshed) {
-    if (state.refreshOpenSingle === openChange) state.baselineOpenSingle = isOpen(status.category);
+    if (state.serverOpenSingle === Number(statusOpen) - Number(state.anchorOpenSingle)) state.baselineOpenSingle = statusOpen;
     state.projectRefreshed = false;
   }
   if (state.projectsRefreshed) {
-    if (state.refreshOpenList === openChange) state.baselineOpenList = isOpen(status.category);
+    if (state.serverOpenList === Number(statusOpen) - Number(state.anchorOpenList)) state.baselineOpenList = statusOpen;
     state.projectsRefreshed = false;
   }
+}
+
+/** Works out whether the latest refreshed snapshot includes the issue as open, keeping the last match otherwise. */
+function freshOpenBaseline(serverDelta: number, current: boolean, anchorOpen: boolean, baseOpen: boolean, desiredOpen: boolean): boolean {
+  if (serverDelta === Number(desiredOpen) - Number(anchorOpen)) return desiredOpen;
+  if (serverDelta === Number(baseOpen) - Number(anchorOpen)) return baseOpen;
+  return current;
 }
 
 function failureMatchesConfirmed(failed: QueueEntry, confirmed: BaseSnapshot['confirmed']): boolean {
@@ -407,13 +418,15 @@ function syncFailureAfterConfirmedChange(store: ChangeStore, state: IssueQueueSt
 }
 
 function handleCacheChange(queryClient: QueryClient, store: ChangeStore, key: readonly unknown[], confirmed: boolean): void {
+  const projectSnapshot = isProjectSnapshotWrite(queryClient);
   const matching: Array<{ state: IssueQueueState; kind: CacheKind }> = [];
   for (const state of store.queues.values()) {
     if (state.aborted) continue;
     const kind = cacheKindOf(state, key);
     if (!kind) continue;
+    const freshProject = projectSnapshot && (kind === 'project' || kind === 'projects');
     if (state.pending.length === 0) {
-      if (!confirmed || !state.failed) continue;
+      if ((!confirmed && !freshProject) || !state.failed) continue;
     }
     matching.push({ state, kind });
   }
@@ -442,7 +455,7 @@ function handleCacheChange(queryClient: QueryClient, store: ChangeStore, key: re
   for (const { state, kind } of matching) {
     if (kind === 'project' && !rawSingleChanges.has(state.prefix)) {
       const count = queryClient.getQueryData<Project>([...PROJECTS_KEY, state.prefix])?.openIssueCount;
-      if (confirmed) {
+      if (confirmed || projectSnapshot) {
         const previous = store.rawOpenSingle.get(state.prefix);
         if (count !== undefined) store.rawOpenSingle.set(state.prefix, count);
         rawSingleChanges.set(state.prefix, count !== undefined && previous !== undefined ? count - previous : 0);
@@ -453,7 +466,7 @@ function handleCacheChange(queryClient: QueryClient, store: ChangeStore, key: re
     }
     if (kind === 'projects' && !rawListChanges.has(state.prefix)) {
       const count = projectInList(queryClient.getQueryData<Project[]>(PROJECTS_KEY), state)?.openIssueCount;
-      if (confirmed) {
+      if (confirmed || projectSnapshot) {
         const previous = store.rawOpenList.get(state.prefix);
         if (count !== undefined) store.rawOpenList.set(state.prefix, count);
         rawListChanges.set(state.prefix, count !== undefined && previous !== undefined ? count - previous : 0);
@@ -529,33 +542,43 @@ function handleCacheChange(queryClient: QueryClient, store: ChangeStore, key: re
         state.base.hadProject = true;
         state.base.projectId ??= project.id;
       }
-      // Only a server-confirmed fetch can replace the snapshot we track against. A manual write
-      // (such as deleting another issue) already changed the current count, so keep the tracking
-      // and let reconciliation apply only the difference that is still missing.
-      if (confirmed) {
+      // A fresh server snapshot replaces the count we track against. A manual incremental write
+      // (such as deleting another issue or changing links) keeps the tracking and lets
+      // reconciliation apply only the difference that is still missing.
+      if (confirmed || projectSnapshot) {
         const rawChange = rawSingleChanges.get(state.prefix) ?? 0;
         const derived = deriveState(state.base, state.pending);
+        state.serverOpenSingle += rawChange;
         const baseOpen = isOpen(state.base.confirmed.status.category);
         const desiredOpen = isOpen(derived.status.category);
-        const pendingChange = Number(desiredOpen) - Number(baseOpen);
-        state.baselineOpenSingle = pendingChange !== 0 && rawChange === pendingChange ? desiredOpen : baseOpen;
+        state.baselineOpenSingle = freshOpenBaseline(
+          state.serverOpenSingle,
+          state.baselineOpenSingle,
+          state.anchorOpenSingle,
+          baseOpen,
+          desiredOpen,
+        );
         state.appliedOpenSingle = 0;
         state.projectRefreshed = true;
-        state.refreshOpenSingle = rawChange;
       }
     }
     if (kind === 'projects') {
       if (queryClient.getQueryData<Project[]>(PROJECTS_KEY)) state.base.hadProjects = true;
-      if (confirmed) {
+      if (confirmed || projectSnapshot) {
         const rawChange = rawListChanges.get(state.prefix) ?? 0;
         const derived = deriveState(state.base, state.pending);
+        state.serverOpenList += rawChange;
         const baseOpen = isOpen(state.base.confirmed.status.category);
         const desiredOpen = isOpen(derived.status.category);
-        const pendingChange = Number(desiredOpen) - Number(baseOpen);
-        state.baselineOpenList = pendingChange !== 0 && rawChange === pendingChange ? desiredOpen : baseOpen;
+        state.baselineOpenList = freshOpenBaseline(
+          state.serverOpenList,
+          state.baselineOpenList,
+          state.anchorOpenList,
+          baseOpen,
+          desiredOpen,
+        );
         state.appliedOpenList = 0;
         state.projectsRefreshed = true;
-        state.refreshOpenList = rawChange;
       }
     }
     const derived = deriveState(state.base, state.pending);
@@ -568,16 +591,18 @@ function handleCacheChange(queryClient: QueryClient, store: ChangeStore, key: re
 }
 
 const resetTrackingFromBase = (state: IssueQueueState): void => {
-  const { status } = state.base.confirmed;
+  const open = isOpen(state.base.confirmed.status.category);
   state.listCounts.clear();
-  state.baselineOpenSingle = isOpen(status.category);
-  state.baselineOpenList = isOpen(status.category);
+  state.baselineOpenSingle = open;
+  state.baselineOpenList = open;
+  state.anchorOpenSingle = open;
+  state.anchorOpenList = open;
+  state.serverOpenSingle = 0;
+  state.serverOpenList = 0;
   state.appliedOpenSingle = 0;
   state.appliedOpenList = 0;
   state.projectRefreshed = false;
   state.projectsRefreshed = false;
-  state.refreshOpenSingle = 0;
-  state.refreshOpenList = 0;
 };
 
 /**
@@ -752,12 +777,14 @@ export function changeIssue(
       listCounts: new Map(),
       baselineOpenSingle: isOpen(base.confirmed.status.category),
       baselineOpenList: isOpen(base.confirmed.status.category),
+      anchorOpenSingle: isOpen(base.confirmed.status.category),
+      anchorOpenList: isOpen(base.confirmed.status.category),
+      serverOpenSingle: 0,
+      serverOpenList: 0,
       appliedOpenSingle: 0,
       appliedOpenList: 0,
       projectRefreshed: false,
       projectsRefreshed: false,
-      refreshOpenSingle: 0,
-      refreshOpenList: 0,
     };
     store.queues.set(key, state);
     newBase = true;
@@ -809,13 +836,19 @@ async function processQueue(queryClient: QueryClient, state: IssueQueueState): P
         saved = answer.changeIssue;
       } catch (error) {
         if (isAborted(state)) return;
+        const projectRefreshed = state.projectRefreshed;
+        const projectsRefreshed = state.projectsRefreshed;
         state.pending.shift();
         const next = deriveState(state.base, state.pending);
         reconcileState(queryClient, store, state, next);
         showFailure(store, state, entry, error, next);
         entry.resolve(false);
         if (error instanceof RequestError && error.failure === 'unreachable') invalidateAfterUnreachable(queryClient, state);
-        else invalidateMissing(queryClient, state, false);
+        else {
+          invalidateMissing(queryClient, state, false);
+          if (projectRefreshed) void queryClient.invalidateQueries({ queryKey: [...PROJECTS_KEY, state.prefix], exact: true });
+          if (projectsRefreshed) void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY, exact: true });
+        }
         continue;
       }
       if (isAborted(state)) return;
@@ -1025,81 +1058,3 @@ export function useFailedIssueChange(prefix: string): FailedChangeNotice | undef
   return notice?.prefix === prefix ? notice : undefined;
 }
 
-/**
- * Puts a server answer into the issue, the list and board, the status counts and the project's open count
- * without an optimistic queue. Kept for callers that already have a complete saved issue.
- */
-export async function applyIssueChange(queryClient: QueryClient, prefix: string, saved: SavedIssue): Promise<void> {
-  const issueKey = issueKeyFor(prefix, saved.id);
-  const issuesKey = issuesKeyFor(prefix);
-  const oldIssue = queryClient.getQueryData<Issue>(issueKey);
-  const oldIssues = queryClient.getQueryData<ProjectIssues>(issuesKey);
-  const oldProject = queryClient.getQueryData<Project>([...PROJECTS_KEY, prefix]);
-  const listedIn = oldIssues?.statuses.find((status) => status.issues.issues.some((issue) => issue.id === saved.id));
-  const previousStatusId = oldIssue?.status.id ?? listedIn?.id;
-  const previousCategory = oldIssue?.status.category ?? listedIn?.category;
-  const status: IssueStatus = { id: saved.status.id, name: saved.status.name, color: saved.status.color, category: saved.status.category };
-  const statusChanged = previousStatusId !== undefined && previousStatusId !== status.id;
-  const item: ListedIssue = {
-    id: saved.id,
-    title: saved.title,
-    priority: saved.priority,
-    canDelete: saved.canDelete,
-    assignee: saved.assignee,
-  };
-  const previousOpen = previousCategory !== undefined && isOpen(previousCategory);
-  const nowOpen = isOpen(status.category);
-  const openDelta = statusChanged && previousCategory !== undefined ? Number(nowOpen) - Number(previousOpen) : 0;
-  await queryClient.cancelQueries({ queryKey: issueKey });
-  await queryClient.cancelQueries({ queryKey: issuesKey });
-  if (openDelta !== 0) await queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
-  notifyManager.batch(() => {
-    queryClient.setQueryData<Issue>(issueKey, (old) => old && {
-      ...old,
-      title: saved.title,
-      priority: saved.priority,
-      assignee: saved.assignee,
-      status,
-    });
-    queryClient.setQueryData<ProjectIssues>(issuesKey, (old) => old && applyListedChange(old, item, statusChanged ? previousStatusId : undefined, statusChanged ? status.id : undefined));
-    if (openDelta !== 0) applyOpenCount(queryClient, prefix, oldProject?.id ?? oldIssues?.id, openDelta);
-  });
-  if (!oldIssue) void queryClient.invalidateQueries({ queryKey: issueKey });
-  if (!oldIssues) void queryClient.invalidateQueries({ queryKey: issuesKey });
-  if (openDelta !== 0) {
-    if (!oldProject) void queryClient.invalidateQueries({ queryKey: [...PROJECTS_KEY, prefix], exact: true });
-    if (!queryClient.getQueryData(PROJECTS_KEY)) void queryClient.invalidateQueries({ queryKey: PROJECTS_KEY, exact: true });
-  }
-}
-
-function applyListedChange(
-  old: ProjectIssues,
-  item: ListedIssue,
-  previousStatusId: string | undefined,
-  newStatusId: string | undefined,
-): ProjectIssues {
-  const statuses = old.statuses.map((status) => {
-    if (newStatusId !== undefined && status.id === newStatusId) {
-      const other = status.issues.issues.filter((issue) => issue.id !== item.id);
-      return { ...status, issueCount: status.issueCount + 1, issues: { ...status.issues, issues: [item, ...other] } };
-    }
-    if (newStatusId !== undefined && status.id === previousStatusId) {
-      const other = status.issues.issues.filter((issue) => issue.id !== item.id);
-      return { ...status, issueCount: Math.max(0, status.issueCount - 1), issues: { ...status.issues, issues: other } };
-    }
-    const issues = status.issues.issues.map((issue) => (issue.id === item.id ? { ...issue, ...item } : issue));
-    if (issues.some((issue, index) => issue !== status.issues.issues[index])) {
-      return { ...status, issues: { ...status.issues, issues } };
-    }
-    return status;
-  });
-  return { ...old, statuses };
-}
-
-function applyOpenCount(queryClient: QueryClient, prefix: string, projectId: string | undefined, delta: number): void {
-  const change = (one: Project) => ({ ...one, openIssueCount: Math.max(0, one.openIssueCount + delta) });
-  queryClient.setQueryData<Project>([...PROJECTS_KEY, prefix], (old) => old && change(old));
-  queryClient.setQueryData<Project[]>(PROJECTS_KEY, (old) => old?.map((one) => (
-    (projectId ? one.id === projectId : one.prefix === prefix.toUpperCase()) ? change(one) : one
-  )));
-}
