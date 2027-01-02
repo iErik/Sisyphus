@@ -19,7 +19,8 @@ interface IssuePanelProps {
   statuses: StatusWithIssues[];
   /** Whether the server can't be reached, which the page says. */
   isLost: boolean;
-  isArchived: boolean;
+  /** Undefined until the project is known. */
+  isArchived: boolean | undefined;
   /** What it's next to, such as “list”. */
   viewName: string;
   onExpand: () => void;

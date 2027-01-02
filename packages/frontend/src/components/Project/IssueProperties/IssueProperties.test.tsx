@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import '../../../testing/dialogs.ts';
-import { issues, status } from '../../../testing/issues.ts';
+import { issues, partOf, status } from '../../../testing/issues.ts';
 import { ADA, mockFetch, openApp, project, readQuery } from '../../../testing/open-app.tsx';
 import { answerProjects } from '../../../testing/projects.ts';
 import { loadFormattedMarkdown } from '../Markdown/Markdown.tsx';
@@ -89,7 +89,8 @@ test('shows short priority labels visibly, full accessible names, and changes pr
 test('puts you first among assignees, then others by name, shows duplicate emails, and assigns someone', async () => {
   open('/projects/BLDR/issue/BLDR-1');
   const opened = within(await panel());
-  const trigger = await opened.findByRole('button', { name: 'Change assignee: Ada' });
+  const trigger = await opened.findByRole('button', { name: 'Change assignee: Ada (ada@example.com)' });
+  expect(trigger.textContent).toBe('AAda(ada@example.com)');
   await waitFor(() => {
     expect(trigger).toHaveProperty('disabled', false);
   });
@@ -102,13 +103,22 @@ test('puts you first among assignees, then others by name, shows duplicate email
     'GGrace',
     'No assignee',
   ]);
+  fireEvent.click(screen.getByRole('option', { name: /other@example\.com/ }));
+  await waitFor(() => {
+    expect(changes().at(-1)).toEqual({ id: 'BLDR-1', assignee: 'other@example.com' });
+  });
+  const reassigned = await opened.findByRole('button', { name: 'Change assignee: Ada (other@example.com)' });
+  expect(reassigned.textContent).toBe('AAda(other@example.com)');
+  fireEvent.click(reassigned);
+  await screen.findByRole('combobox', { name: 'Assign to' });
   fireEvent.click(screen.getByRole('option', { name: /Grace/ }));
   await waitFor(() => {
-    expect(changes()).toEqual([{ id: 'BLDR-1', assignee: 'grace@example.com' }]);
+    expect(changes().at(-1)).toEqual({ id: 'BLDR-1', assignee: 'grace@example.com' });
   });
   await waitFor(() => {
     expect(opened.getByRole('button', { name: 'Change assignee: Grace' })).toBeTruthy();
   });
+  expect(opened.getByRole('button', { name: 'Change assignee: Grace' }).textContent).toBe('GGrace');
 });
 
 test('opens the picker inside the large window and moves the issue to the top of its new status in the list', async () => {
@@ -144,6 +154,38 @@ test.each(['panel', 'window'])('keeps properties as plain text in an archived pr
   expect(root.queryByRole('button', { name: /Change (status|priority|assignee)/ })).toBeNull();
 });
 
+test('keeps properties hidden until an archived project is known', async () => {
+  let finishProject!: (response: Response) => void;
+  const waiting = new Promise<Response>((resolve) => { finishProject = resolve; });
+  open('/projects/BLDR/issue/BLDR-1', { Project: () => waiting });
+  const opened = within(await panel());
+  await opened.findByText('About Push 1');
+  expect(opened.queryByRole('button', { name: /Change (status|priority|assignee)/ })).toBeNull();
+  finishProject(Response.json({ data: { project: { ...project('Boulder', 'BLDR'), archivedAt: '2027-01-31T12:00:00.000Z' } } }));
+  await opened.findByText('High priority');
+  expect(opened.queryByRole('button', { name: /Change (status|priority|assignee)/ })).toBeNull();
+});
+
+test('disables the status picker until the project’s statuses arrive', async () => {
+  let finishIssues!: (response: Response) => void;
+  const waiting = new Promise<Response>((resolve) => { finishIssues = resolve; });
+  open('/projects/BLDR/issue/BLDR-1', { ProjectIssues: () => waiting });
+  const opened = within(await panel());
+  const trigger = await opened.findByRole('button', { name: 'Change status: To do' });
+  await waitFor(() => {
+    expect(trigger).toHaveProperty('disabled', true);
+  });
+  fireEvent.click(trigger);
+  expect(screen.queryByRole('combobox')).toBeNull();
+  const rows = statuses();
+  finishIssues(Response.json({ data: { project: { id: 'BLDR', statuses: rows.map((one) => partOf(one)) } } }));
+  await waitFor(() => {
+    expect(trigger).toHaveProperty('disabled', false);
+  });
+  fireEvent.click(trigger);
+  expect(await screen.findByRole('combobox', { name: 'Change status' })).toBeTruthy();
+});
+
 test('disables the property controls while the server can’t be reached', async () => {
   open('/projects/BLDR/issue/BLDR-1', { Issue: () => Promise.reject(new TypeError('Failed to fetch')) });
   const opened = within(await panel());
@@ -152,7 +194,7 @@ test('disables the property controls while the server can’t be reached', async
     expect(trigger).toHaveProperty('disabled', true);
   });
   expect(opened.getByRole('button', { name: 'Change priority: High priority' })).toHaveProperty('disabled', true);
-  expect(opened.getByRole('button', { name: 'Change assignee: Ada' })).toHaveProperty('disabled', true);
+  expect(opened.getByRole('button', { name: 'Change assignee: Ada (ada@example.com)' })).toHaveProperty('disabled', true);
   fireEvent.click(trigger);
   expect(screen.queryByRole('combobox')).toBeNull();
 });

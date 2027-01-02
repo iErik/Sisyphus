@@ -53,7 +53,7 @@ export function ProjectPage() {
   const order = issueOrder(issues.data?.statuses ?? [], view, isCollapsed);
   const previousId = neighborOf(order, id, -1);
   const nextId = neighborOf(order, id, 1);
-  const isArchived = Boolean(project.data?.archivedAt);
+  const isArchived = project.data ? Boolean(project.data.archivedAt) : undefined;
   const missing = issue.error instanceof RequestError && issue.error.code === 'NOT_FOUND';
   const openIssue = id === undefined || missing ? undefined : issue.data ?? findListed(issues.data?.statuses ?? [], id);
   const showIssue = (target: string, expanded: boolean) => {

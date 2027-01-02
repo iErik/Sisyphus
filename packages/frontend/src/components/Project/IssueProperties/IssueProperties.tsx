@@ -31,7 +31,8 @@ interface IssuePropertiesProps {
   statuses: StatusWithIssues[];
   /** The panel shows them as a row, and the large window as a sidebar with labels. */
   layout?: 'panel' | 'window';
-  isArchived: boolean;
+  /** Undefined until the project is known. */
+  isArchived: boolean | undefined;
   isLost: boolean;
 }
 
@@ -40,7 +41,7 @@ export function IssueProperties({ issue, prefix, statuses, layout = 'panel', isA
   const api = useApi();
   const queryClient = useQueryClient();
   const you = useAccount();
-  const accounts = useQuery({ ...accountsQuery(api), enabled: !isArchived });
+  const accounts = useQuery({ ...accountsQuery(api), enabled: isArchived === false });
   const change = useMutation({
     mutationKey: ['change-issue', issue.id],
     mutationFn: (details: IssueChange) => changeIssue(queryClient, api, prefix, issue.id, details),
@@ -48,6 +49,7 @@ export function IssueProperties({ issue, prefix, statuses, layout = 'panel', isA
   const { status, priority, assignee } = issue;
   const isWindow = layout === 'window';
 
+  if (isArchived === undefined) return null;
   if (isArchived) {
     const statusValue = (
       <>
@@ -126,12 +128,15 @@ export function IssueProperties({ issue, prefix, statuses, layout = 'panel', isA
   });
 
   const disabled = isLost;
+  const statusDisabled = disabled || statuses.length === 0;
+  const assigneeDetail = assignee && (nameCounts.get(assignee.name) ?? 0) > 1 ? assignee.email : undefined;
+  const assigneeLabel = assignee ? `${assignee.name}${assigneeDetail ? ` (${assigneeDetail})` : ''}` : 'No assignee';
   const statusTrigger = (
     <button
       type="button"
       aria-label={`Change status: ${status.name}`}
-      disabled={disabled}
-      className={`${BUTTON} ${disabled ? IDLE : BUSY}`}
+      disabled={statusDisabled}
+      className={`${BUTTON} ${statusDisabled ? IDLE : BUSY}`}
     >
       <StatusDot color={status.color} />
       <span className="truncate">{status.name}</span>
@@ -153,12 +158,13 @@ export function IssueProperties({ issue, prefix, statuses, layout = 'panel', isA
   const assigneeTrigger = (
     <button
       type="button"
-      aria-label={`Change assignee: ${assignee?.name ?? 'No assignee'}`}
+      aria-label={`Change assignee: ${assigneeLabel}`}
       disabled={disabled || accounts.data === undefined}
       className={`${BUTTON} ${disabled || accounts.data === undefined ? IDLE : BUSY}`}
     >
       {assignee ? <Avatar account={assignee} size={20} /> : <Icon name="person" />}
       <span className={assignee ? 'truncate' : 'truncate text-muted'}>{assignee?.name ?? 'No assignee'}</span>
+      {assigneeDetail && <span className="truncate text-muted">({assigneeDetail})</span>}
     </button>
   );
 

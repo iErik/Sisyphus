@@ -65,6 +65,7 @@ export async function applyIssueChange(queryClient: QueryClient, prefix: string,
 
   await queryClient.cancelQueries({ queryKey: issuesKey });
   if (oldIssue) await queryClient.cancelQueries({ queryKey: issueKey });
+  if (openDelta !== 0) await queryClient.cancelQueries({ queryKey: PROJECTS_KEY });
   notifyManager.batch(() => {
     queryClient.setQueryData<Issue>(issueKey, (old) => old && {
       ...old,
