@@ -281,7 +281,7 @@ test('shares loading between the board and the list', async () => {
 
 test('does not start loading more just because someone opens an issue', async () => {
   const { asked } = await openList([status('To do', 'NOT_STARTED', issues(1, 2, 3, 4))]);
-  intersection.show(group('To do').closest('section') as Element, true);
+  intersection.markVisible(group('To do').closest('section') as Element);
   fireEvent.click(screen.getByRole('link', { name: /BLDR-1/ }));
   await screen.findByRole('region', { name: 'Issue BLDR-1' });
   await new Promise((resolve) => setTimeout(resolve, 50));

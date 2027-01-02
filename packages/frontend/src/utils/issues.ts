@@ -150,7 +150,6 @@ export function useLoadMoreController(prefix: string): LoadMoreControl {
           update(statusId, { error: null });
           // A refresh that is still on its way would only bring back the shorter one, so it starts again.
           if (queryClient.isFetching({ queryKey }) > 0) void queryClient.invalidateQueries({ queryKey });
-          // Done only once the page shows them, because a caller may move the focus there.
           await new Promise<void>((resolve) => { notifyManager.schedule(resolve); });
           return { before, after: added.issues.issues.length };
         } catch (error) {

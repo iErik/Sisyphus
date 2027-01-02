@@ -55,14 +55,16 @@ test('shows loading and then a failure to try again without looping', async ({ p
 
 test('keeps what someone is reading in place while more issues load', async ({ page }) => {
   await seed(page, 60);
+  const arrival = Promise.withResolvers<undefined>();
+  await interceptMoreIssues(page, async (_, route) => { await arrival.promise; await route.continue(); });
   await page.goto('/projects/BLDR');
   await page.getByRole('button', { name: 'List', exact: true }).click();
   const rows = page.getByRole('list', { name: 'Backlog' }).getByRole('listitem');
   await expect(rows).toHaveCount(50);
   const reading = rows.nth(49).getByRole('link');
   await reading.scrollIntoViewIfNeeded();
-  const y = async () => Math.round((await reading.boundingBox())?.y ?? -1);
-  const before = await y();
+  const y = async () => Math.round((await reading.boundingBox())?.y ?? -1), before = await y();
+  arrival.resolve(undefined);
   await expect(rows).toHaveCount(60);
   await expect.poll(y).toBe(before);
   await expectAccessible(page);
