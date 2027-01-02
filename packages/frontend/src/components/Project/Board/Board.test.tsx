@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '../../../testing/dialogs.ts';
 import { issues, partOf, status, type FakeStatus } from '../../../testing/issues.ts';
 import { mockIntersectionObserver } from '../../../testing/intersection-observer.ts';
-import { ADA, mockFetch, openApp, project, readQuery, refusal } from '../../../testing/open-app.tsx';
+import { ADA, answerMoreIssues, mockFetch, openApp, project, refusal } from '../../../testing/open-app.tsx';
 import { answerProjects } from '../../../testing/projects.ts';
 
 const fetchMock = mockFetch();
@@ -88,15 +88,7 @@ test('keeps the columns of a project without issues, and says that there are non
 test('moves the focus to the column when a retry finds all its issues are gone', async () => {
   const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
   await openBoard([todo]);
-  const answer = fetchMock.getMockImplementation();
-  let calls = 0;
-  fetchMock.mockImplementation((url, init) => {
-    if (readQuery(init).name !== 'MoreIssues') return answer?.(url, init) ?? Promise.reject(new Error('Unexpected request'));
-    calls += 1;
-    if (calls === 1) return Promise.resolve(Response.json(refusal('INTERNAL_SERVER_ERROR')));
-    if (calls === 2) return Promise.resolve(Response.json(refusal('ORDER_CHANGED')));
-    return Promise.resolve(Response.json({ data: { status: partOf(status('To do', 'NOT_STARTED')) } }));
-  });
+  answerMoreIssues(fetchMock, [refusal('INTERNAL_SERVER_ERROR'), refusal('ORDER_CHANGED'), { data: { status: partOf(status('To do', 'NOT_STARTED')) } }]);
   loadMore();
   await screen.findByRole('alert');
   const button = screen.getByRole('button', { name: 'Try again loading more issues in To do' });
@@ -113,11 +105,7 @@ test('keeps an open card in view when more issues load after the panel opened', 
   await openBoard([done], '/projects/BLDR/issue/BLDR-4');
   const board = screen.getByRole('region', { name: 'Board' });
   expect(screen.queryByRole('link', { name: /BLDR-4/ })).toBeNull();
-  const answer = fetchMock.getMockImplementation();
-  fetchMock.mockImplementation((url, init) => {
-    if (readQuery(init).name === 'MoreIssues') return Promise.resolve(Response.json({ data: { status: partOf(done, '3') } }));
-    return answer?.(url, init) ?? Promise.reject(new Error('Unexpected request'));
-  });
+  answerMoreIssues(fetchMock, [{ data: { status: partOf(done, '3') } }]);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     if (this === board) return new DOMRect(0, 0, 400, 400);
     if (this.id === 'BLDR-4') return new DOMRect(350, 0, 100, 100);

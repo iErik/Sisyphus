@@ -1,6 +1,6 @@
 import { isIssuePrefix } from '@sisyphus/shared';
 import { notifyManager, queryOptions, useQueryClient } from '@tanstack/react-query';
-import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, use, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectIssuesQuery } from '../graphql/graphql.ts';
 import { graphql } from '../graphql/index.ts';
 import { RequestError, useApi, type Api } from './api.ts';
@@ -99,34 +99,34 @@ export function useLoadMore(): LoadMoreControl {
   return control;
 }
 
-/** One controller for the board, list and large window: which status is loading and what failed. */
-export function useLoadMoreLoader(prefix: string): LoadMoreControl {
+/** One controller for the board and the list: which status is loading and what failed. */
+export function useLoadMoreController(prefix: string): LoadMoreControl {
   const api = useApi();
   const queryClient = useQueryClient();
   const queryKey = useMemo(() => keyFor(prefix), [prefix]);
-  const [store, setStore] = useState<{ prefix: string; values: Record<string, LoadMoreState> }>({ prefix, values: {} });
-  if (store.prefix !== prefix) setStore({ prefix, values: {} });
-  const inFlight = useRef(new Map<string, Promise<LoadedMore | undefined>>());
-  useEffect(() => {
-    const start = `${prefix}\0`;
-    const values = Object.fromEntries([...inFlight.current].filter(([key]) => key.startsWith(start)).map(([key]) => [key.slice(start.length), { isLoading: true, error: null }]));
-    if (Object.keys(values).length) setStore((last) => (last.prefix === prefix ? { ...last, values: { ...values, ...last.values } } : last));
+  const [statusStates, setStatusStates] = useState<{ prefix: string; statuses: Record<string, LoadMoreState> }>({ prefix, statuses: {} });
+  if (statusStates.prefix !== prefix) setStatusStates({ prefix, statuses: {} });
+  const inFlight = useRef(new Map<string, Map<string, Promise<LoadedMore | undefined>>>());
+  useLayoutEffect(() => {
+    const pendingInPrefix = inFlight.current.get(prefix);
+    if (!pendingInPrefix?.size) return;
+    const loading = Object.fromEntries([...pendingInPrefix.keys()].map((statusId) => [statusId, { isLoading: true, error: null }]));
+    setStatusStates((last) => (last.prefix === prefix ? { ...last, statuses: { ...loading, ...last.statuses } } : last));
   }, [prefix]);
   const find = useCallback((statusId: string) => queryClient.getQueryData<ProjectIssues>(queryKey)?.statuses.find(({ id }) => id === statusId), [queryClient, queryKey]);
   const update = useCallback((statusId: string, change: Partial<LoadMoreState>) => {
-    setStore((last) => {
+    setStatusStates((last) => {
       if (last.prefix !== prefix) return last;
-      const before = last.values[statusId] ?? NOT_LOADING;
+      const before = last.statuses[statusId] ?? NOT_LOADING;
       const after = { ...before, ...change };
       const same = after.isLoading === before.isLoading && after.error === before.error;
-      return same ? last : { ...last, values: { ...last.values, [statusId]: after } };
+      return same ? last : { ...last, statuses: { ...last.statuses, [statusId]: after } };
     });
   }, [prefix]);
 
   const load = useCallback(
     (statusId: string): Promise<LoadedMore | undefined> => {
-      const key = `${prefix}\0${statusId}`;
-      const pending = inFlight.current.get(key);
+      const pending = inFlight.current.get(prefix)?.get(statusId);
       if (pending) { update(statusId, { isLoading: true }); return pending; }
       const first = find(statusId);
       if (!first || first.issues.next === null) return Promise.resolve(undefined);
@@ -157,17 +157,18 @@ export function useLoadMoreLoader(prefix: string): LoadMoreControl {
           update(statusId, { error: error instanceof Error ? error : new Error(String(error)) });
           return undefined;
         } finally {
-          inFlight.current.delete(key);
+          const flightsInPrefix = inFlight.current.get(prefix); flightsInPrefix?.delete(statusId); if (!flightsInPrefix?.size) inFlight.current.delete(prefix);
           update(statusId, { isLoading: false });
         }
       })();
-      inFlight.current.set(key, run);
+      const flights = inFlight.current.get(prefix) ?? new Map<string, Promise<LoadedMore | undefined>>();
+      inFlight.current.set(prefix, flights); flights.set(statusId, run);
       return run;
     },
     [api, find, prefix, queryClient, queryKey, update],
   );
   const clearError = useCallback((statusId: string) => { update(statusId, { error: null }); }, [update]);
-  const stateOf = useCallback((statusId: string) => (store.prefix === prefix ? (store.values[statusId] ?? NOT_LOADING) : NOT_LOADING), [store, prefix]);
+  const stateOf = useCallback((statusId: string) => (statusStates.prefix === prefix ? (statusStates.statuses[statusId] ?? NOT_LOADING) : NOT_LOADING), [statusStates, prefix]);
   return useMemo(() => ({ stateOf, load, clearError }), [stateOf, load, clearError]);
 }
 

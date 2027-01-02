@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
 import { createAccount } from './accounts.ts';
 import { test } from './installation.ts';
-import { createIssue, createProject, interceptMoreIssues } from './projects.ts';
+import { createIssue, createProject, interceptMoreIssues, internalServerError } from './projects.ts';
 
 const seed = async (page: Page, issues: number) => {
   await createAccount(page);
@@ -14,9 +14,7 @@ test('loads more issues as a board column scrolls, at 960 pixels', async ({ page
   await seed(page, 51);
   await page.setViewportSize({ width: 960, height: 640 });
   await page.goto('/projects/BLDR');
-
-  const column = page.getByRole('region', { name: /^Backlog/ });
-  const cards = column.getByRole('listitem');
+  const column = page.getByRole('region', { name: /^Backlog/ }), cards = column.getByRole('listitem');
   await expect(cards).toHaveCount(50);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(960);
   await column.getByRole('group').evaluate((group) => { group.scrollTo(0, group.scrollHeight); });
@@ -35,9 +33,8 @@ test('shows loading and then a failure to try again without looping', async ({ p
     moreRequests = count;
     if (count !== 1) return route.continue();
     await gate.promise;
-    await route.fulfill({ json: { errors: [{ message: 'Something went wrong.', extensions: { code: 'INTERNAL_SERVER_ERROR' } }] } });
+    await route.fulfill({ json: internalServerError });
   });
-
   await page.goto('/projects/BLDR');
   const column = page.getByRole('region', { name: /^Backlog/ });
   await column.getByRole('group').evaluate((group) => { group.scrollTo(0, group.scrollHeight); });
@@ -49,7 +46,6 @@ test('shows loading and then a failure to try again without looping', async ({ p
   expect(moreRequests).toBe(1);
   await page.waitForTimeout(700);
   expect(moreRequests).toBe(1);
-
   await retry.click();
   await expect(column.getByRole('listitem')).toHaveCount(51);
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -61,18 +57,13 @@ test('keeps what someone is reading in place while more issues load', async ({ p
   await seed(page, 60);
   await page.goto('/projects/BLDR');
   await page.getByRole('button', { name: 'List', exact: true }).click();
-  const list = page.getByRole('list', { name: 'Backlog' });
-  const rows = list.getByRole('listitem');
+  const rows = page.getByRole('list', { name: 'Backlog' }).getByRole('listitem');
   await expect(rows).toHaveCount(50);
-  await list.locator('xpath=ancestor::section/..').evaluate((element) => { element.scrollTop = element.scrollHeight - element.clientHeight - 90; });
-  const anchor = await rows.evaluateAll((items) => {
-    const row = items.find((item) => { const box = item.getBoundingClientRect(); return box.top >= 0 && box.bottom <= window.innerHeight; });
-    const link = row?.querySelector('a');
-    return link ? { id: link.id, y: link.getBoundingClientRect().top } : undefined;
-  });
-  if (!anchor) throw new Error('No visible issue');
-  const y = async () => Math.round((await page.locator(`#${anchor.id}`).boundingBox())?.y ?? -1);
+  const reading = rows.nth(49).getByRole('link');
+  await reading.scrollIntoViewIfNeeded();
+  const y = async () => Math.round((await reading.boundingBox())?.y ?? -1);
+  const before = await y();
   await expect(rows).toHaveCount(60);
-  await expect.poll(y).toBe(Math.round(anchor.y));
+  await expect.poll(y).toBe(before);
   await expectAccessible(page);
 });

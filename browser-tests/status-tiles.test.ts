@@ -205,10 +205,7 @@ test('keeps a failed load’s Try again and its outline clear of the sticky head
   const retry = page.getByRole('button', { name: 'Try again loading more issues in In progress' });
 
   // Scroll to the end of In progress so its failed load shows Try again there.
-  await heading.locator('xpath=ancestor::section').evaluate((section) => {
-    const element = section as HTMLElement, scroller = element.parentElement;
-    if (scroller) scroller.scrollTop = element.offsetTop + element.offsetHeight - scroller.clientHeight;
-  });
+  await page.getByRole('list', { name: 'In progress' }).getByRole('listitem').last().scrollIntoViewIfNeeded();
   await expect(retry).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('Something went wrong.');
 

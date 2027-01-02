@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { beforeEach, expect, test, vi } from 'vitest';
 import { issues, partOf, status, type FakeStatus } from '../../testing/issues.ts';
 import { mockIntersectionObserver } from '../../testing/intersection-observer.ts';
-import { ADA, mockFetch, openApp, project, readQuery, refusal } from '../../testing/open-app.tsx';
+import { ADA, answerMoreIssues, mockFetch, openApp, project, readQuery, refusal } from '../../testing/open-app.tsx';
 import { answerProjects } from '../../testing/projects.ts';
 
 const fetchMock = mockFetch();
@@ -242,24 +242,25 @@ test('keeps a status live region and announces loading more issues', async () =>
   expect(live()).toBe('');
 });
 
-test('keeps the focus on Try again after a failed retry, and does not steal it when a group collapses', async () => {
-  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
-  const failed = Promise.withResolvers<object>(), collapsed = Promise.withResolvers<object>();
-  const { asked } = await openList([todo], [refusal('INTERNAL_SERVER_ERROR'), failed.promise, collapsed.promise]);
-  loadMore();
-  await screen.findByRole('alert');
+test('hides the stale error while retrying, asks once, and keeps focus on another failure', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4)), failed = Promise.withResolvers<object>();
+  const { asked } = await openList([todo], [refusal('INTERNAL_SERVER_ERROR'), failed.promise]);
+  loadMore(); await screen.findByRole('alert');
   const button = screen.getByRole('button', { name: retryName() });
-  button.focus();
-  fireEvent.click(button);
-  fireEvent.click(button);
+  button.focus(); fireEvent.click(button); fireEvent.click(button);
   await waitFor(() => { expect(asked).toHaveLength(2); expect(screen.queryByRole('alert')).toBeNull(); });
   failed.resolve(refusal('INTERNAL_SERVER_ERROR'));
   await waitFor(() => { expect(button.getAttribute('aria-disabled')).toBe('false'); expect(screen.getByRole('alert').textContent).toContain('Refused'); });
   expect(document.activeElement).toBe(button);
-  expect(asked).toHaveLength(2);
-  fireEvent.click(button);
-  fireEvent.click(group('To do'));
-  collapsed.resolve({ data: { status: partOf(todo, '3') } });
+});
+
+test('does not move focus to the heading when a group collapses during a retry', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4)), retried = Promise.withResolvers<object>();
+  await openList([todo], [refusal('INTERNAL_SERVER_ERROR'), retried.promise]);
+  loadMore(); await screen.findByRole('alert');
+  const button = screen.getByRole('button', { name: retryName() });
+  button.focus(); fireEvent.click(button); fireEvent.click(group('To do'));
+  retried.resolve({ data: { status: partOf(todo, '3') } });
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(document.activeElement).toBe(document.body);
   fireEvent.click(group('To do'));
@@ -278,39 +279,40 @@ test('shares loading between the board and the list', async () => {
   expect(asked).toHaveLength(1);
 });
 
-test('keeps its end watcher when the page re-renders for another reason', async () => {
-  await openList([status('To do', 'NOT_STARTED', issues(1, 2, 3, 4))]);
-  const created = intersection.created;
+test('does not start loading more just because someone opens an issue', async () => {
+  const { asked } = await openList([status('To do', 'NOT_STARTED', issues(1, 2, 3, 4))]);
+  intersection.show(group('To do').closest('section') as Element, true);
   fireEvent.click(screen.getByRole('link', { name: /BLDR-1/ }));
   await screen.findByRole('region', { name: 'Issue BLDR-1' });
-  expect(intersection.created).toBe(created);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(asked).toEqual([]);
 });
 
-test('forgets loading errors and restores an in-flight load across project switches', async () => {
-  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5, 6, 7)), late = Promise.withResolvers<object>();
-  const answers = [refusal('INTERNAL_SERVER_ERROR'), late.promise, { data: { status: partOf(todo, '6') } }];
+const openTwoProjects = async (todo: FakeStatus, answers: (object | Promise<object>)[]) => {
   answerProjects(fetchMock, [BOULDER, project('Homelab', 'LAB')], [todo]);
-  const answerRest = fetchMock.getMockImplementation();
-  fetchMock.mockImplementation(async (url, init) =>
-    readQuery(init).name === 'MoreIssues' ? Response.json(await answers.shift()) : ((await answerRest?.(url, init)) ?? Response.error()),
-  );
-  openApp('/projects/BLDR');
-  await screen.findByRole('list', { name: 'Statuses' });
-  loadMore();
-  await screen.findByRole('alert');
+  answerMoreIssues(fetchMock, answers);
+  openApp('/projects/BLDR'); await screen.findByRole('list', { name: 'Statuses' });
+};
+
+test('forgets loading errors when someone visits another project and comes back', async () => {
+  await openTwoProjects(status('To do', 'NOT_STARTED', issues(1, 2, 3, 4)), [refusal('INTERNAL_SERVER_ERROR')]);
+  loadMore(); await screen.findByRole('alert');
   goTo('/projects/LAB'); await screen.findByRole('heading', { name: 'Homelab' });
   goTo('/projects/BLDR'); await screen.findByRole('list', { name: 'Statuses' });
   expect(screen.queryByRole('alert')).toBeNull();
-  loadMore();
-  await screen.findByText('Loading more issues in To do…');
+});
+
+test('restores a mid-batch load across project switches and re-arms the end', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5, 6, 7)), late = Promise.withResolvers<object>();
+  await openTwoProjects(todo, [late.promise, { data: { status: partOf(todo, '6') } }]);
+  loadMore(); await screen.findByText('Loading more issues in To do…');
   goTo('/projects/LAB'); await screen.findByRole('heading', { name: 'Homelab' });
   goTo('/projects/BLDR'); await screen.findByRole('list', { name: 'Statuses' });
   expect(screen.getByText('Loading more issues in To do…')).toBeTruthy();
   late.resolve({ data: { status: partOf(todo, '3') } });
   await screen.findByText('Push 6');
   await waitForLoadToFinish();
-  loadMore();
-  await screen.findByText('Push 7');
+  loadMore(); await screen.findByText('Push 7');
 });
 
 test('says why more issues can’t load, keeps the others, and can try again', async () => {

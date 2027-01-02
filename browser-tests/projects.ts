@@ -34,6 +34,7 @@ export async function createIssue(page: Page, prefix: string, title: string, sta
   expect(answer).toHaveProperty('data.createIssue.id');
 }
 
+export const internalServerError = { errors: [{ message: 'Something went wrong.', extensions: { code: 'INTERNAL_SERVER_ERROR' } }] };
 /** Makes MoreIssues queries fail, unless `handle` answers them instead. */
 export async function interceptMoreIssues(page: Page, handle?: (count: number, route: Route) => Promise<void>): Promise<void> {
   let count = 0;
@@ -41,6 +42,6 @@ export async function interceptMoreIssues(page: Page, handle?: (count: number, r
     const { query } = route.request().postDataJSON() as { query: string };
     if (!query.includes('MoreIssues')) return route.continue();
     count += 1;
-    return handle ? handle(count, route) : route.fulfill({ json: { errors: [{ message: 'Something went wrong.', extensions: { code: 'INTERNAL_SERVER_ERROR' } }] } });
+    return handle ? handle(count, route) : route.fulfill({ json: internalServerError });
   });
 }

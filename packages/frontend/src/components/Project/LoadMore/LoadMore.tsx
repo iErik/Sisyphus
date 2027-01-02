@@ -13,7 +13,6 @@ interface LoadMoreProps {
   isHidden?: boolean;
 }
 
-/** The end of a status's issues: loads more as it comes into view, with placeholders, failure and retry. */
 export function LoadMore({ status, variant, listRef, fallbackRef, rootRef, isHidden = false }: LoadMoreProps) {
   const { stateOf, load, clearError } = useLoadMore();
   const { isLoading, error } = stateOf(status.id);
