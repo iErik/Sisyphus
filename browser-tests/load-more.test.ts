@@ -69,3 +69,48 @@ test('keeps what someone is reading in place while more issues load', async ({ p
   await expect.poll(y).toBe(before);
   await expectAccessible(page);
 });
+
+test('loads more with J at the end of a list, then focuses the first new issue', async ({ page }) => {
+  await seed(page, 51);
+  await page.goto('/projects/BLDR');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  const rows = page.getByRole('list', { name: 'Backlog' }).getByRole('listitem');
+  await expect(rows).toHaveCount(50);
+  const last = rows.nth(49).getByRole('link');
+  await last.focus();
+  await page.keyboard.press('j');
+  await expect(rows).toHaveCount(51);
+  await expect(page.locator(':focus')).toContainText('Push 1');
+  await expectAccessible(page);
+});
+
+test('loads more with Down at the end of a board column, then focuses the first new issue', async ({ page }) => {
+  await seed(page, 51);
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/projects/BLDR');
+  const column = page.getByRole('region', { name: /^Backlog/ });
+  const cards = column.getByRole('listitem');
+  await expect(cards).toHaveCount(50);
+  const last = cards.nth(49).getByRole('link');
+  await last.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(cards).toHaveCount(51);
+  await expect(page.locator(':focus')).toContainText('Push 1');
+  await expectAccessible(page);
+});
+
+test('loads more with Next in the large window and moves to the first new issue', async ({ page }) => {
+  await seed(page, 52);
+  await page.goto('/projects/BLDR/issue/BLDR-3?expanded=true');
+  const dialog = page.getByRole('dialog', { name: 'Issue BLDR-3' });
+  const next = dialog.getByRole('button', { name: 'Next issue' });
+  await expect(dialog.getByRole('heading', { name: 'Push 3' })).toBeVisible();
+  await next.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/projects/BLDR/issue/BLDR-2?expanded=true');
+  const moved = page.getByRole('dialog', { name: 'Issue BLDR-2' });
+  await expect(moved.getByRole('heading', { name: 'Push 2' })).toBeVisible();
+  await expect(moved.getByRole('button', { name: 'Next issue' })).toBeFocused();
+  await expect(moved.getByRole('button', { name: 'Next issue' })).toBeEnabled();
+  await expectAccessible(page);
+});
