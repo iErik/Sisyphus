@@ -139,9 +139,9 @@ export function useLoadMoreController(prefix: string): LoadMoreControl {
 
   const load = useCallback(
     (statusId: string): Promise<LoadMoreResult | undefined> => {
+      if (pausedRef.current) return Promise.resolve(undefined);
       const pending = inFlight.current.get(prefix)?.get(statusId);
       if (pending) { update(statusId, { isLoading: true }); return pending; }
-      if (pausedRef.current) return Promise.resolve(undefined);
       const first = find(statusId);
       if (!first || first.issues.next === null) return Promise.resolve(undefined);
       const before = first.issues.issues.length;

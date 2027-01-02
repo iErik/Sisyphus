@@ -50,13 +50,13 @@ export function LargeWindow({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const { setIssueWindow } = useIssueMenu();
   const { stateOf, load } = useLoadMore();
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [loadingFor, setLoadingFor] = useState<string | null>(null);
   const [moreNotice, setMoreNotice] = useState<{ id: string; text: string }>();
-  const busyRef = useRef(false);
+  const busyIdRef = useRef<string | null>(null);
   const isMountedRef = useRef(false);
   const currentIdRef = useRef(id);
   const lastFailureRef = useRef<{ statusId: string; error: Error } | undefined>(undefined);
-  useEffect(() => {
+  useLayoutEffect(() => {
     currentIdRef.current = id;
   }, [id]);
   useEffect(() => {
@@ -75,10 +75,11 @@ export function LargeWindow({
     };
   }, [setIssueWindow]);
   const moreState = moreAfter ? stateOf(moreAfter.statusId) : undefined;
+  const isLoadingMore = loadingFor === id;
   const isNextBusy = isLoadingMore || moreState?.isLoading === true;
   const hasNext = nextId !== undefined || moreAfter !== undefined;
   const goNext = async () => {
-    if (isNextBusy || busyRef.current) return;
+    if (isNextBusy || busyIdRef.current === id) return;
     if (!moreAfter) {
       if (nextId) onNext(nextId);
       return;
@@ -88,21 +89,24 @@ export function LargeWindow({
     if (currentError && currentError !== lastFailureRef.current?.error) return;
     const startedFor = id;
     const { statusId, name } = moreAfter;
-    const isStillHere = () => isMountedRef.current && currentIdRef.current === startedFor;
-    busyRef.current = true;
-    setIsLoadingMore(true);
-    setMoreNotice({ id, text: `Loading more issues in ${name}…` });
+    busyIdRef.current = startedFor;
+    setLoadingFor(startedFor);
+    setMoreNotice({ id: startedFor, text: `Loading more issues in ${name}…` });
     const result = await load(statusId);
-    busyRef.current = false;
-    if (!isStillHere()) return;
-    setIsLoadingMore(false);
+    if (busyIdRef.current === startedFor) busyIdRef.current = null;
+    if (!isMountedRef.current) return;
+    setLoadingFor((last) => (last === startedFor ? null : last));
+    if (currentIdRef.current !== startedFor) {
+      setMoreNotice((last) => (last?.id === startedFor ? undefined : last));
+      return;
+    }
     if (!result) {
       setMoreNotice(undefined);
       return;
     }
     if ('error' in result) {
       lastFailureRef.current = { statusId, error: result.error };
-      setMoreNotice({ id, text: `Couldn’t load more issues in ${name}: ${result.error.message}` });
+      setMoreNotice({ id: startedFor, text: `Couldn’t load more issues in ${name}: ${result.error.message}` });
       return;
     }
     lastFailureRef.current = undefined;

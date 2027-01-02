@@ -338,6 +338,43 @@ test('Next shows busy, ignores repeated presses, announces failure and can try a
   expect(asked()).toHaveLength(2);
 });
 
+test('moving Previous while Next is loading clears busy and stale loading notice', async () => {
+  const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4, 5));
+  const late = Promise.withResolvers<object>();
+  answerProjects(fetchMock, [project('Boulder', 'BLDR')], [todo]);
+  answerMoreIssues(fetchMock, [late.promise]);
+  openApp('/projects/BLDR/issue/BLDR-3?expanded=true');
+  const opened = within(await windowFor('BLDR-3'));
+  await opened.findByRole('heading', { name: 'Push 3' });
+  const next = opened.getByRole('button', { name: 'Next issue' });
+  next.focus();
+  fireEvent.click(next);
+  await waitFor(() => { expect(next.getAttribute('aria-busy')).toBe('true'); });
+  fireEvent.click(opened.getByRole('button', { name: 'Previous issue' }));
+  await waitFor(() => { expect(address()).toBe('/projects/BLDR/issue/BLDR-2?expanded=true'); });
+  const second = within(await windowFor('BLDR-2'));
+  await second.findByRole('heading', { name: 'Push 2' });
+  const secondNext = second.getByRole('button', { name: 'Next issue' });
+  expect(secondNext.getAttribute('aria-busy')).toBeNull();
+  expect(secondNext.hasAttribute('disabled')).toBe(false);
+  late.resolve({ data: { status: partOf(todo, '3') } });
+  await screen.findByText('Push 4');
+  await waitFor(() => {
+    expect(address()).toBe('/projects/BLDR/issue/BLDR-2?expanded=true');
+    expect(secondNext.getAttribute('aria-busy')).toBeNull();
+  });
+  fireEvent.click(secondNext);
+  await waitFor(() => { expect(address()).toBe('/projects/BLDR/issue/BLDR-3?expanded=true'); });
+  const returned = within(await windowFor('BLDR-3'));
+  await returned.findByRole('heading', { name: 'Push 3' });
+  const returnedNext = returned.getByRole('button', { name: 'Next issue' });
+  expect(returnedNext.getAttribute('aria-busy')).toBeNull();
+  expect(returnedNext.hasAttribute('disabled')).toBe(false);
+  expect(returned.getByText('Issue BLDR-3: Push 3')).toBeTruthy();
+  fireEvent.click(returnedNext);
+  await waitFor(() => { expect(address()).toBe('/projects/BLDR/issue/BLDR-4?expanded=true'); });
+});
+
 test('Next does nothing when the status already has an error from elsewhere', async () => {
   const todo = status('To do', 'NOT_STARTED', issues(1, 2, 3, 4));
   answerProjects(fetchMock, [project('Boulder', 'BLDR')], [todo]);
