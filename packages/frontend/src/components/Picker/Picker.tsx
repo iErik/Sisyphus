@@ -1,5 +1,5 @@
 import { Popover } from 'radix-ui';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { Icon } from '../Icon/Icon.tsx';
 
 export interface PickerOption<Value extends string | null = string> {
@@ -50,51 +50,37 @@ export function Picker<Value extends string | null>({
   const listId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const [active, setActive] = useState<number>();
+  const [focusedOverride, setFocusedOverride] = useState<number>();
   const [portalContainer, setPortalContainer] = useState<HTMLElement>(() => document.body);
   const anchorRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const triggerRef = useRef<HTMLElement | null>(null);
-  const wasOpenRef = useRef(false);
   const query = search.trim();
   const wanted = query.toLowerCase();
   const found = wanted === '' ? options : options.filter((option) => searchable(option).includes(wanted));
-  const chosen = found.findIndex((option) => Object.is(option.value, value));
+  const selectedIndex = found.findIndex((option) => Object.is(option.value, value));
   // Without a search, starts at the current choice. With one, starts at the first match.
-  const start = wanted === '' && chosen >= 0 ? chosen : 0;
-  const current = found.length === 0 ? -1 : Math.min(active ?? start, found.length - 1);
-  const currentId = current >= 0 ? `${listId}-${current.toString()}` : undefined;
+  const initialFocusedIndex = wanted === '' && selectedIndex >= 0 ? selectedIndex : 0;
+  const focusedIndex = found.length === 0 ? -1 : Math.min(focusedOverride ?? initialFocusedIndex, found.length - 1);
+  const focusedOptionId = focusedIndex >= 0 ? `${listId}-${focusedIndex.toString()}` : undefined;
   const noMatch =
-    wanted === ''
-      ? `No ${subject} to choose.`
-      : (noMatchMessage?.(query) ?? `No ${subject} matches “${query}”.`);
-
-  useEffect(() => {
-    if (currentId) document.getElementById(currentId)?.scrollIntoView({ block: 'nearest' });
-  }, [currentId]);
-
-  useEffect(() => {
-    if (isOpen) searchRef.current?.focus();
-    else if (wasOpenRef.current) triggerRef.current?.focus();
-    wasOpenRef.current = isOpen;
-  }, [isOpen]);
+    noMatchMessage?.(query) ?? (wanted === '' ? `No ${subject} to choose.` : `No ${subject} matches “${query}”.`);
+  const scrollIntoView = useCallback((node: HTMLButtonElement | null) => {
+    if (node) node.scrollIntoView({ block: 'nearest' });
+  }, []);
 
   const changeOpen = (opens: boolean) => {
     if (opens) {
-      const anchor = anchorRef.current;
-      const node = anchor?.firstElementChild;
-      triggerRef.current = node instanceof HTMLElement ? node : null;
       // The popup has to stay inside a native dialog while that is open, or it lies behind it.
-      setPortalContainer(anchor?.closest('dialog') ?? document.body);
+      setPortalContainer(anchorRef.current?.closest('dialog') ?? document.body);
       setSearch('');
-      setActive(undefined);
+      setFocusedOverride(undefined);
     }
     setIsOpen(opens);
   };
 
   const choose = (option: PickerOption<Value>) => {
     setIsOpen(false);
-    onChoose(option.value);
+    if (!Object.is(option.value, value)) onChoose(option.value);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -110,12 +96,12 @@ export function Picker<Value extends string | null>({
       if (found.length === 0) return;
       event.preventDefault();
       const step = event.key === 'ArrowDown' ? 1 : -1;
-      setActive((current + step + found.length) % found.length);
+      setFocusedOverride((focusedIndex + step + found.length) % found.length);
       return;
     }
     if (event.key === 'Enter') {
       event.preventDefault();
-      const option = found[current];
+      const option = found[focusedIndex];
       if (option) choose(option);
     }
   };
@@ -140,7 +126,7 @@ export function Picker<Value extends string | null>({
           }}
           className="z-10 flex max-h-(--radix-popover-content-available-height) w-80 max-w-(--radix-popover-content-available-width) flex-col rounded-[24px] glass-menu p-2 outline-none"
         >
-          <div className="mb-1 flex h-10 items-center gap-2.5 rounded-[16px] border border-input-line bg-input px-3 text-muted focus-within:border-primary">
+          <div className="mb-1 flex h-10 items-center gap-2.5 rounded-[16px] px-3 text-muted field-box">
             <Icon name="search" />
             <input
               ref={searchRef}
@@ -148,14 +134,14 @@ export function Picker<Value extends string | null>({
               aria-label={label}
               aria-expanded={found.length > 0}
               aria-controls={found.length > 0 ? listId : undefined}
-              aria-activedescendant={currentId}
+              aria-activedescendant={focusedOptionId}
               aria-autocomplete="list"
               autoComplete="off"
               placeholder={label}
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
-                setActive(undefined);
+                setFocusedOverride(undefined);
               }}
               onKeyDown={onKeyDown}
               className="h-full min-w-0 flex-1 text-primary outline-none placeholder:text-muted"
@@ -170,22 +156,24 @@ export function Picker<Value extends string | null>({
             )}
           </div>
           <div className="min-h-0 overflow-y-auto scrollbar-quiet">
-            {found.length === 0 ? (
-              <p className="px-3.5 py-2.5 text-xs text-muted">{noMatch}</p>
-            ) : (
+            <p role="status" className={found.length === 0 ? 'px-3.5 py-2.5 text-xs text-muted' : 'sr-only'}>
+              {found.length === 0 ? noMatch : ''}
+            </p>
+            {found.length > 0 && (
               <div role="listbox" id={listId} aria-label={label}>
                 {found.map((option, index) => {
-                  const isSelected = Object.is(option.value, value);
+                  const isSelected = index === selectedIndex;
                   return (
                     <button
                       key={`${String(option.value)}-${index.toString()}`}
+                      ref={index === focusedIndex ? scrollIntoView : undefined}
                       id={`${listId}-${index.toString()}`}
                       type="button"
                       role="option"
                       tabIndex={-1}
                       aria-selected={isSelected}
                       onPointerMove={() => {
-                        setActive(index);
+                        setFocusedOverride(index);
                       }}
                       onMouseDown={(event) => {
                         // Keeps the focus in the search field.
@@ -195,7 +183,7 @@ export function Picker<Value extends string | null>({
                         choose(option);
                       }}
                       className={`flex min-h-10 w-full items-center gap-2.5 rounded-[16px] px-3 py-1.5 text-left outline-primary ${
-                        index === current ? 'outline-2 -outline-offset-2' : 'outline-none'
+                        index === focusedIndex ? 'outline-2 -outline-offset-2' : 'outline-none'
                       } ${isSelected ? 'font-semibold' : ''}`}
                     >
                       {option.icon && <span className="flex shrink-0 items-center">{option.icon}</span>}
