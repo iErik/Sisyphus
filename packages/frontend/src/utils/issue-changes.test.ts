@@ -1350,3 +1350,67 @@ test('restores the pending close delta when a confirmed issue snapshot shows the
   expect(await result).toBe(false);
   expect(openCounts(queryClient)).toEqual([1, 1]);
 });
+
+test('reconciles a settled issue in the ledger after another client reopens it, so reusing it keeps the count', async () => {
+  const queryClient = setUp();
+  queryClient.setQueryData<Issue>(issueKeyFor('BLDR', 'BLDR-2'), { ...fullIssue(), id: 'BLDR-2', title: 'Push 2' });
+  const statuses = queryClient.getQueryData<ProjectIssues>(issuesKeyFor('BLDR'))?.statuses ?? [];
+  const heldB = Promise.withResolvers<unknown>();
+  const { api } = mockApi([
+    heldB.promise,
+    Promise.resolve({ changeIssue: savedStatus('done', 'DONE') }),
+  ]);
+
+  // Close BLDR-2 (still pending) and BLDR-1 (confirmed while BLDR-2 keeps the ledger alive).
+  const closingB = changeIssue(queryClient, api, 'BLDR', 'BLDR-2', { status: 'done' }, { statuses });
+  expect(await changeIssue(queryClient, api, 'BLDR', 'BLDR-1', { status: 'done' }, { statuses })).toBe(true);
+  expect(openCounts(queryClient)).toEqual([0, 0]);
+
+  // The server count reflects BLDR-1 closed while BLDR-2 is still open.
+  const closedAProject = { ...project(), openIssueCount: 1 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], closedAProject);
+  await refetch(queryClient, PROJECTS_KEY, [closedAProject]);
+  expect(openCounts(queryClient)).toEqual([0, 0]);
+
+  // Another client reopens BLDR-1, so the server counts both issues open again.
+  await refetch(queryClient, issueKeyFor('BLDR', 'BLDR-1'), fullIssue());
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+  const reopenedIssues: ProjectIssues = {
+    id: 'p1',
+    statuses: [
+      status('todo', 'To do', 'NOT_STARTED', 2, [1, 2]),
+      status('done', 'Done', 'DONE', 1, [3]),
+    ],
+  };
+  await refetch(queryClient, issuesKeyFor('BLDR'), reopenedIssues);
+  const reopenedProject = { ...project(), openIssueCount: 2 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], reopenedProject);
+  await refetch(queryClient, PROJECTS_KEY, [reopenedProject]);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  // Changing BLDR-1's priority reuses its ledger entry without losing BLDR-2's pending close.
+  const priorityApi = mockApi([Promise.resolve({ changeIssue: { ...savedStatus('todo', 'NOT_STARTED'), priority: 'HIGH' } })]);
+  const priority = changeIssue(queryClient, priorityApi.api, 'BLDR', 'BLDR-1', { priority: 'HIGH' });
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+  expect(await priority).toBe(true);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  // Closing the reopened issue is also counted once from the new snapshot.
+  const closeApi = mockApi([Promise.resolve({ changeIssue: savedStatus('done', 'DONE') })]);
+  const closingA = changeIssue(queryClient, closeApi.api, 'BLDR', 'BLDR-1', { status: 'done' });
+  expect(openCounts(queryClient)).toEqual([0, 0]);
+  expect(await closingA).toBe(true);
+  expect(openCounts(queryClient)).toEqual([0, 0]);
+
+  // Reopening it again and letting BLDR-2 settle leaves just BLDR-1 open.
+  const openApi = mockApi([Promise.resolve({ changeIssue: savedStatus('todo', 'NOT_STARTED') })]);
+  expect(await changeIssue(queryClient, openApi.api, 'BLDR', 'BLDR-1', { status: 'todo' })).toBe(true);
+  heldB.resolve({ changeIssue: { ...savedStatus('done', 'DONE'), id: 'BLDR-2', title: 'Push 2' } });
+  expect(await closingB).toBe(true);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+
+  const settledProject = { ...project(), openIssueCount: 1 };
+  await refetch(queryClient, [...PROJECTS_KEY, 'BLDR'], settledProject);
+  await refetch(queryClient, PROJECTS_KEY, [settledProject]);
+  expect(openCounts(queryClient)).toEqual([1, 1]);
+});

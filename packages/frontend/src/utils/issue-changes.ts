@@ -410,7 +410,8 @@ function prepareOpenTracking(queryClient: QueryClient, store: ChangeStore, state
         sinceSeq: seq,
       });
     } else if (state.pending.length === 0) {
-      existing.confirmedOpen = open;
+      confirmEntryOpen(ledger, existing, open, () => seq, true);
+      existing.desiredOpen = open;
       existing.sinceSeq = seq;
     }
   }
@@ -525,6 +526,33 @@ function matchOpenMovement(ledger: OpenLedger, entry: OpenEntry, delta: number):
   return true;
 }
 
+/** Records a confirmed open-state change in an entry, using snapshot evidence only for this issue. */
+function confirmEntryOpen(
+  ledger: OpenLedger,
+  entry: OpenEntry,
+  nextOpen: boolean,
+  nextSeq: () => number,
+  fromSnapshot: boolean,
+): void {
+  if (entry.confirmedOpen !== nextOpen) {
+    const seq = nextSeq();
+    const delta = Number(nextOpen) - Number(entry.confirmedOpen);
+    entry.confirmedOpen = nextOpen;
+    entry.confirmedSeq = seq;
+    entry.assumed = false;
+    if (entry.snapshotOpen === nextOpen) {
+      entry.snapshotSeq = seq;
+    } else if (matchOpenMovement(ledger, entry, delta)) {
+      entry.snapshotOpen = nextOpen;
+      entry.snapshotSeq = seq;
+    }
+  } else if (fromSnapshot && entry.assumed) {
+    entry.snapshotOpen = nextOpen;
+    entry.assumed = false;
+    entry.snapshotSeq = entry.confirmedSeq;
+  }
+}
+
 /** Records a confirmed open-state change in both ledgers, using snapshot evidence only for this issue. */
 function confirmOpenStatus(store: ChangeStore, state: IssueQueueState, status: IssueStatus, fromSnapshot: boolean): void {
   const nextOpen = isOpen(status.category);
@@ -545,23 +573,7 @@ function confirmOpenStatus(store: ChangeStore, state: IssueQueueState, status: I
       };
       ledger.entries.set(state.id, entry);
     }
-    if (entry.confirmedOpen !== nextOpen) {
-      seq ??= ++store.nextSeq;
-      const delta = Number(nextOpen) - Number(entry.confirmedOpen);
-      entry.confirmedOpen = nextOpen;
-      entry.confirmedSeq = seq;
-      entry.assumed = false;
-      if (entry.snapshotOpen === nextOpen) {
-        entry.snapshotSeq = seq;
-      } else if (matchOpenMovement(ledger, entry, delta)) {
-        entry.snapshotOpen = nextOpen;
-        entry.snapshotSeq = seq;
-      }
-    } else if (fromSnapshot && entry.assumed) {
-      entry.snapshotOpen = nextOpen;
-      entry.assumed = false;
-      entry.snapshotSeq = entry.confirmedSeq;
-    }
+    confirmEntryOpen(ledger, entry, nextOpen, () => (seq ??= ++store.nextSeq), fromSnapshot);
   }
 }
 
@@ -644,6 +656,69 @@ function syncFailureAfterConfirmedChange(store: ChangeStore, state: IssueQueueSt
   emit(store);
 }
 
+function hasActiveQueueForIssue(store: ChangeStore, prefix: string, id: string): boolean {
+  const state = store.queues.get(queueKey(prefix, id));
+  return state !== undefined && !state.aborted && (state.pending.length > 0 || state.failed !== undefined);
+}
+
+/** Reconciles entries for finished issues from a confirmed issue or list snapshot while their ledger is alive. */
+function reconcileSettledSnapshot(
+  queryClient: QueryClient,
+  store: ChangeStore,
+  key: readonly unknown[],
+  confirmed: boolean,
+): void {
+  if (!confirmed) return;
+  const offset = PROJECTS_KEY.length;
+  if (!sameOrdinalKey(key.slice(0, offset), PROJECTS_KEY)) return;
+  const prefix = key[offset];
+  if (typeof prefix !== 'string') return;
+  if (!OPEN_KINDS.some((kind) => store.ledgers.has(ledgerKey(prefix, kind)))) return;
+  const updates = new Map<string, IssueStatus>();
+  const issueId = key[offset + 2];
+  if (key[offset + 1] === 'issue' && typeof issueId === 'string' && key.length === offset + 3) {
+    const issue = queryClient.getQueryData<Issue>(key);
+    if (issue) updates.set(issueId, issue.status);
+  } else if (key[offset + 1] === 'issues' && key.length === offset + 2) {
+    const issues = queryClient.getQueryData<ProjectIssues>(key);
+    if (!issues) return;
+    const ids = new Set<string>();
+    for (const kind of OPEN_KINDS) {
+      for (const id of store.ledgers.get(ledgerKey(prefix, kind))?.entries.keys() ?? []) ids.add(id);
+    }
+    for (const id of ids) {
+      if (hasActiveQueueForIssue(store, prefix, id)) continue;
+      const location = findLocation(issues, id);
+      if (location) updates.set(id, toIssueStatus(location.status));
+    }
+  } else {
+    return;
+  }
+  let touched = false;
+  for (const [id, status] of updates) {
+    if (hasActiveQueueForIssue(store, prefix, id)) continue;
+    const nextOpen = isOpen(status.category);
+    let seq: number | undefined;
+    for (const kind of OPEN_KINDS) {
+      const ledger = store.ledgers.get(ledgerKey(prefix, kind));
+      const entry = ledger?.entries.get(id);
+      if (!ledger || !entry) continue;
+      confirmEntryOpen(ledger, entry, nextOpen, () => (seq ??= ++store.nextSeq), true);
+      entry.desiredOpen = nextOpen;
+      touched = true;
+    }
+  }
+  if (!touched) return;
+  store.writing += 1;
+  try {
+    notifyManager.batch(() => {
+      writeOpenCounts(queryClient, store, prefix);
+    });
+  } finally {
+    store.writing -= 1;
+  }
+}
+
 function handleCacheChange(
   queryClient: QueryClient,
   store: ChangeStore,
@@ -665,7 +740,10 @@ function handleCacheChange(
     }
     matching.push({ state, kind });
   }
-  if (matching.length === 0) return;
+  if (matching.length === 0) {
+    reconcileSettledSnapshot(queryClient, store, key, confirmed);
+    return;
+  }
 
   const listStates = matching.filter(({ kind }) => kind === 'list');
   const listPrefix = listStates[0]?.state.prefix;
@@ -813,6 +891,7 @@ function handleCacheChange(
       syncFailureAfterConfirmedChange(store, state, deriveState(state.base, state.pending));
     }
   }
+  reconcileSettledSnapshot(queryClient, store, key, confirmed);
   if (listPrefix) rememberListStatuses(store, listPrefix, queryClient.getQueryData<ProjectIssues>(issuesKeyFor(listPrefix)));
 }
 
