@@ -1,16 +1,20 @@
 import { DropdownMenu } from 'radix-ui';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { createContext, use, useEffect, useEffectEvent, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { useApi } from '../../../utils/api.ts';
 import { issueBranchName } from '../../../utils/branch-name.ts';
 import { copyText } from '../../../utils/copy-text.ts';
+import type { KnownIssue } from '../../../utils/issue.ts';
 import type { StatusWithIssues } from '../../../utils/issues.ts';
 import { isFree } from '../../../utils/row-keys.ts';
 import { Icon } from '../../Icon/Icon.tsx';
+import { DeleteIssueWindow } from '../DeleteIssueWindow/DeleteIssueWindow.tsx';
 import { Toast, type ToastTone } from '../Toast/Toast.tsx';
 
-export type IssueTarget = { id: string; title: string };
+export type IssueTarget = { id: string; title: string; canDelete: boolean };
 type Menu = { issue: IssueTarget; anchor: { x: number; y: number; align: 'start' | 'end' } };
+type IssueMeta = { issue: IssueTarget; statusId: string; isOpen: boolean };
+type DeleteTarget = IssueMeta & { focusTarget: string | undefined };
 type MenuValue = { openFromButton: (issue: IssueTarget, button: HTMLElement) => void; openAtPointer: (issue: IssueTarget, event: ReactMouseEvent<HTMLElement>) => void; isOpenFor: (id: string) => boolean; setIssueWindow: (window: HTMLElement | null) => void };
 type CopySource = { prefix: string; address: string };
 const COPY_ACTIONS = [
@@ -19,20 +23,40 @@ const COPY_ACTIONS = [
   { kind: 'branch', icon: 'branch', key: 'b', label: 'Copy branch name', shortcut: 'B', noun: 'branch name', copied: 'Branch name copied', text: (issue: IssueTarget) => issueBranchName(issue.id, issue.title) },
 ] as const;
 type CopyAction = (typeof COPY_ACTIONS)[number];
+const isOpenCategory = (category: StatusWithIssues['category']) => category === 'NOT_STARTED' || category === 'ACTIVE';
 const IssueMenuContext = createContext<MenuValue | undefined>(undefined);
-/** Provides the issue menu, its copy actions and the short message to the project's page. */
-export function IssueMenuProvider({ prefix, issues, openIssue, children }: { prefix: string; issues: StatusWithIssues[]; openIssue: IssueTarget | undefined; children: ReactNode }) {
+
+interface IssueMenuProviderProps {
+  prefix: string;
+  issues: StatusWithIssues[];
+  openIssue: KnownIssue | undefined;
+  /** Whether the server can't be reached, which disables deleting. */
+  isLost: boolean;
+  /** The issues of the current view in their order, for the focus after deleting one. */
+  order: string[];
+  onDeleted: (id: string, focusTarget: string | undefined) => void;
+  children: ReactNode;
+}
+
+/** Provides the issue menu, its copy and delete actions, the confirmation and the short message to the project's page. */
+export function IssueMenuProvider({ prefix, issues, openIssue, isLost, order, onDeleted, children }: IssueMenuProviderProps) {
   const api = useApi();
   const [menu, setMenu] = useState<Menu>();
   const [issueWindow, setIssueWindow] = useState<HTMLElement | null>(null);
   const [toast, setToast] = useState<{ id: number; message: string; tone: ToastTone }>();
+  const [deleting, setDeleting] = useState<DeleteTarget>();
   const restoreRef = useRef<HTMLElement | null>(null);
   const interactedOutsideRef = useRef(false);
+  const skipMenuFocusRef = useRef(false);
   const lastToastRef = useRef(0);
   const hadWindowRef = useRef<HTMLElement | null>(null);
-  const byId = new Map<string, IssueTarget>();
-  for (const status of issues) for (const issue of status.issues.issues) byId.set(issue.id, issue);
-  if (openIssue) byId.set(openIssue.id, openIssue);
+  const byId = new Map<string, IssueMeta>();
+  for (const status of issues) {
+    for (const issue of status.issues.issues) {
+      byId.set(issue.id, { issue, statusId: status.id, isOpen: isOpenCategory(status.category) });
+    }
+  }
+  if (openIssue) byId.set(openIssue.id, { issue: openIssue, statusId: openIssue.status.id, isOpen: isOpenCategory(openIssue.status.category) });
   useEffect(() => {
     if (hadWindowRef.current && !issueWindow) setMenu(undefined);
     hadWindowRef.current = issueWindow;
@@ -60,12 +84,44 @@ export function IssueMenuProvider({ prefix, issues, openIssue, children }: { pre
     restoreRef.current = focusedNow() ?? event.currentTarget;
     setMenu({ issue, anchor: atPointer ? { x: event.clientX, y: event.clientY, align: 'start' } : { x: rect.left, y: rect.bottom, align: 'start' } });
   };
+  const openDelete = (issue: IssueTarget, restore: HTMLElement | null) => {
+    const meta = byId.get(issue.id);
+    if (!meta || !issue.canDelete || isLost) return;
+    const index = order.indexOf(issue.id);
+    const focusTarget = order[index + 1] ?? order[index - 1];
+    restoreRef.current = restore;
+    if (menu) skipMenuFocusRef.current = true;
+    setMenu(undefined);
+    setDeleting({ ...meta, issue, focusTarget });
+  };
+  const closeDelete = () => {
+    flushSync(() => {
+      setDeleting(undefined);
+    });
+    const restore = restoreRef.current;
+    if (restore?.isConnected) restore.focus();
+  };
+  const finishDelete = () => {
+    const target = deleting;
+    if (!target) return;
+    setDeleting(undefined);
+    restoreRef.current = null;
+    showToast(`${target.issue.id} was deleted`);
+    onDeleted(target.issue.id, target.focusTarget);
+  };
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.repeat || !isFree(event, { allowIssueWindow: true })) return;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.closest<HTMLElement>('[data-row]') : null;
-    const issue = focused ? byId.get(focused.id) : openIssue;
+    const issue = (focused ? byId.get(focused.id) : openIssue ? byId.get(openIssue.id) : undefined)?.issue;
     if (!issue) return;
     const key = event.key.toLowerCase();
+    if (key === 'backspace' || key === 'delete') {
+      if (isLost || !issue.canDelete) return;
+      event.preventDefault();
+      const restore = focused ?? focusedNow() ?? (issueWindow ?? document).querySelector<HTMLElement>('[data-issue-more]');
+      openDelete(issue, restore);
+      return;
+    }
     if (key === '.') {
       event.preventDefault();
       if (focused) {
@@ -110,7 +166,8 @@ export function IssueMenuProvider({ prefix, issues, openIssue, children }: { pre
               }}
               onCloseAutoFocus={(event) => {
                 event.preventDefault();
-                if (!interactedOutsideRef.current && restoreRef.current?.isConnected) restoreRef.current.focus();
+                if (!skipMenuFocusRef.current && !interactedOutsideRef.current && restoreRef.current?.isConnected) restoreRef.current.focus();
+                skipMenuFocusRef.current = false;
                 interactedOutsideRef.current = false;
               }}
               className="z-10 grid w-66 gap-0.5 rounded-[24px] glass-menu p-2 outline-none"
@@ -118,17 +175,41 @@ export function IssueMenuProvider({ prefix, issues, openIssue, children }: { pre
               {COPY_ACTIONS.map((action) => (
                 <IssueMenuItem key={action.kind} action={action} onSelect={() => void copy(menu.issue, action)} />
               ))}
+              {menu.issue.canDelete && (
+                <>
+                  <DropdownMenu.Separator className="mx-2.5 my-0.5 h-px bg-line" />
+                  <DropdownMenu.Item
+                    disabled={isLost}
+                    className={`flex h-9.5 w-full items-center gap-2.5 rounded-[14px] pr-3 pl-2.5 text-left outline-none data-highlighted:bg-menu-highlight ${isLost ? 'text-disabled' : 'text-danger'}`}
+                    onSelect={() => { openDelete(menu.issue, restoreRef.current); }}
+                  >
+                    <span className="grid size-5 shrink-0 place-content-center"><Icon name="trash" /></span>
+                    <span className="min-w-0 flex-1 text-sm">Delete issue</span>
+                    <span className={`shrink-0 text-xs ${isLost ? 'text-disabled' : 'text-muted'}`}>⌫</span>
+                  </DropdownMenu.Item>
+                </>
+              )}
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         )}
       </DropdownMenu.Root>
+      {deleting && (
+        <DeleteIssueWindow
+          prefix={prefix}
+          issue={deleting.issue}
+          statusId={deleting.statusId}
+          isOpenStatus={deleting.isOpen}
+          onClose={closeDelete}
+          onDeleted={finishDelete}
+        />
+      )}
       {toastFor(issueWindow ? '' : message, issueWindow ? undefined : toast?.tone)}
       {issueWindow && createPortal(toastFor(message, toast?.tone), issueWindow)}
     </IssueMenuContext>
   );
 }
 
-/** The menu and copy actions of the project's page. */
+/** The menu, copy actions and delete action of the project's page. */
 export function useIssueMenu() {
   const context = use(IssueMenuContext);
   if (!context) throw new Error('useIssueMenu needs an IssueMenuProvider around it');

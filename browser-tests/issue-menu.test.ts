@@ -30,8 +30,8 @@ test('opens the issue menu from the panel, rows and the large window, with the m
   await more.focus();
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem')).toHaveCount(3);
-  for (const text of ['Copy link', 'U', 'Copy ID', 'I', 'Copy branch name', 'B']) {
+  await expect(menu.getByRole('menuitem')).toHaveCount(4);
+  for (const text of ['Copy link', 'U', 'Copy ID', 'I', 'Copy branch name', 'B', 'Delete issue', '⌫']) {
     await expect(menu.getByText(text, { exact: true })).toBeVisible();
   }
   await expectAccessible(page);

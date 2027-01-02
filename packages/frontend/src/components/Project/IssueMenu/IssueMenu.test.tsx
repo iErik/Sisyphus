@@ -41,7 +41,7 @@ test('opens from the panel with its copy actions and keys, and copies each one',
   open('/projects/BLDR/issue/BLDR-1');
   const writeText = copyWithClipboard();
   const first = await menuFromMore();
-  expect(within(first.menu).getAllByRole('menuitem').map(({ textContent }) => textContent)).toEqual(['Copy linkU', 'Copy IDI', 'Copy branch nameB']);
+  expect(within(first.menu).getAllByRole('menuitem').map(({ textContent }) => textContent)).toEqual(['Copy linkU', 'Copy IDI', 'Copy branch nameB', 'Delete issue⌫']);
   expect(screen.getAllByRole('button', { name: 'Actions for BLDR-1' })).toEqual([first.button]);
   fireEvent.keyDown(first.menu, { key: 'Escape' });
   await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull(); });

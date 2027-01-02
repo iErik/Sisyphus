@@ -207,16 +207,16 @@ export type IssueQueryVariables = Exact<{
 }>;
 
 
-export type IssueQuery = { issue: { id: string, title: string, description: string, priority: Priority, assignee: { name: string, email: string } | null, status: { name: string, color: StatusColor, category: StatusCategory } } };
+export type IssueQuery = { issue: { id: string, title: string, description: string, priority: Priority, canDelete: boolean, assignee: { name: string, email: string } | null, status: { id: string, name: string, color: StatusColor, category: StatusCategory } } };
 
-export type IssuePartFragment = { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, assignee: { name: string, email: string } | null }> };
+export type IssuePartFragment = { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, canDelete: boolean, assignee: { name: string, email: string } | null }> };
 
 export type ProjectIssuesQueryVariables = Exact<{
   prefix: string;
 }>;
 
 
-export type ProjectIssuesQuery = { project: { id: string, statuses: Array<{ id: string, name: string, category: StatusCategory, color: StatusColor, issueCount: number, issues: { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, assignee: { name: string, email: string } | null }> } }> } };
+export type ProjectIssuesQuery = { project: { id: string, statuses: Array<{ id: string, name: string, category: StatusCategory, color: StatusColor, issueCount: number, issues: { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, canDelete: boolean, assignee: { name: string, email: string } | null }> } }> } };
 
 export type MoreIssuesQueryVariables = Exact<{
   status: string | number;
@@ -224,7 +224,14 @@ export type MoreIssuesQueryVariables = Exact<{
 }>;
 
 
-export type MoreIssuesQuery = { status: { issueCount: number, issues: { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, assignee: { name: string, email: string } | null }> } } };
+export type MoreIssuesQuery = { status: { issueCount: number, issues: { next: string | null, issues: Array<{ id: string, title: string, priority: Priority, canDelete: boolean, assignee: { name: string, email: string } | null }> } } };
+
+export type DeleteIssueMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteIssueMutation = { deleteIssue: string };
 
 export type ProjectFieldsFragment = { id: string, name: string, color: ProjectColor, prefix: string, archivedAt: string | null, openIssueCount: number, links: Array<{ id: string, name: string | null, url: string }> };
 
@@ -321,6 +328,7 @@ export const IssuePartFragmentDoc = new TypedDocumentString(`
     id
     title
     priority
+    canDelete
     assignee {
       name
       email
@@ -663,11 +671,13 @@ export const IssueDocument = new TypedDocumentString(`
     title
     description
     priority
+    canDelete
     assignee {
       name
       email
     }
     status {
+      id
       name
       color
       category
@@ -696,6 +706,7 @@ export const ProjectIssuesDocument = new TypedDocumentString(`
     id
     title
     priority
+    canDelete
     assignee {
       name
       email
@@ -717,6 +728,7 @@ export const MoreIssuesDocument = new TypedDocumentString(`
     id
     title
     priority
+    canDelete
     assignee {
       name
       email
@@ -724,6 +736,11 @@ export const MoreIssuesDocument = new TypedDocumentString(`
   }
   next
 }`) as unknown as TypedDocumentString<MoreIssuesQuery, MoreIssuesQueryVariables>;
+export const DeleteIssueDocument = new TypedDocumentString(`
+    mutation DeleteIssue($id: ID!) {
+  deleteIssue(id: $id)
+}
+    `) as unknown as TypedDocumentString<DeleteIssueMutation, DeleteIssueMutationVariables>;
 export const ProjectsDocument = new TypedDocumentString(`
     query Projects {
   projects(includeArchived: true) {

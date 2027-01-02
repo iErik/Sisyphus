@@ -19,6 +19,7 @@ export const issues = (...numbers: number[]): ListedIssue[] =>
     id: ['BLDR', number].join('-'),
     title: `Push ${String(number)}`,
     priority: 'NONE',
+    canDelete: true,
     assignee: null,
   }));
 

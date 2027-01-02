@@ -13,11 +13,13 @@ const OneIssue = graphql(`
       title
       description
       priority
+      canDelete
       assignee {
         name
         email
       }
       status {
+        id
         name
         color
         category
